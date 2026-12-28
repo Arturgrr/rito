@@ -8,7 +8,12 @@ Separe cerca de 1,5 GB de memória para rodar e mais uns 2 GB livres enquanto as
 ## 1. Domínio
 
 Crie um registro `A`, por exemplo `rito.seudominio.com.br`, apontando para o servidor.
-Se a Cloudflare ficar na frente com proxy ligado, preencha também `TRUSTED_PROXIES`.
+Se a Cloudflare ficar na frente com proxy ligado, faça os dois ajustes, senão todos os acessos parecem vir do mesmo lugar e
+um ataque de senha pode bloquear o seu login:
+
+- preencha `TRUSTED_PROXIES` com as [redes dela](https://www.cloudflare.com/ips/);
+- em **Server → Proxy**, acrescente ao Traefik
+  `--entrypoints.https.forwardedHeaders.trustedIPs=` com as mesmas redes, separadas por vírgula.
 
 ## 2. Banco de dados
 
@@ -22,7 +27,7 @@ Se a Cloudflare ficar na frente com proxy ligado, preencha também `TRUSTED_PROX
 1. **New Resource → Git Repository**, escolha o repositório e o build pack **Docker Compose** (`/compose.yaml`).
 2. Ligue **Connect To Predefined Network**, para o Rito enxergar o banco.
 3. No serviço `web`, coloque o domínio com a porta: `https://rito.seudominio.com.br:3001`. A porta só diz ao Coolify
-   para onde mandar; o endereço no navegador continua sem ela. **Não dê domínio ao `server`.**
+   para onde mandar; o endereço no navegador continua sem ela. **Não dê domínio ao `rito-server`.**
 4. Preencha as variáveis abaixo e faça o deploy.
 
 | Variável | O que é | Obrigatória |
@@ -83,7 +88,7 @@ o servidor não sobe e o motivo fica no log.
 ## Perdeu a senha ou o celular
 
 Com e-mail configurado, "Esqueci a senha" resolve a senha. Sem o celular, use um código de reserva. Se não tiver nenhum
-dos dois, abra o terminal do `server` no Coolify:
+dos dois, abra o terminal do `rito-server` no Coolify:
 
 ```sh
 node dist/recover-access.mjs email@exemplo.com

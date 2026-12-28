@@ -29,6 +29,7 @@ import {
 	session,
 	twoFactor,
 	user,
+	verification,
 } from "../persistence/schema.ts";
 
 export interface SetupInput {
@@ -83,6 +84,19 @@ export function createIdentityService(input: {
 				: rows[0];
 			return chosen ? { ...chosen, role: toRole(chosen.role) } : null;
 		});
+	}
+
+	async function tenantOf(email: string): Promise<string> {
+		const [row] = await db.run(anonymous(), ({ tx }) =>
+			tx
+				.select({ tenantId: member.organizationId })
+				.from(member)
+				.innerJoin(user, eq(user.id, member.userId))
+				.where(eq(user.email, email.trim().toLowerCase()))
+				.limit(1),
+		);
+		if (!row) throw notFound("Conta");
+		return row.tenantId;
 	}
 
 	const api: IdentityApi = {
@@ -316,13 +330,30 @@ export function createIdentityService(input: {
 			});
 		},
 
+		/** Renovação emitida antes da autorização atual é de uma conexão já desfeita. */
+		async dropStaleAgentTokens(userId: string) {
+			await db.run(anonymous(), ({ tx }) =>
+				tx.delete(oauthRefreshToken).where(
+					and(
+						eq(oauthRefreshToken.userId, userId),
+						sql`exists (select 1 from ${oauthConsent}
+						             where ${oauthConsent.userId} = ${oauthRefreshToken.userId}
+						               and ${oauthConsent.clientId} = ${oauthRefreshToken.clientId}
+						               and ${oauthConsent.createdAt} > ${oauthRefreshToken.createdAt})`,
+					),
+				),
+			);
+		},
+
 		/**
 		 * Último recurso de quem perdeu a senha ou o celular do 2FA. Só o terminal do servidor chama isto.
 		 * A conta volta a ter só senha, e assim não abre nada até ativar o 2FA de novo.
 		 */
 		async recoverAccess(email: string, newPassword: string): Promise<void> {
 			const password = await input.hashPassword(newPassword);
-			await db.run(anonymous(), async ({ tx }) => {
+			const tenantId = await tenantOf(email);
+			const ctx = systemContext(tenantId, "recover-access");
+			await db.run(ctx, async ({ tx, audit }) => {
 				const [found] = await tx
 					.update(user)
 					.set({ twoFactorEnabled: false })
@@ -347,6 +378,15 @@ export function createIdentityService(input: {
 					.delete(oauthRefreshToken)
 					.where(eq(oauthRefreshToken.userId, found.id));
 				await tx.delete(oauthConsent).where(eq(oauthConsent.userId, found.id));
+				// Um link de nova senha pedido antes ainda abriria a conta, agora sem 2FA.
+				await tx.delete(verification).where(eq(verification.value, found.id));
+				await audit({
+					action: "account.recovered",
+					entityType: "user",
+					entityId: found.id,
+					summary:
+						"Acesso recuperado pelo terminal do servidor: senha trocada e 2FA desligado.",
+				});
 			});
 		},
 
@@ -355,6 +395,8 @@ export function createIdentityService(input: {
 			userId: string;
 			clientId: string;
 			requestId: string;
+			/** Quando o token foi emitido, em segundos. */
+			issuedAt: number;
 		}): Promise<RequestContext | null> {
 			const allowed = await db.run(anonymous(), ({ tx }) =>
 				tx
@@ -370,6 +412,8 @@ export function createIdentityService(input: {
 							eq(oauthConsent.userId, input.userId),
 							eq(oauthConsent.clientId, input.clientId),
 							eq(user.twoFactorEnabled, true),
+							// Token de uma autorização desfeita não volta a valer quando a pessoa conecta de novo.
+							sql`${oauthConsent.createdAt} < to_timestamp(${input.issuedAt + 1})`,
 							sql`${oauthClient.disabled} is not true`,
 						),
 					)

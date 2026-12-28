@@ -18,7 +18,17 @@ const serverEnv = z
 			.url({ protocol: /^https?$/ })
 			.transform((value) => new URL(value).origin),
 		/** Redes de proxies públicos à frente do Rito (por exemplo, as da Cloudflare), separadas por vírgula. */
-		TRUSTED_PROXIES: z.string().optional(),
+		TRUSTED_PROXIES: z
+			.string()
+			.default("")
+			.transform((value) => value.split(/[\s,;]+/).filter(Boolean))
+			.pipe(
+				z.array(
+					z.union([z.cidrv4(), z.cidrv6(), z.ipv4(), z.ipv6()], {
+						error: "use endereços como 173.245.48.0/20, separados por vírgula",
+					}),
+				),
+			),
 		/** Papel `rito_app`, sem privilégio de dono. */
 		DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 	})

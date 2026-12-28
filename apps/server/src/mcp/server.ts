@@ -94,6 +94,7 @@ export function createAgentEndpoint(input: {
 							userId,
 							clientId,
 							requestId: crypto.randomUUID(),
+							issuedAt: claims.iat ?? 0,
 						})
 					: null;
 			if (!ctx) {

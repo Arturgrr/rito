@@ -27,7 +27,7 @@ export interface AppInput {
 	modules: readonly MountedModule[];
 	jobs: Pick<JobRuntime, "listFailedTasks" | "retryFailedTasks">;
 	/** IPs ou redes dos proxies à frente do Rito. Só deles se aceita X-Forwarded-For. */
-	trustedProxies?: string;
+	trustedProxies?: readonly string[];
 	/** Erros viram 503 em `/health/ready`. */
 	checkReady: () => Promise<void>;
 	logger?: FastifyServerOptions["logger"];
@@ -49,9 +49,12 @@ export async function buildApp(input: AppInput) {
 	const app = createHttpApp({
 		logger: input.logger ?? false,
 		// Rede interna: proxy do Coolify e o app web. Com Cloudflare na frente, os IPs dela entram por env.
-		trustProxy: ["loopback, linklocal, uniquelocal", input.trustedProxies]
-			.filter(Boolean)
-			.join(", "),
+		trustProxy: [
+			"loopback",
+			"linklocal",
+			"uniquelocal",
+			...(input.trustedProxies ?? []),
+		],
 		bodyLimit: 1024 * 1024,
 		genReqId: () => crypto.randomUUID(),
 		return503OnClosing: true,

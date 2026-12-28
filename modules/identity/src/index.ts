@@ -80,6 +80,7 @@ export function createIdentity(input: {
 		schema,
 		onCredentialsHardened: ({ userId, sessions }) =>
 			service.revokeAccess(userId, { sessions }),
+		onAgentConsented: ({ userId }) => service.dropStaleAgentTokens(userId),
 		sendPasswordReset: ({ email, name, url }) =>
 			input.mailer.send({
 				to: email,
@@ -100,13 +101,15 @@ export function createIdentity(input: {
 			headers: fromNodeHeaders(headers),
 		});
 		if (!found) return null;
+		const twoFactorEnabled = found.user.twoFactorEnabled === true;
+		if (twoFactorEnabled && !found.session.twoFactorVerified) return null;
 		return {
 			user: {
 				id: found.user.id,
 				name: found.user.name,
 				email: found.user.email,
 			},
-			twoFactorEnabled: found.user.twoFactorEnabled === true,
+			twoFactorEnabled,
 			membership: await service.membershipOf(
 				found.user.id,
 				found.session.activeOrganizationId,

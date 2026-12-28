@@ -39,7 +39,8 @@ ENV PORT=3000
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=4 \
 	CMD ["node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-CMD ["node", "dist/index.mjs"]
+# O Coolify entrega todas as variáveis a todos os serviços. A senha do dono do banco não fica com o servidor.
+CMD ["env", "-u", "DATABASE_OWNER_URL", "node", "dist/index.mjs"]
 
 FROM runtime AS web
 WORKDIR /app
@@ -49,4 +50,5 @@ ENV PORT=3001
 EXPOSE 3001
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=4 \
 	CMD ["node", "-e", "fetch('http://127.0.0.1:3001/offline.html').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-CMD ["node", ".output/server/index.mjs"]
+# Pelo mesmo motivo, a tela, que é a porta pública, começa só com o que usa.
+CMD ["sh", "-c", "exec env -i PATH=\"$PATH\" NODE_ENV=production PORT=\"$PORT\" API_INTERNAL_URL=\"$API_INTERNAL_URL\" node .output/server/index.mjs"]

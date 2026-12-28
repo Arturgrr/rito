@@ -19,7 +19,8 @@ services:
       DATABASE_OWNER_URL: ${DATABASE_OWNER_URL:?dono do banco, só para a migração}
       DATABASE_URL: ${DATABASE_URL:?mesmo banco, usuário rito_app}
 
-  server:
+  # Nome próprio: na rede do Coolify, outro projeto também pode ter um serviço "server".
+  rito-server:
     <<: *hardening
     build: { context: ., target: server }
     restart: unless-stopped
@@ -53,9 +54,9 @@ services:
     build: { context: ., target: web }
     restart: unless-stopped
     depends_on:
-      server: { condition: service_healthy }
+      rito-server: { condition: service_healthy }
     environment:
-      API_INTERNAL_URL: http://server:3000
+      API_INTERNAL_URL: http://rito-server:3000
     expose: ["3001"]
 
 volumes:

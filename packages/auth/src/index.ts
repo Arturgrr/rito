@@ -36,7 +36,22 @@ export interface AuthOptions {
 		userId: string;
 		sessions: boolean;
 	}): Promise<void>;
+	/** A pessoa autorizou um agente. O que sobrou de uma autorização anterior não pode voltar a valer. */
+	onAgentConsented(input: { userId: string }): Promise<void>;
 }
+
+/** Sessão aberta só com a senha não faz nada disto depois que a conta tem 2FA. */
+const NEEDS_VERIFIED_SESSION = new Set([
+	"/change-password",
+	"/list-sessions",
+	"/revoke-session",
+	"/revoke-other-sessions",
+	"/two-factor/enable",
+	"/two-factor/generate-backup-codes",
+	"/oauth2/authorize",
+	"/oauth2/consent",
+	"/oauth2/continue",
+]);
 
 export function mcpResource(publicUrl: string): string {
 	return `${publicUrl}/mcp`;
@@ -75,6 +90,15 @@ export function createAuth(options: AuthOptions) {
 			updateAge: 24 * 60 * 60,
 			// Sem cache em cookie: sair ou revogar vale na hora.
 			cookieCache: { enabled: false },
+			additionalFields: {
+				/** Passou pela segunda etapa. Só isto abre os dados: ver `hooks.after`. */
+				twoFactorVerified: {
+					type: "boolean",
+					required: true,
+					defaultValue: false,
+					input: false,
+				},
+			},
 		},
 		databaseHooks: {
 			user: {
@@ -91,10 +115,17 @@ export function createAuth(options: AuthOptions) {
 		},
 		hooks: {
 			before: createAuthMiddleware(async (ctx) => {
-				if (ctx.path !== "/oauth2/consent") return;
-				const session = await getSessionFromCtx(ctx);
-				const user: Record<string, unknown> | undefined = session?.user;
-				if (user?.twoFactorEnabled !== true) {
+				if (!NEEDS_VERIFIED_SESSION.has(ctx.path)) return;
+				const found = await getSessionFromCtx(ctx);
+				if (!found) return;
+				const user: Record<string, unknown> = found.user;
+				const session: Record<string, unknown> = found.session;
+				if (user.twoFactorEnabled === true && !session.twoFactorVerified) {
+					throw new APIError("UNAUTHORIZED", {
+						message: "Entre de novo, com a verificação em duas etapas.",
+					});
+				}
+				if (ctx.path === "/oauth2/consent" && user.twoFactorEnabled !== true) {
 					throw new APIError("FORBIDDEN", {
 						message:
 							"Ative a verificação em duas etapas antes de conectar um agente.",
@@ -102,10 +133,34 @@ export function createAuth(options: AuthOptions) {
 				}
 			}),
 			after: createAuthMiddleware(async (ctx) => {
+				if (ctx.context.returned instanceof APIError) return;
+				const current: Record<string, unknown> | undefined =
+					ctx.context.session?.session;
+				const created = ctx.context.newSession;
+				if (created) {
+					const user: Record<string, unknown> = created.user;
+					// Na entrada vale o usuário lido junto com a senha: se ele já tinha 2FA, o Better Auth, logo depois
+					// daqui, só mantém a sessão num aparelho de confiança. Quem entrou enquanto o 2FA era ligado fica
+					// sem a marca, e a sessão não abre nada.
+					const passed = ctx.path.startsWith("/two-factor/verify-")
+						? true
+						: ctx.path === "/sign-in/email"
+							? user.twoFactorEnabled === true
+							: current?.twoFactorVerified === true;
+					if (passed) {
+						await ctx.context.internalAdapter.updateSession(
+							created.session.token,
+							{ twoFactorVerified: true },
+						);
+					}
+				}
 				const userId = ctx.context.session?.user.id;
-				const failed = ctx.context.returned instanceof APIError;
-				if (ctx.path === "/change-password" && userId && !failed) {
+				if (!userId) return;
+				if (ctx.path === "/change-password") {
 					await options.onCredentialsHardened({ userId, sessions: false });
+				}
+				if (ctx.path === "/oauth2/consent") {
+					await options.onAgentConsented({ userId });
 				}
 			}),
 		},

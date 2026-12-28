@@ -101,15 +101,80 @@ test("trocar a senha desconecta os agentes; senha atual errada não mexe em nada
 	expect((await browser.request("GET", members)).statusCode).toBe(200);
 });
 
+test("quem entrou só com a senha enquanto o 2FA era ligado não abre nada", async () => {
+	const racer = await setupOwner(server.app);
+	await racer.request("POST", "/api/auth/sign-in/email", credentials);
+	await server.database.asOwner(
+		'update identity."user" set two_factor_enabled = true',
+	);
+	expect((await racer.request("GET", me)).statusCode).toBe(401);
+	expect((await racer.request("GET", members)).statusCode).toBe(401);
+	for (const [path, body] of [
+		["/two-factor/enable", { password: PASSWORD }],
+		[
+			"/change-password",
+			{ currentPassword: PASSWORD, newPassword: "nova senha comprida" },
+		],
+		["/revoke-other-sessions", {}],
+	] as const) {
+		const response = await racer.request("POST", `/api/auth${path}`, body);
+		expect(response.statusCode, path).toBe(401);
+	}
+});
+
+test("aparelho de confiança entra só com a senha; outro aparelho, não", async () => {
+	const { browser, secret } = await signInOwner(server.app);
+	const signIn = (target: Browser) =>
+		target.request("POST", "/api/auth/sign-in/email", credentials);
+	await browser.request("POST", "/api/auth/sign-out", {});
+	await signIn(browser);
+	await browser.request("POST", "/api/auth/two-factor/verify-totp", {
+		code: totp(secret),
+		trustDevice: true,
+	});
+	await browser.request("POST", "/api/auth/sign-out", {});
+	await signIn(browser);
+	expect((await browser.request("GET", members)).statusCode).toBe(200);
+	const other = new Browser(server.app);
+	await signIn(other);
+	expect((await other.request("GET", members)).statusCode).toBe(401);
+});
+
+test("token de uma conexão desfeita não volta a valer quando o agente é conectado de novo", async () => {
+	await signInOwner(server.app);
+	await connectAgent();
+	const [user] = await server.database.asOwner<{ id: string }>(
+		'select id from identity."user"',
+	);
+	const contextAt = (issuedAt: number) =>
+		server.identity.agentContext({
+			userId: user?.id ?? "",
+			clientId: "agente",
+			requestId: "r",
+			issuedAt,
+		});
+	const now = Math.floor(Date.now() / 1000);
+	expect(await contextAt(now - 60)).toBeNull();
+	expect(await contextAt(now + 1)).not.toBeNull();
+});
+
 test("recuperar o acesso pelo servidor troca a senha, tira o 2FA e derruba o resto", async () => {
 	const { browser } = await signInOwner(server.app);
 	await connectAgent();
+	await server.database.asOwner(
+		`insert into identity.verification (identifier, value, expires_at, created_at, updated_at)
+		 select 'reset-password:antigo', id, now() + interval '1 hour', now(), now() from identity."user"`,
+	);
 	await server.identity.recoverAccess(
 		"Maria@example.com",
 		"senha provisoria longa",
 	);
 	expect((await browser.request("GET", me)).statusCode).toBe(401);
 	expect(await connections()).toHaveLength(0);
+	expect(
+		await server.database.asOwner("select 1 from identity.verification"),
+	).toHaveLength(0);
+	expect(await server.database.pendingEvents("identity")).toHaveLength(1);
 
 	const again = new Browser(server.app);
 	await again.request("POST", "/api/auth/sign-in/email", {
