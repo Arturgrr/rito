@@ -457,9 +457,166 @@ const corpus: [text: string, ...due: string[]][] = [
 		D.u15,
 	],
 	["Prazo de 15 dias, reduzido à metade.", D.u15, D.provisional],
+	// Terceira revisão: regras de ignorar que calavam prazo de verdade
+	[
+		"Cumprimento em 48 horas - multa diária de R$ 500,00. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.h48,
+	],
+	[
+		"Restabeleça o serviço em 24 horas – multa de R$ 300,00 por dia de atraso. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.h24,
+	],
+	[
+		"Entregar os documentos em 5 dias multa de R$ 1.000,00. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u5,
+	],
+	[
+		"Prazo: 5 dias - multa diária de R$ 100,00. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u5,
+	],
+	[
+		"Defiro a tutela de urgência. Oficie-se com urgência. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Cumpra-se a liminar com urgência. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Há 5 (cinco) dias, a contar desta intimação, para o autor se manifestar. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u5,
+	],
+	[
+		"Há cinco dias disponíveis para manifestação. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u5,
+	],
+	[
+		"Concedo os últimos 5 dias. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u5,
+	],
+	[
+		"Junte-se o comprovante até 10/03/2026. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Prazo final para depósito: 10/03/2026. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Religue a energia às 24 horas seguintes à intimação. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.h24,
+	],
+	[
+		"Cumpra as 12 horas contadas da intimação. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.today,
+	],
+	[
+		"Entregar das 24 horas seguintes. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.h24,
+	],
+	[
+		"Publicado o edital comparecer no primeiro dia útil seguinte. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u1,
+	],
+	[
+		"Comprove o pagamento das férias dentro de 5 dias. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u5,
+	],
+	[
+		"Pague o aviso prévio dentro de 10 dias. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u10,
+	],
+	[
+		"Prazo de 15 dias ao autor. Ao réu, apenas 5. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Recorra no prazo cabível e, em 5 dias, junte procuração. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+		D.u5,
+	],
+	[
+		"Publicada a pauta para 05/03/2027. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Deposite antes do leilão. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Junte o rol na véspera da audiência. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Cumpra ainda nesta semana. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"No referido prazo, recolha as custas. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Restam os últimos 5 dias ao autor. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u5,
+	],
+	[
+		"Data limite: 15/04/2026. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Dê baixa na carteira, às 24 horas da intimação. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.h24,
+	],
+	[
+		"Publicada a decisão, cumprir no primeiro dia útil seguinte. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u1,
+	],
+	[
+		"Expeça-se mandado em caráter de urgência. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Pagamento em 3 dias (multa de 10%). Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.u3,
+	],
+	[
+		"Ao réu, dois. Contestação no prazo de 15 (quinze) dias úteis.",
+		D.u15,
+		D.provisional,
+	],
 ];
 
-const dueDates = (text: string) =>
+const propose = (text: string) =>
 	readProposals({
 		courtCode: "TJMG",
 		availableOn: "2027-03-01",
@@ -468,7 +625,9 @@ const dueDates = (text: string) =>
 		court: "Secretaria",
 		text,
 		republicationOf: null,
-	})({ criminalCase: false, closures: [] }).map((proposal) => proposal.dueOn);
+	})({ criminalCase: false, closures: [] });
+const dueDates = (text: string) =>
+	propose(text).map((proposal) => proposal.dueOn);
 
 test("a lista tem ao menos 150 textos", () => {
 	expect(corpus.length).toBeGreaterThanOrEqual(150);
@@ -542,4 +701,93 @@ const exact: [text: string, ...due: string[]][] = [
 ];
 test.each(exact)("sem item a mais: %s", (text, ...expected) => {
 	expect(dueDates(text)).toEqual(expected);
+});
+
+/**
+ * Trava das regras de ignorar: número que parece pena, idade ou fato passado nunca some calado quando a
+ * mesma frase manda, concede ou diz "em". Pode virar prazo, item para analisar ou aviso com o número.
+ */
+const lookalikes = [
+	"7 dias-multa",
+	"7 dias multa",
+	"7 dias - multa diária de R$ 100,00",
+	"7 dias de detenção",
+	"7 anos de reclusão",
+	"7 anos de idade",
+	"7 anos",
+	"há 7 dias",
+	"há mais de 7 dias",
+	"faz 7 dias",
+	"os últimos 7 dias",
+	"7 dias atrás",
+	"férias de 7 dias",
+	"aviso prévio de 7 dias",
+	"licença médica de 7 dias",
+	"às 7 horas",
+	"das 7h às 7h30",
+	"7 horas extras",
+	"7 horas diárias",
+	"7 horas de intervalo",
+	"7 parcelas",
+	"7 documentos",
+	"em 07/01/2027",
+	"até 07/01/2027",
+	"atualizado até 07/01/2027",
+	"vencido em 07/01/2027",
+	"publicado em 07/01/2027",
+];
+const orders = [
+	"Religue a energia",
+	"Junte o documento",
+	"Entregar os autos",
+	"O réu deverá pagar",
+	"Fica intimado a pagar",
+	"Intime-se para pagar",
+	"Concedo ao réu",
+	"Defiro",
+	"Cumpra-se em",
+	"Cumprimento no prazo de",
+	"Cumprimento dentro de",
+	"Cumprimento até",
+];
+test.each(lookalikes)(
+	"nunca some calado ao lado de uma ordem: %s",
+	(number) => {
+		for (const order of orders) {
+			for (const before of [" ", ", ", " - ", " ("]) {
+				for (const after of [
+					".",
+					", sob pena de multa.",
+					" - multa de R$ 9,00.",
+					". Multa de R$ 9,00.",
+					") ao autor.",
+				]) {
+					const text = `${order}${before}${number}${after} Contestação no prazo de 15 dias úteis.`;
+					const proposals = propose(text);
+					const traced = proposals.some(
+						({ title, warnings }) =>
+							/^(?:Analisar|Conferir)/.test(title) ||
+							/\b0?7\b/.test(`${title} ${warnings.join(" ")}`),
+					);
+					expect(traced, text).toBe(true);
+				}
+			}
+		}
+	},
+);
+
+test("ato citado de passagem não vira o motivo do prazo", () => {
+	for (const text of [
+		"Desocupar o imóvel em 30 dias, sem prejuízo de recurso.",
+		"Desocupar o imóvel em 30 dias, sem prejuízo de impugnação.",
+		"Desocupe o imóvel objeto do recurso em 30 dias.",
+	]) {
+		const [proposal] = propose(text);
+		const warnings = proposal?.calculation?.result.warnings.join(" ");
+		// 3/03 + 29 = 1/04
+		expect(warnings, text).toContain("vence em 01/04/2027");
+	}
+	expect(
+		propose("Desocupar em 30 dias, sem prejuízo de recurso.")[0]?.title,
+	).toBe("Prazo: 30 dias úteis");
 });

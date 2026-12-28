@@ -48,7 +48,9 @@ const PROCEDURAL = new Set([
 ]);
 
 type TermOf = (
-	term: Pick<StoredTerm, "kind" | "amount" | "counting"> & { act?: string },
+	term: Pick<StoredTerm, "kind" | "amount" | "counting"> & {
+		procedural?: boolean;
+	},
 ) => StoredCalculation;
 
 /**
@@ -71,11 +73,11 @@ function proposalsFrom(
 	parsed: ParsedNotice,
 	context: TermContext,
 ): Proposal[] {
-	const termOf: TermOf = ({ act = "", ...term }) =>
+	const termOf: TermOf = ({ procedural = false, ...term }) =>
 		computeTerm(
 			{
 				...term,
-				procedural: PROCEDURAL.has(act),
+				procedural,
 				criminalSigns: parsed.criminalSigns,
 				courtCode: notice.courtCode,
 				availableOn: notice.availableOn,
@@ -95,16 +97,8 @@ function proposalsFrom(
 	}).result.dueOn;
 
 	const proposals: Proposal[] = [];
-	const leftovers = [...parsed.warnings];
 	let hasNearTerm = false;
 	for (const finding of parsed.findings) {
-		const [written] = finding.kind === "date" ? finding.dates : [];
-		if (written && written < notice.availableOn) {
-			leftovers.push(
-				`O texto cita a data ${formatDate(written)}, anterior à publicação. Ela não virou prazo.`,
-			);
-			continue;
-		}
 		const proposal = proposalFor(finding, {
 			notice,
 			termOf,
@@ -135,7 +129,7 @@ function proposalsFrom(
 		proposals.push(review);
 	}
 	// Um aviso repetido em todos os itens deixa de ser lido: o que vale para a publicação sai uma vez.
-	review?.warnings.push(...leftovers);
+	review?.warnings.push(...parsed.warnings);
 	(review ?? proposals[0])?.warnings.push(...parsed.notes);
 	const shared = notice.republicationOf
 		? [
@@ -180,7 +174,7 @@ function proposalFor(
 			kind: finding.kind,
 			amount: finding.amount,
 			counting: finding.counting,
-			act,
+			procedural: finding.isForAct && PROCEDURAL.has(act),
 		});
 		return {
 			title: `${act}: ${termLabel(calculation)}`,

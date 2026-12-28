@@ -14,8 +14,11 @@ import { fold } from "./text.ts";
  * Procura prazos no texto de uma publicação. O texto vem de fora: é só dado, nada nele é executado
  * nem obedecido.
  *
- * Regra que não pode quebrar: nenhum número, data ou "prazo" que não foi entendido some. Ou vira prazo,
- * ou liga `mustReview`, que cria o item "Analisar publicação" com data curta.
+ * Regras que não podem quebrar:
+ * 1. Nenhum número, data ou "prazo" que não foi entendido some. Ou vira prazo, ou liga `mustReview`, que
+ *    cria o item "Analisar publicação" com data curta.
+ * 2. Só se ignora um número com sinal claro de que ele não é prazo (pena, idade, fato passado). E, se a
+ *    mesma frase manda ou concede algo (`isCommanded`), ele ainda aparece em `notes`.
  */
 
 export type TermCounting = "business_days" | "calendar_days" | "both" | null;
@@ -30,6 +33,8 @@ export interface TermFinding {
 	/** `date`: a data escrita. `before`: as datas que podem ser a do ato. */
 	dates: CivilDate[];
 	act: string;
+	/** O prazo é mesmo para esse ato, e não só perto de onde ele é citado. */
+	isForAct: boolean;
 	/** Trecho original que justifica o achado. */
 	excerpt: string;
 	/** Pode não ser prazo para a parte, como o tempo de suspensão do processo. */
@@ -87,12 +92,13 @@ export function parseNotice(
 	const durations = readDurations(tokens, folded);
 	const calendarSomewhere = CALENDAR_SOMEWHERE.test(folded);
 
-	const found: (TermFinding & { start: number; end: number })[] = [];
+	const found: (TermFinding & Span)[] = [];
 	const loose: string[] = [];
-	const add = (
-		span: { start: number; end: number },
-		finding: Omit<TermFinding, "act" | "excerpt">,
-	) => {
+	const asides: string[] = [];
+	const ignore = (span: Span, isFact = false) => {
+		if (isCommanded(folded, span, isFact)) asides.push(quoteAround(text, span));
+	};
+	const add = (span: Span, finding: Reading) => {
 		found.push({
 			...finding,
 			...located(text, folded, span),
@@ -103,8 +109,12 @@ export function parseNotice(
 
 	for (const [index, duration] of durations.entries()) {
 		const context = contextOf(folded, duration, durations[index + 1]?.start);
-		if (isPublicationNotice(duration, context)) continue;
-		const other = isSomethingElse(text, duration, context);
+		const other = isPublicationNotice(duration, context)
+			? "sure"
+			: isSomethingElse(text, duration, context);
+		// "20/04/2027, às 14h": a data já aparece; a hora sozinha não diz nada.
+		if (other === "sure" && !HOUR_OF_DATE.test(context.before))
+			ignore(duration);
 		if (other === "maybe") {
 			loose.push(clip(text, duration.start, duration.end));
 		}
@@ -128,28 +138,30 @@ export function parseNotice(
 	for (const date of dates) {
 		const role = dateRole(folded, date);
 		if (role === "none") {
-			if (!isRecordDate(folded, date, reference))
-				loose.push(clip(text, date.start, date.end));
+			if (isRecordDate(folded, date, reference))
+				ignore(date, isPastFact(folded, date, reference));
+			else loose.push(clip(text, date.start, date.end));
 			continue;
 		}
-		const past = date.date < reference;
-		const isRecent =
-			role === "last_day" &&
-			date.date >= addDays(reference, -RECENT_DAYS) &&
-			!PERIOD_END.test(beforeOf(folded, date));
-		if (past && (date.guessedYear || isRecent)) {
+		if (date.date < reference) {
+			if (
+				!date.guessedYear &&
+				!isMissedLastDay(folded, date, role, reference)
+			) {
+				// "Prazo de 5 dias. Carta devolvida em 18/02": data de um fato, não de um prazo.
+				ignore(date, isPastFact(folded, date, reference));
+				continue;
+			}
 			add(date, {
 				...plain,
 				kind: "unclear",
 				doubtful: true,
 				warnings: [
-					`O texto diz "${text.slice(date.start, date.end)}", e essa data acabou de passar. Confira já.`,
+					`O texto diz "${text.slice(date.start, date.end)}", e essa data ${date.date < addDays(reference, -RECENT_DAYS) ? "já passou. O ano pode estar errado" : "acabou de passar"}. Confira já.`,
 				],
 			});
 			continue;
 		}
-		// "Prazo de 5 dias. Carta devolvida em 18/02": data de um fato, não de um prazo.
-		if (past && role === "doubtful") continue;
 		add(date, {
 			...plain,
 			kind: "date",
@@ -193,7 +205,7 @@ export function parseNotice(
 			"O texto fala em prazo em um trecho em que o Rito não achou quantos dias são.",
 		);
 	}
-	loose.push(...looseNumbers(tokens, text));
+	loose.push(...looseNumbers(tokens, text, ignore));
 	if (IMMEDIATE.test(withoutFooter(folded))) {
 		warnings.push(
 			"O texto pede algo imediato, ou até um dia ou ato, sem dizer a data.",
@@ -223,6 +235,12 @@ export function parseNotice(
 			`O texto também manda fazer algo sem dizer o prazo: "${order}". Confira.`,
 		);
 	}
+	const ignored = [...new Set(asides)];
+	if (ignored.length > 0) {
+		notes.push(
+			`O Rito entendeu que isto não é prazo: ${ignored.slice(0, 8).join("; ")}${ignored.length > 8 ? " e outros" : ""}. Confira.`,
+		);
+	}
 	if (
 		/\baudiencia\b/.test(folded) &&
 		/\bdesign|\bmarcad|\bas \d/.test(folded)
@@ -238,6 +256,12 @@ export function parseNotice(
 		summary: clip(text, 0, 400),
 	};
 }
+
+interface Span {
+	start: number;
+	end: number;
+}
+type Reading = Omit<TermFinding, "act" | "isForAct" | "excerpt">;
 
 const plain = {
 	amount: 0,
@@ -444,7 +468,13 @@ const FOOTER =
 	/\b(?:considera\p{L}*[^.;]{0,100}|(?:publica|disponibiliza)\p{L}*[^.;,]{0,80}) (?:primeiro|1 ?[º°o]?) dia (?:util )?(?:seguinte|subsequente|posterior|apos)\b/gu;
 /** Troca o rodapé do diário por espaços, para as posições continuarem valendo. */
 const withoutFooter = (folded: string) =>
-	folded.replace(FOOTER, (match) => " ".repeat(match.length));
+	folded.replace(FOOTER, (match) =>
+		saysToAct(match) ? match : " ".repeat(match.length),
+	);
+/** "Publicado o edital comparecer no primeiro dia útil seguinte" */
+const saysToAct = (notice: string) =>
+	COMMAND.test(notice) ||
+	(!notice.startsWith("considera") && ANY_INFINITIVE.test(notice));
 
 /** "considera-se publicado no primeiro dia útil seguinte": rodapé do diário, não prazo. */
 function isPublicationNotice(
@@ -452,15 +482,82 @@ function isPublicationNotice(
 	{ before, after }: Context,
 ): boolean {
 	if (!ordinal || amounts[0] !== 1) return false;
+	const notice =
+		/\bconsidera\p{L}*[^.;]{0,100}$/u.exec(before) ??
+		(/^ (?:util )?(?:seguinte|subsequente|posterior|apos)\b/.test(after)
+			? /\b(?:publica|disponibiliza)\p{L}*[^.;,]{0,80}$/u.exec(before)
+			: null);
+	return notice !== null && !saysToAct(notice[0]);
+}
+
+/** Terminam como verbo, mas não são ordem. */
+const NOT_VERBS =
+	"(?:qualquer|quaisquer|mulher|militar|particular|escolar|familiar|lugar|regular|irregular|titular|liminar|preliminar|similar|popular|auxiliar|hospitalar|domiciliar|disciplinar|complementar|parecer|celular|carater|poder|sequer|exemplar|circular|curricular|pilar|par|mar|ter|haver|ser|requer|quer)";
+const IMPERATIVES =
+	"(?:regulariz|recolh|comprov|junt|apresent|emend|esclarec|inform|indi(?:c|qu)|especifi(?:c|qu)|providenci|deposit|pag|pagu|efetu|manifest|dig|cumpr|retifi(?:c|qu)|complement|trag|promov|restitu|devolv|entreg|entregu|exib|prest|arrol|comparec|atualiz|requeir|restabelec|relig|religu|deslig|desocup|remov|retir|liber|intim|cit|notifi(?:c|qu)|ofici|expec|proced|remet|recorr|contest|impugn|abstenh|implant|forne[cç]|fac|mantenh|reintegr|reativ|public|publiqu|quit|constitu|nomei|agend|respond|cess|suspend|cancel|exclu|inclu|baix|averb|registr|assin|acost|colacion|consign|reembols|repar|substitu|transfir|interponh|oferec)";
+/** Quem manda ou concede: ordem, infinitivo no começo da oração, "deverá", "fica intimado", "concedo". */
+const COMMAND = new RegExp(
+	[
+		String.raw`\b${IMPERATIVES}(?:e|a|em|am)\b(?! (?:que|se)\b)`,
+		String.raw`\b(?!(?:considera|trata|verifica|encontra|observa|constata|aplica|nota|refere|infere|segue|sabe|pode)m?-)\p{L}{2,}[ae]m?-(?:se|lhes?|[oa]s?|n[oa]s?)\b`,
+		String.raw`(?:^|[,:(;.-] ?|\b(?:para|a|que|dev\p{L}+|queira\p{L}*|favor|nao) )(?:se |o |a )?(?!${NOT_VERBS}\b)\p{L}{2,}[aei]r(?:em)?\b`,
+		String.raw`\bdev(?:e|em|era|erao|endo)\b|\bfi(?:ca|cam|que|quem)\b[^.;]{0,40}\b(?:intimad|citad|notificad|cient|advertid|determinad|obrigad|autorizad|concedid|deferid)`,
+		String.raw`\b(?:intimad|determin|orden|conced|assinal)(?:[oa]s?|ad[oa]s?|id[oa]s?)\b|\b(?:defiro|fixo|assino|faculto|abro|imponho|condeno|mando)\b`,
+		// "Religue a energia": verbo que não está na lista, no começo da frase.
+		String.raw`^[^\p{L}]*(?!\p{L}*(?:ade|ncia|nca|ura|ica|nte|ista|orte|aria|ada|ida|osa|iva)\b)\p{L}{3,}[ae]m? (?:[oa]s?|ao?s?|seus?|suas?|tod[oa]s?|imediatamente) `,
+	].join("|"),
+	"u",
+);
+const ANY_INFINITIVE = new RegExp(
+	String.raw`\b(?!${NOT_VERBS}\b)\p{L}{2,}[aei]r\b`,
+	"u",
+);
+/** Preposição ou "prazo" encostados no número. */
+const TERM_BESIDE = /\bprazos?\b[^.;\d]{0,60}$/;
+
+/** A frase do número manda, concede ou diz "em", "até", "no prazo de"? Então ele não pode sumir calado. */
+function isCommanded(
+	folded: string,
+	{ start, end }: Span,
+	/** "Ajuizada em 10/05": aqui o "em" não indica prazo. */
+	isFact: boolean,
+): boolean {
+	const lead = folded.slice(Math.max(0, start - 200), start);
+	let from = 0;
+	for (const { 0: mark, index } of lead.matchAll(/[.;](?= )/g)) {
+		if (mark === ";" || !ABBREVIATION.test(lead.slice(0, index)))
+			from = index + 1;
+	}
+	const before = lead.slice(from);
+	const after = folded.slice(end, end + 160).split(/[.;](?= |$)/)[0] ?? "";
 	return (
-		/\bconsidera\p{L}*[^.;]{0,100}$/u.test(before) ||
-		(/\b(?:publica|disponibiliza)\p{L}*[^.;,]{0,80}$/u.test(before) &&
-			/^ (?:util )?(?:seguinte|subsequente|posterior|apos)\b/.test(after))
+		(!isFact && PREPOSITION.test(before)) ||
+		/\b(?:dentro d[eoa]s?|ate|prazos?)\b[^.;\d]{0,40}$/.test(before) ||
+		COMMAND.test(before.trimStart()) ||
+		COMMAND.test(`~${after}`)
 	);
+}
+
+/** O trecho com um pouco da frase em volta, sem cortar palavra. */
+function quoteAround(text: string, { start, end }: Span): string {
+	const from = Math.max(0, start - 25);
+	const lead = text.slice(from, start);
+	const tail = text.slice(end, end + 25);
+	const before = (from > 0 ? lead.replace(/^\S*\s?/, "") : lead)
+		.split(/[.;] /)
+		.at(-1);
+	const after = (
+		end + 25 < text.length ? tail.replace(/\s?\S*$/, "") : tail
+	).split(/[.;](?: |$)/)[0];
+	return `"${before}${text.slice(start, end)}${after}"`;
 }
 
 const PAST =
 	/\b(?:ha|havia|faz|fazem|ultim[oa]s)(?: (?:mais de|menos de|cerca de|pelo menos|quase|aproximadamente))? $/;
+/** Depois do número: "há 5 dias para manifestação", "nas 24 horas seguintes". */
+const RUNS_FROM =
+	/^,? ?(?:(?:uteis|corridos),? )?(?:para\b|de prazo\b|restantes\b|disponive|a contar\b|contad|a partir\b|seguintes?\b|subsequentes?\b|posteriores\b|apos\b|depois\b|d[ao] (?:intimacao|ciencia|publicacao|citacao|juntada|recebimento)\b)/;
+const HOUR_OF_DATE = /\d\/\d{1,4},? (?:as|das) $/;
 const LABOR_PERIOD =
 	/\b(?:ferias|avisos? previos?|licenca|afastamento)(?: \p{L}+){0,2} de $/u;
 
@@ -470,10 +567,19 @@ const LABOR_PERIOD =
  */
 function isSomethingElse(
 	text: string,
-	{ start, unit, amounts }: Duration,
+	{ start, end, unit, amounts }: Duration,
 	{ before, after, hasTerm }: Context,
 ): "no" | "maybe" | "sure" {
-	if (/^ ?-? ?multas?\b/.test(after)) return "sure";
+	const isTerm = PREPOSITION.test(before) || TERM_BESIDE.test(before);
+	// "10 dias-multa" é pena; "em 5 dias - multa de R$ 100,00" é prazo seguido da multa.
+	if (
+		/^[- ]multas?\b(?! (?:de r|diari|por |no valor|cominat|fixad|pel))/.test(
+			after,
+		) &&
+		!isTerm
+	) {
+		return "sure";
+	}
 	if (/^ de (?:reclusao|detencao|prisao|idade)\b/.test(after)) return "sure";
 	if (hasTerm) {
 		// "extratos dos últimos 3 meses, no prazo de 15 dias" tem o prazo depois; aqui ele vem antes.
@@ -481,12 +587,19 @@ function isSomethingElse(
 	}
 	if (/(?<!sob )\bpena\b[^.;]{0,40}$/.test(before)) return "maybe";
 	if (PAST.test(before)) {
-		return /^ (?:uteis |corridos )?(?:para|de prazo|restantes)\b/.test(after)
+		return RUNS_FROM.test(after) ||
+			GRANT.test(before) ||
+			/\brest\p{L}* (?:[oa]s )?ultim[oa]s $/u.test(before)
 			? "no"
 			: "sure";
 	}
 	if (/^ atras\b/.test(after)) return "sure";
-	if (LABOR_PERIOD.test(before) && !/^ para\b/.test(after)) return "sure";
+	if (LABOR_PERIOD.test(before) && !isTerm && !RUNS_FROM.test(after)) {
+		return "sure";
+	}
+	// "contrato de 2 anos"
+	if (unit === "months" && !isTerm && /ano/.test(fold(text.slice(start, end))))
+		return "sure";
 	if (unit !== "hours") return "no";
 	if (/^ ?\d/.test(after)) return "maybe";
 	if (
@@ -502,6 +615,7 @@ function isSomethingElse(
 	if (
 		clock === null ||
 		hour > 24 ||
+		RUNS_FROM.test(after) ||
 		(clock[1] === "as" && hour === 24 && !/[àá]/i.test(text.charAt(start - 3)))
 	) {
 		return "no";
@@ -533,7 +647,7 @@ function toFindings(
 	duration: Duration,
 	context: Context,
 	notice: { calendarSomewhere: boolean; dates: CivilDate[]; quote: string },
-): (Omit<TermFinding, "act" | "excerpt"> | string)[] {
+): (Reading | string)[] {
 	const { before, after, hasTerm } = context;
 	const { quote } = notice;
 	const { unit } = duration;
@@ -588,9 +702,7 @@ function toFindings(
 
 	if (unit === "months") {
 		// "contrato de 2 anos" não é prazo; "prazo de 2 meses" é, mas o Rito não calcula.
-		if (!hasTerm && !PREPOSITION.test(before)) {
-			return /ano/.test(fold(quote)) ? [] : [quote];
-		}
+		if (!hasTerm && !PREPOSITION.test(before)) return [quote];
 		return [
 			{
 				...plain,
@@ -700,10 +812,12 @@ const PERIOD_END =
 const NEAR_TERM = /\b(?:prazos?|ate)\b[^;]{0,140}$/;
 const EVENT_DATE = /\b(?:antes|anterior(?:es)?|antecedencia)\b[^;]{0,100}$/;
 const DATE_OF_RECORD =
-	/\b(?:publica[dc]|disponibiliza[dc]|assinad|juntad|proferid|prolatad|distribui[dc]|protocol(?:ad|o\b)|nascid|devolvid|recebid|realizad|ocorrid|expedid|efetuad|certificad|ajuizad|interpost|apresentad|firmad|celebrad|emitid|datad)\p{L}*[^.;]{0,30}$/u;
+	/\b(?:publica[dc]|disponibiliza[dc]|assinad|juntad|proferid|prolatad|distribui[dc]|protocol(?:ad|o\b)|nascid|devolvid|recebid|realizad|ocorrid|expedid|efetuad|certificad|ajuizad|interpost|apresentad|firmad|celebrad|emitid|datad|admitid|dispensad|demitid|contratad|falecid|requerid)\p{L}*[^.;]{0,30}$/u;
 /** "deverão ser juntados", "a ser publicado" */
 const STILL_TO_DO = /\b(?:ser(?:a|ao|em)?|dev\p{L}*)\b[^.;]{0,40}$/u;
-const PUBLICATION = /\b(?:publica|disponibiliza)[dc]\p{L}*[^.;]{0,15}$/u;
+/** Só "publicado em", "publicação no DJe de"; "publicada a pauta para" é data de outro ato. */
+const PUBLICATION =
+	/\b(?:publica|disponibiliza)[dc]\p{L}*[ :,(-]*(?:(?:em|aos|n?[oa]|d[eoa]|dia|dje\p{L}*|diario|oficial|eletronico|justica|edicao|data)\b[ :,(-]*){0,8}$/u;
 const SIGNATURE = /\p{L}, (?:em |aos )?$/u;
 
 /** Data de algo que já aconteceu, ou do próprio diário. Data futura nunca entra aqui. */
@@ -725,6 +839,35 @@ function isRecordDate(
 	return (
 		SIGNATURE.test(before) ||
 		(DATE_OF_RECORD.test(before) && !STILL_TO_DO.test(before))
+	);
+}
+
+/** Fato já ocorrido, e não uma ordem com o ano digitado errado. */
+const isPastFact = (
+	folded: string,
+	date: WrittenDate,
+	reference: CivilDate,
+): boolean =>
+	date.date < addDays(reference, -366) ||
+	DATE_OF_RECORD.test(beforeOf(folded, date));
+
+/** Último dia já passado que ainda pede leitura: acabou de vencer ou foi digitado com o ano errado. */
+function isMissedLastDay(
+	folded: string,
+	date: WrittenDate,
+	role: "last_day" | "doubtful",
+	reference: CivilDate,
+): boolean {
+	const before = beforeOf(folded, date);
+	if (role !== "last_day" || PERIOD_END.test(before)) return false;
+	return (
+		date.date >= addDays(reference, -RECENT_DAYS) ||
+		/\bprazos?\b/.test(before) ||
+		COMMAND.test(before.trimStart()) ||
+		(/\bate (?:[oa] )?(?:dia )?$|\b(?:limite|fatal|final|impreterive\p{L}*)[ :,-]*(?:em |dia )?$/u.test(
+			before,
+		) &&
+			date.date >= addDays(reference, -366))
 	);
 }
 
@@ -761,30 +904,33 @@ const LEGAL_TERM =
 const IMMEDIATE = new RegExp(
 	[
 		String.raw`\bimediat[oa](?:mente)?\b|\bincontinenti\b|\burgente(?:s|mente)?\b|\bsem demora\b|\bbrevidade\b`,
-		// "tutela de urgência" é nome de pedido, não ordem.
-		String.raw`(?<!\b(?:tutelas?|medidas?|liminar(?:es)?|antecipacao|pedidos?|provimentos?|requisitos?)\b[^.;]{0,40})\burgencia\b`,
-		String.raw`\b(?:ate|antes) (?:d?[ao] )?(?:data d[ao] )?(?:audiencia|pericia|sessao|vespera|julgamento)\b`,
+		// "tutela de urgência" é nome de pedido; "com urgência" e "em caráter de urgência" são ordem.
+		String.raw`(?<!\bde )\burgencia\b|\b(?:carater|regime) de urgencia\b`,
+		String.raw`(?<!\b(?:indef|rejeit|afast|julg)\p{L}*[^.;]{0,30})\bde plano\b(?! de\b)`,
+		String.raw`\b(?:ate|antes) (?:d?[ao] )?(?:data d[ao] )?(?:realizacao d[ao] )?(?:audiencia|pericia|sessao|vespera|julgamento|leilao|hasta|praca|pregao|alienacao|assembleia)\b|\bna vespera\b`,
 		// Datas ditas sem número: "até sexta-feira", "amanhã", "no dia útil seguinte", "até o fim do mês"
 		String.raw`\bhoje\b|\bamanha\b|\bdia (?:util )?(?:seguinte|subsequente|anterior)\b|\btodo dia\b|\bmensalmente\b`,
 		String.raw`\b(?:segunda|terca|quarta|quinta|sexta)-? ?feira\b`,
-		String.raw`\b(?:fim|final|termino) (?:d[ao]|dest[ae]|deste) (?:corrente )?(?:mes|semana|ano|quinzena|expediente|dia)\b`,
+		String.raw`\b(?:fim|final|termino) (?:d[ao]|dest[ae]|deste) (?:corrente )?(?:mes|semana|ano|quinzena|expediente|dia)\b|\bnest[ae] (?:mesm[ao] )?(?:semana|mes|quinzena)\b`,
 		String.raw`\b(?:proxim[ao]|mesm[ao]) (?:mes|semana|dia)\b`,
 	].join("|"),
+	"u",
 );
 
 /** O prazo está em outro lugar: na lei, em outra decisão. */
 const ELSEWHERE =
-	/\b(?:arts?|artigos?|fixad|concedid|assinalad|assinad|estabelecid|previst|anterior|deferid|marcad|estipulad|determinad|constante|indicad|mencionad|lei\b|despacho|decisao|sentenca|edital|remanescente|restante|razoavel|devolvid|legal)/;
+	/\b(?:arts?|artigos?|fixad|concedid|assinalad|assinad|estabelecid|previst|anterior|deferid|marcad|estipulad|determinad|constante|indicad|mencionad|lei\b|despacho|decisao|sentenca|edital|remanescente|restante|razoavel|devolvid|legal|cabive|propri|devido)/;
 const ABBREVIATION =
 	/\b(?:arts?|fls?|inc|al|n|sr|sra|dr|dra|exmo|exma|v|s|sa|proc|cf|pag|p|ex|obs|adv)$/;
 
 /** O trecho entre "prazo" e o número diz que um é do outro? */
 function isTied(gap: string): boolean {
 	if (gap.length > 170 || endsSentence(gap)) return false;
+	// "no prazo cabível e, em 5 dias": outro prazo começa depois do "e".
 	const tied = /(?:\bde(?: ate)?|[:(-]) ?$/.test(gap);
 	return ELSEWHERE.test(gap)
 		? tied && gap.length <= 60
-		: tied || gap.length <= 35;
+		: tied || (gap.length <= 35 && !/\be,? (?:em|no)\b/.test(gap));
 }
 
 function endsSentence(part: string): boolean {
@@ -797,7 +943,7 @@ function endsSentence(part: string): boolean {
 /** "prazo" sem número que seja dele, como "no prazo fixado na decisão". `found` está em ordem. */
 function hasLoneTerm(
 	folded: string,
-	found: readonly { start: number; end: number }[],
+	found: readonly Span[],
 	legal: number | undefined,
 ): boolean {
 	let at = 0;
@@ -810,9 +956,11 @@ function hasLoneTerm(
 				before,
 			) ||
 			/^ processua/.test(folded.slice(end, end + 12)) ||
-			/\b(?:mesmo|referido|aludido|citado|est[ea]|ess[ea]|tal) $/.test(
-				before,
-			) ||
+			// "no mesmo prazo" só repete se algum prazo já foi achado antes.
+			((found[0]?.end ?? index) < index &&
+				/\b(?:mesmo|referido|aludido|citado|est[ea]|ess[ea]|tal) $/.test(
+					before,
+				)) ||
 			legal === index
 		) {
 			continue;
@@ -840,11 +988,17 @@ function hasLoneTerm(
 const ORDER =
 	/\b(?:regularize|recolha|comprove|junte|apresente|emende|esclareca|informe|indique|especifique|providencie|deposite|pague|efetue|manifeste|diga|cumpra|retifique|complemente|traga|promova|restitua|devolva|entregue|exiba|preste|arrole|compareca|atualize|requeira)m?\b(?<!cumpram?(?=-se))|\bdevera(?:o)? \p{L}{3,}r\b|\bpara (?:regularizar|recolher|comprovar|juntar|apresentar|emendar|esclarecer|informar|indicar|especificar|providenciar|depositar|pagar|manifestar|cumprir|retificar|promover|devolver|entregar)\b/u;
 
+/** "Entregar os autos ao perito." */
+const BARE_INFINITIVE = new RegExp(
+	String.raw`^[^\p{L}]*(?!${NOT_VERBS}\b)\p{L}{3,}[aei]r(?:-\p{L}+)?(?= )`,
+	"u",
+);
+
 /** Primeira frase com uma ordem e sem prazo dela, como "Regularize a representação". */
 function openOrder(
 	text: string,
 	folded: string,
-	found: readonly { start: number; end: number }[],
+	found: readonly Span[],
 ): string | null {
 	let start = 0;
 	let at = 0;
@@ -861,7 +1015,7 @@ function openOrder(
 		if (
 			!hasOwn &&
 			!listed &&
-			ORDER.test(sentence) &&
+			(ORDER.test(sentence) || BARE_INFINITIVE.test(sentence)) &&
 			!/\bprazos?\b/.test(sentence) &&
 			!/^[.;]? ?(?:prazo|no prazo|em\b|\d)/.test(folded.slice(end, end + 12))
 		) {
@@ -883,10 +1037,14 @@ const NOT_A_NUMBER_BEFORE =
 	/^(?:em|os|as|de|d[oa]s|n[oa]s|a[oa]s|por|para|so|somente|apenas|todos|outros|demais|e|ou|sao|serao|nao|considerando|contados|computados|contar|contando|quantos|\(|,|:|-|")$/;
 const PARTY_WORD = new RegExp(`^${PARTY}$`);
 const PARTY_GAP =
-	/^(?:\(|\)|:|,|-|=|publica|d[oa]s?|a[os]?|para|pel[oa]s?|parte|partes)$/;
+	/^(?:\(|\)|:|,|-|=|publica|d[oa]s?|a[os]?|para|pel[oa]s?|parte|partes|apenas|somente|so|ate|mais)$/;
 
 /** Números soltos perto de "prazo", "em", "dias" ou da parte, e "dias" sem número (texto mal lido). */
-function looseNumbers(tokens: readonly Token[], text: string): string[] {
+function looseNumbers(
+	tokens: readonly Token[],
+	text: string,
+	ignore: (span: Span) => void,
+): string[] {
 	const found: string[] = [];
 	const word = (at: number) => tokens[at]?.word ?? "";
 	const near = (at: number, step: 1 | -1, target: RegExp, gap: RegExp) => {
@@ -922,7 +1080,11 @@ function looseNumbers(tokens: readonly Token[], text: string): string[] {
 		}
 		const isDigits = /^\d/.test(token.word);
 		// "um", "uma" e "dois" quase sempre são artigo ou quantidade de coisas.
-		if (/^(?:uma?|dois|duas)$/.test(token.word)) continue;
+		if (
+			/^(?:uma?|dois|duas)$/.test(token.word) &&
+			!/^[.;,]$/.test(word(at + 1))
+		)
+			continue;
 		const quantity = readQuantity(tokens, at);
 		if (!isDigits && !quantity) continue;
 		// "no dia 5", sem o mês
@@ -931,7 +1093,10 @@ function looseNumbers(tokens: readonly Token[], text: string): string[] {
 			continue;
 		}
 		if (/^(?:segundo|quarto)$/.test(token.word)) continue;
-		if (COUNTED.test(word(at + 1))) continue;
+		if (COUNTED.test(word(at + 1))) {
+			ignore({ start: token.start, end: tokens[at + 1]?.end ?? token.end });
+			continue;
+		}
 		const isYear = /^(?:19|20)\d\d$/.test(token.word);
 		const isCode = isDigits && !/^\d{1,4}$/.test(token.word);
 		const nearUnit = [1, 2, 3, 4].some((step) =>
@@ -1019,31 +1184,51 @@ const ACTS: [RegExp, string][] = [
 	[/\bcumpr/, "Cumprimento de decisão"],
 ];
 
-function located(
-	text: string,
-	folded: string,
-	{ start, end }: { start: number; end: number },
-) {
-	const after = folded.slice(end, end + 140).split(/[.;]/)[0] ?? "";
-	const before =
+/** "sem prejuízo de recurso", "sob pena de": o ato é citado, mas o prazo não é dele. */
+const IN_PASSING =
+	/\b(?:sem prejuizo|independente(?:mente)?|salvo|exceto|ressalvad[oa]s?|nao obstante|apesar|(?:sob )?pena)\b[^.;,]{0,60}/g;
+const ACT_WORDS = new RegExp(
+	String.raw`^(?:[ ,:()-]|\b(?:${PARTY}|uteis|corridos|comum|sucessivos?|legal|maximo|improrrogave(?:l|is)|querendo|para|fins?|que|se|no|em|n?[oa]s?|d[eoa]s?|ao?s?|e|ou|ate|dentro|prazo|suas?|seus?|eventua(?:l|is)|caso|queiram?|inicial|recurso|acao|monitoria|execucao|sentenca|cumprimento|adesivo|especia(?:l|is)|ordinario|declaracao|instrumento|apresent\p{L}*|oferec\p{L}*|ofert\p{L}*|interp\p{L}*|op(?:or|onha|osicao)\p{L}*|formul\p{L}*|manifest\p{L}*|indi[cq]\p{L}*|especifi[cq]\p{L}*|requer\p{L}*|contest\p{L}*|contrarrazo\p{L}*|embarg\p{L}*|impugn\p{L}*|replica|apel\p{L}*|recorr\p{L}*|emend\p{L}*|quesitos|provas|\d+)\b)*$`,
+	"u",
+);
+
+function located(text: string, folded: string, { start, end }: Span) {
+	const blank = (part: string) =>
+		part.replace(IN_PASSING, (match) => " ".repeat(match.length));
+	const after = blank(folded.slice(end, end + 140).split(/[.;]/)[0] ?? "");
+	const before = blank(
 		folded
 			.slice(Math.max(0, start - 140), start)
 			.split(/[.;]/)
-			.at(-1) ?? "";
+			.at(-1) ?? "",
+	);
+	const next = firstAct(after);
+	const previous = next ? null : firstAct(before);
+	// "o imóvel objeto do recurso, em 30 dias": o prazo não é para recorrer.
+	const isForAct = next
+		? ACT_WORDS.test(after.slice(0, next.index))
+		: previous !== null &&
+			ACT_WORDS.test(
+				before.slice(previous.index).replace(/^\p{L}+(?:-\p{L}+)*/u, ""),
+			) &&
+			!/(?<!\b(?:prazo|apresentacao|oferecimento|interposicao|oposicao|oferta)) (?:d[eoa]s?|n[oa]s?|pel[oa]s?|contra|com) $/.test(
+				before.slice(0, previous.index),
+			);
 	return {
-		act: firstAct(after) ?? firstAct(before) ?? "Prazo",
+		act: (next ?? previous)?.act ?? "Prazo",
+		isForAct,
 		excerpt: clip(text, start - 180, end + 180),
 	};
 }
 
 /** O ato mais perto do prazo vence; a ordem da lista só desempata. */
-function firstAct(part: string): string | null {
+function firstAct(part: string): { index: number; act: string } | null {
 	let best: { index: number; act: string } | null = null;
 	for (const [pattern, act] of ACTS) {
 		const index = part.search(pattern);
 		if (index >= 0 && (!best || index < best.index)) best = { index, act };
 	}
-	return best?.act ?? null;
+	return best;
 }
 
 function clip(text: string, from: number, to: number): string {
@@ -1068,6 +1253,7 @@ function deduplicate(findings: TermFinding[]): TermFinding[] {
 			continue;
 		}
 		existing.doubtful &&= finding.doubtful;
+		existing.isForAct &&= finding.isForAct;
 		existing.warnings = [
 			...new Set([
 				...existing.warnings,
