@@ -64,7 +64,8 @@ function Summary({
 					className="text-success mt-0.5 size-5 shrink-0"
 				/>
 				<p className="flex flex-wrap gap-x-2 gap-y-1">
-					{summary.title}.{more}
+					{summary.title}. {summary.message}
+					{more}
 				</p>
 			</div>
 		);
@@ -78,12 +79,20 @@ function Summary({
 					to="/configuracoes/oabs"
 					className={cn(buttonVariants({ variant: "outline" }))}
 				>
-					Cadastrar OAB
+					Cadastrar a OAB
 				</Link>
 			)}
 			{summary.fix === "sync" && <SyncNow />}
+			{summary.fix === "read-details" && details && (
+				<Link
+					to="/publicacoes/consultas"
+					className={cn(buttonVariants({ variant: "outline" }))}
+				>
+					Conferir
+				</Link>
+			)}
 			<p className="flex flex-wrap gap-x-6 gap-y-2">
-				{more}
+				{summary.fix !== "read-details" && more}
 				<a
 					href={DJEN_SITE}
 					target="_blank"

@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Loader2Icon } from "lucide-react";
 
 const buttonVariants = cva(
-	"focus-visible:ring-ring/50 inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+	"focus-visible:ring-ring/50 inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 data-disabled:pointer-events-none data-disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
 	{
 		variants: {
 			variant: {
@@ -56,6 +56,8 @@ function Button({
 			type={type}
 			className={cn(buttonVariants({ variant, size }), className)}
 			disabled={disabled || pending}
+			// Botão desligado perde o foco, e quem usa teclado voltaria ao começo da página.
+			focusableWhenDisabled={pending}
 			aria-busy={pending || undefined}
 			{...props}
 		>

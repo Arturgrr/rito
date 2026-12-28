@@ -53,11 +53,14 @@ function ErrorState({
 	title = "Não foi possível carregar",
 	message,
 	onRetry,
+	action,
 	className,
 }: {
 	title?: string;
-	message: string;
+	message?: string;
 	onRetry?: () => void;
+	/** Outra saída, quando tentar de novo não resolve. */
+	action?: React.ReactNode;
 	className?: string;
 }) {
 	return (
@@ -65,8 +68,9 @@ function ErrorState({
 			<TriangleAlertIcon aria-hidden className="text-destructive size-9" />
 			<div className="max-w-md space-y-1">
 				<p className="text-lg font-semibold">{title}</p>
-				<p className="text-muted-foreground">{message}</p>
+				{message && <p className="text-muted-foreground">{message}</p>}
 			</div>
+			{action}
 			{onRetry && (
 				<Button variant="outline" onClick={onRetry}>
 					<RotateCwIcon aria-hidden />

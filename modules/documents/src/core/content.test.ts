@@ -1,9 +1,14 @@
 import { expect, test } from "vitest";
 import { readZip } from "../test-support.ts";
 import { normalizeContent, parseContent } from "./content.ts";
-import { hidePersonalData, revealPersonalData } from "./personal-data.ts";
+import {
+	hideAgentText,
+	hidePersonText,
+	revealPersonalData,
+} from "./personal-data.ts";
 import { renderDocx } from "./render-docx.ts";
 import { renderHtml } from "./render-html.ts";
+import { toStoredContent } from "./stored-content.ts";
 
 test("texto, campo e cadastro saem escapados na prévia", () => {
 	const html = renderHtml(
@@ -63,7 +68,7 @@ test("texto hostil com muitos sinais soltos é lido rápido", () => {
 });
 
 const hide = (text: string) => {
-	const { content, added } = hidePersonalData(text, new Map());
+	const { content, added } = hidePersonText(text, new Map());
 	const order = [...new Set(content.match(/oculto\.\w+/g))];
 	return {
 		content: content.replace(
@@ -92,7 +97,7 @@ test("trechos sobrepostos viram um só, sem sobrar pedaço de número", () => {
 		["a", "1212121"],
 		["b", "12345"],
 	]);
-	const { content, added } = hidePersonalData(
+	const { content, added } = hidePersonText(
 		"121212121 e 123.456.789-09, 12345678909",
 		known,
 	);
@@ -154,14 +159,60 @@ test("texto hostil não trava a busca por dado pessoal", () => {
 		"tel ",
 		"{{oculto.",
 	]) {
-		hidePersonalData(piece.repeat(200_000 / piece.length), new Map());
+		hidePersonText(piece.repeat(200_000 / piece.length), new Map());
 	}
 	const many = Array.from({ length: 5_000 }, (_, index) =>
 		String(10_000_000_000 + index * 7_919),
 	);
 	const known = new Map(many.map((value, index) => [String(index), value]));
-	hidePersonalData(many.join(" e "), known);
+	hidePersonText(many.join(" e "), known);
 	expect(performance.now() - started).toBeLessThan(3_000);
+});
+
+/** A menor de cinco medidas: a máquina ocupada atrasa uma, não todas. */
+const elapsed = (work: () => void) =>
+	Math.min(
+		...Array.from({ length: 5 }, () => {
+			const started = performance.now();
+			work();
+			return performance.now() - started;
+		}),
+	);
+const phones = (count: number) =>
+	Array.from({ length: count }, (_, index) => `9${1000 + index}-8888`).join(
+		" ",
+	);
+
+test("texto de agente feito para travar o servidor é recusado logo", () => {
+	const document = {
+		hidden: new Map([["1a2b3c4d", "111.444.777-35"]]),
+		latestContent: "",
+		agentWrote: false,
+	};
+	const save = (text: string) => toStoredContent(text, "agent", document);
+	const marker = "{{oculto.1a2b3c4d}}";
+	const tooMany = { code: "invalid_input" };
+	for (const text of [
+		phones(8_000) + marker.repeat(5_000),
+		phones(8_000) + marker.repeat(900),
+		phones(101),
+		marker.repeat(1_001),
+		`RG 12345 ${"12345 ".repeat(30_000)}`,
+	]) {
+		const time = elapsed(() =>
+			expect(() => save(text)).toThrow(expect.objectContaining(tooMany)),
+		);
+		expect(time).toBeLessThan(200);
+	}
+	const largest = `${phones(100)}${marker.repeat(1_000)}${"9 a@ 1234-".repeat(17_000)}`;
+	expect(elapsed(() => save(largest))).toBeLessThan(200);
+});
+
+test("o id novo nunca é o de um valor que o documento já tem", () => {
+	const known = new Map([["1a2b3c4d", "111.444.777-35"]]);
+	const { content, added } = hideAgentText("CPF 111.444.777-35", known);
+	expect([...added.values()]).toEqual(["111.444.777-35"]);
+	expect(content).not.toContain("1a2b3c4d");
 });
 
 test(".docx é um ZIP válido, em A4, com o texto e o aviso do que falta", async () => {

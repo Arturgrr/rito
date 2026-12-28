@@ -1,10 +1,9 @@
 import { Button } from "@rito/ui/components/button";
 import { DialogClose, DialogFooter } from "@rito/ui/components/dialog";
-import { Notice } from "@rito/ui/components/notice";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { z } from "zod";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { useCaseOptions } from "@/lib/case-client.ts";
 import { useDecision } from "@/lib/use-decision.ts";
 import { deadlinesKey, type Task } from "../-queries.ts";
@@ -35,7 +34,6 @@ export function TaskForm({
 	children?: ReactNode;
 }) {
 	const decide = useDecision(deadlinesKey);
-	const [error, setError] = useState<string>();
 	const cases = useCaseOptions();
 	// A tarefa de um prazo já segue o caso dele.
 	const linked = task?.deadlineId ?? deadlineId;
@@ -59,9 +57,8 @@ export function TaskForm({
 				notes: parsed.notes || null,
 				...(!linked && { caseId: parsed.case?.value ?? null }),
 			};
-			setError(undefined);
 			try {
-				await decide(
+				const saved = await decide(
 					() =>
 						task
 							? unwrap(
@@ -77,16 +74,16 @@ export function TaskForm({
 								),
 					task ? "Tarefa alterada." : "Tarefa criada.",
 				);
-				onDone();
-			} catch (cause) {
-				setError(errorMessage(cause));
+				// No conflito a janela continua aberta: fechar jogaria fora o que foi digitado.
+				if (saved) onDone();
+			} catch {
+				// Já avisado por `useDecision`.
 			}
 		},
 	});
 	return (
 		<form.AppForm>
 			<form.Form>
-				{error && <Notice tone="danger">{error}</Notice>}
 				<form.AppField name="title">
 					{(field) => (
 						<field.TextField label="O que fazer" autoComplete="off" />

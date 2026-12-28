@@ -7,16 +7,18 @@ import {
 	DialogFooter,
 	DialogTrigger,
 } from "@rito/ui/components/dialog";
+import { useUnsavedChanges } from "@rito/ui/components/discard-guard";
 import { Field } from "@rito/ui/components/field";
 import { Notice } from "@rito/ui/components/notice";
 import { isCivilDate } from "@rito/ui/lib/civil-date";
 import { type ReactNode, useState } from "react";
 import { NoteDialog } from "@/components/note-dialog.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { formatCivilDate, todayInOffice } from "@/lib/format.ts";
 import { describeDue, formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useDecision } from "@/lib/use-decision.ts";
 import { type Deadline, deadlinesKey } from "../-queries.ts";
+import { OtherDate } from "./other-date.tsx";
 
 /**
  * Decisões sobre um prazo. `version` é a que a pessoa viu na tela; `onChanged` recebe a nova, para quem
@@ -134,7 +136,7 @@ function ConfirmDeadline({
 	onConfirm,
 }: {
 	deadline: Deadline;
-	onConfirm: (dueOn: string) => Promise<void>;
+	onConfirm: (dueOn: string) => Promise<unknown>;
 }) {
 	const [open, setOpen] = useState(false);
 	return (
@@ -157,24 +159,23 @@ function ConfirmForm({
 	onDone,
 }: {
 	deadline: Deadline;
-	onConfirm: (dueOn: string) => Promise<void>;
+	onConfirm: (dueOn: string) => Promise<unknown>;
 	onDone: () => void;
 }) {
 	const [dueOn, setDueOn] = useState(deadline.dueOn);
 	const [changing, setChanging] = useState(false);
 	const [pending, setPending] = useState(false);
-	const [error, setError] = useState<string>();
 	const valid = isCivilDate(dueOn);
 	const today = todayInOffice();
+	useUnsavedChanges(() => dueOn !== deadline.dueOn && !pending);
 
 	async function submit() {
 		setPending(true);
-		setError(undefined);
 		try {
 			await onConfirm(dueOn);
 			onDone();
-		} catch (cause) {
-			setError(errorMessage(cause));
+		} catch {
+			// Já avisado por `useDecision`. A janela aberta permite tentar de novo.
 		} finally {
 			setPending(false);
 		}
@@ -182,7 +183,6 @@ function ConfirmForm({
 
 	return (
 		<>
-			{error && <Notice tone="danger">{error}</Notice>}
 			{valid && (
 				<div>
 					<p className="text-xl font-semibold tabular-nums">
@@ -191,6 +191,7 @@ function ConfirmForm({
 					<p className="text-muted-foreground">{describeDue(dueOn, today)}</p>
 				</div>
 			)}
+			<OtherDate {...deadline} />
 			{changing ? (
 				<Field label="Vencimento">
 					<DateField value={dueOn} onValueChange={setDueOn} />

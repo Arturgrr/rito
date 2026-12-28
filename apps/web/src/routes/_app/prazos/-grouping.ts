@@ -1,5 +1,5 @@
 import { addDays } from "@rito/ui/lib/civil-date";
-import type { Deadline } from "./-queries.ts";
+import type { Deadline, DeadlineDetail } from "./-queries.ts";
 
 type Dated = Pick<Deadline, "dueOn" | "status">;
 
@@ -36,4 +36,23 @@ export function groupDeadlines<Item extends Dated>(
 		else groups.later.push(item);
 	}
 	return groups;
+}
+
+/** Prazos ligados a este. Dois prazos da mesma publicação valem os dois; de republicação, talvez só um. */
+export function groupRelated(related: DeadlineDetail["related"]) {
+	const of = (relation: (typeof related)[number]["relation"]) =>
+		related.filter((item) => item.relation === relation);
+	return [
+		{
+			title: "Outros prazos da mesma publicação",
+			description: undefined,
+			items: of("same_notice"),
+		},
+		{
+			title: "Prazos da outra publicação",
+			description:
+				"A mesma decisão foi publicada mais de uma vez. Veja qual prazo vale.",
+			items: of("republication"),
+		},
+	].filter(({ items }) => items.length > 0);
 }

@@ -27,6 +27,8 @@ function Tasks() {
 	const tasks = useQuery(
 		tasksQuery({ status: situacao ? "done" : "open", page: pagina }),
 	);
+	const goTo = (next: number) =>
+		void navigate({ search: (prev) => ({ ...prev, pagina: next }) });
 	return (
 		<>
 			<DeadlinesHeader actions={<AddTask />} />
@@ -42,7 +44,7 @@ function Tasks() {
 					Concluídas
 				</FilterLink>
 			</FilterLinks>
-			<QueryView query={tasks}>
+			<QueryView query={tasks} onPageChange={goTo}>
 				{({ items, total, page, pageSize }) =>
 					total === 0 ? (
 						<EmptyState
@@ -55,15 +57,13 @@ function Tasks() {
 					) : (
 						<>
 							<Card>
-								<TaskItems tasks={items} />
+								<TaskItems key={`${situacao} ${page}`} tasks={items} />
 							</Card>
 							<Pagination
 								page={page}
 								pageSize={pageSize}
 								total={total}
-								onPageChange={(next) =>
-									navigate({ search: (prev) => ({ ...prev, pagina: next }) })
-								}
+								onPageChange={goTo}
 							/>
 						</>
 					)

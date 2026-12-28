@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { groupDeadlines } from "./-grouping.ts";
+import { groupDeadlines, groupRelated } from "./-grouping.ts";
 
 const deadline = (
 	dueOn: string,
@@ -42,4 +42,23 @@ test("cumprido e dispensado não entram", () => {
 		"2027-01-04",
 	);
 	expect(Object.values(groups).flat()).toEqual([]);
+});
+
+test("prazo da mesma publicação não é anunciado como republicação", () => {
+	const item = (relation: "same_notice" | "republication") => ({
+		relation,
+		id: relation,
+		title: "Recurso",
+		status: "proposed" as const,
+		dueOn: "2027-01-27",
+	});
+	const [same, ...rest] = groupRelated([item("same_notice")]);
+	expect(rest).toEqual([]);
+	expect(same).toMatchObject({
+		title: "Outros prazos da mesma publicação",
+		description: undefined,
+	});
+	expect(groupRelated([item("republication")])[0]?.description).toContain(
+		"publicada mais de uma vez",
+	);
 });

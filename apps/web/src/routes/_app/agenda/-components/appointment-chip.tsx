@@ -18,12 +18,15 @@ export function AppointmentChip({
 	const time =
 		item.allDay || item.startsOn !== day ? null : formatTime(item.startsAt);
 	const proposed = item.status === "proposed";
+	const waiting = item.proposedByAgent
+		? "Proposta da IA, falta confirmar"
+		: "Falta confirmar";
 	const Icon = KIND_ICON[item.kind];
 	return (
 		<AppointmentLink
 			id={item.id}
 			title={item.title}
-			aria-label={`${KIND[item.kind]}: ${item.title}, ${describeWhen(item)}${proposed ? ", falta confirmar" : ""}`}
+			aria-label={`${KIND[item.kind]}: ${item.title}, ${describeWhen(item)}${proposed ? `. ${waiting}` : ""}`}
 			className={cn(
 				"focus-visible:ring-ring/50 block rounded-md border px-2 py-1 text-sm leading-snug outline-none focus-visible:ring-3",
 				proposed
@@ -44,7 +47,7 @@ export function AppointmentChip({
 			)}
 			{item.title}
 			{!compact && proposed && (
-				<span className="text-warning block font-medium">Falta confirmar</span>
+				<span className="text-warning block font-medium">{waiting}</span>
 			)}
 		</AppointmentLink>
 	);

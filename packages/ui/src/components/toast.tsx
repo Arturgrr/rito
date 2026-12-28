@@ -7,17 +7,34 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import type * as React from "react";
+import { useSyncExternalStore } from "react";
 import { Toaster as Sonner, toast } from "sonner";
+
+/** O mesmo limite em que o Sonner passa a ocupar a largura toda. */
+const PHONE = "(max-width: 600px)";
+
+function usePhone() {
+	return useSyncExternalStore(
+		(notify) => {
+			const query = window.matchMedia(PHONE);
+			query.addEventListener("change", notify);
+			return () => query.removeEventListener("change", notify);
+		},
+		() => window.matchMedia(PHONE).matches,
+		() => false,
+	);
+}
 
 /** Avisos passageiros. Montado uma vez na raiz do app; use `toast.success("...")` em qualquer tela. */
 function Toaster() {
 	const { resolvedTheme } = useTheme();
+	const phone = usePhone();
 	return (
 		<Sonner
 			theme={resolvedTheme === "dark" ? "dark" : "light"}
-			position="bottom-right"
-			// Acima da barra de navegação do celular.
-			mobileOffset={{ bottom: "5.5rem" }}
+			// No celular, embaixo ficam a barra de navegação e os botões das janelas.
+			position={phone ? "top-center" : "bottom-right"}
+			mobileOffset={{ top: "4.25rem" }}
 			duration={6000}
 			containerAriaLabel="Avisos"
 			closeButton

@@ -1,6 +1,5 @@
 import { Button } from "@rito/ui/components/button";
 import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
-import { DateField } from "@rito/ui/components/date-field";
 import { Field } from "@rito/ui/components/field";
 import { Pagination } from "@rito/ui/components/pagination";
 import { Select } from "@rito/ui/components/select";
@@ -10,6 +9,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { LockIcon } from "lucide-react";
 import { z } from "zod";
 import { AgentBadge } from "@/components/agent-badge.tsx";
+import { DateFilter } from "@/components/date-filter.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { formatInstant } from "@/lib/format.ts";
 import { useMe } from "@/lib/session.ts";
@@ -76,6 +76,13 @@ function Trail() {
 			search: (previous) => ({ ...previous, pagina: undefined, ...change }),
 			replace: true,
 		});
+	const goTo = (page: number) =>
+		void navigate({
+			search: (previous) => ({
+				...previous,
+				pagina: page > 1 ? page : undefined,
+			}),
+		});
 	const filtered = Boolean(quem || area || de || ate);
 	return (
 		<Card>
@@ -103,19 +110,17 @@ function Trail() {
 						}
 					/>
 				</Field>
-				<Field label="De">
-					<DateField
-						value={de ?? ""}
-						onValueChange={(value) => filter({ de: value || undefined })}
-					/>
-				</Field>
-				<Field label="Até">
-					<DateField
-						value={ate ?? ""}
-						{...(de ? { min: de } : {})}
-						onValueChange={(value) => filter({ ate: value || undefined })}
-					/>
-				</Field>
+				<DateFilter
+					label="De"
+					value={de}
+					onChange={(value) => filter({ de: value })}
+				/>
+				<DateFilter
+					label="Até"
+					value={ate}
+					min={de}
+					onChange={(value) => filter({ ate: value })}
+				/>
 			</div>
 			{filtered && (
 				<Button
@@ -126,7 +131,7 @@ function Trail() {
 					Limpar filtros
 				</Button>
 			)}
-			<QueryView query={entries}>
+			<QueryView query={entries} onPageChange={goTo}>
 				{(data) =>
 					data.items.length === 0 ? (
 						<EmptyState
@@ -139,17 +144,7 @@ function Trail() {
 									<Entry key={entry.id} entry={entry} />
 								))}
 							</ul>
-							<Pagination
-								{...data}
-								onPageChange={(next) =>
-									void navigate({
-										search: (previous) => ({
-											...previous,
-											pagina: next > 1 ? next : undefined,
-										}),
-									})
-								}
-							/>
+							<Pagination {...data} onPageChange={goTo} />
 						</div>
 					)
 				}

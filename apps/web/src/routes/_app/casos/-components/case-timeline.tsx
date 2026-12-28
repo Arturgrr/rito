@@ -9,20 +9,28 @@ import { z } from "zod";
 import { AgentBadge } from "@/components/agent-badge.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { QueryView } from "@/components/query-view.tsx";
+import { UnsavedGuard } from "@/components/unsaved-guard.tsx";
 import { api, errorMessage, unwrap } from "@/lib/api.ts";
-import { formatCnj, formatInstant } from "@/lib/format.ts";
+import {
+	formatCivilDate,
+	formatCnj,
+	formatInstant,
+	formatTime,
+	todayInOffice,
+} from "@/lib/format.ts";
 import {
 	type CaseDetail,
 	casesKey,
 	type TimelineEntry,
 	timelineQuery,
 } from "../-queries.ts";
+import { AddMovement } from "./add-movement.tsx";
 
 const SOURCE = {
 	datajud: "DataJud",
 	eproc: "eproc",
 	pje: "PJe",
-	manual: "incluído à mão",
+	manual: "registrado à mão",
 } as const;
 
 export function CaseTimeline({ data }: { data: CaseDetail }) {
@@ -36,14 +44,17 @@ export function CaseTimeline({ data }: { data: CaseDetail }) {
 					<CardTitle description="Do mais novo para o mais antigo.">
 						Anotações e andamentos
 					</CardTitle>
+					{data.proceedings.length > 0 && (
+						<AddMovement proceedings={data.proceedings} />
+					)}
 				</CardHeader>
-				<QueryView query={timeline}>
+				<QueryView query={timeline} onPageChange={setPage}>
 					{({ items, pageSize, total }) =>
 						items.length === 0 ? (
 							<p className="text-muted-foreground">
 								{data.proceedings.length === 0
 									? "Nada registrado ainda. Os andamentos aparecem aqui depois que o processo for cadastrado."
-									: "Nada registrado ainda. Os andamentos chegam do tribunal com alguns dias de atraso."}
+									: "Nada registrado ainda."}
 							</p>
 						) : (
 							<div>
@@ -85,7 +96,7 @@ function Entry({ entry, data }: { entry: TimelineEntry; data: CaseDetail }) {
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<p className="text-muted-foreground text-sm">
 					{entry.kind === "note" ? "Anotação" : "Andamento"} de{" "}
-					{formatInstant(entry.occurredAt)}
+					{describeMoment(entry)}
 				</p>
 				{byAi && <AgentBadge>Escrita por IA</AgentBadge>}
 			</div>
@@ -106,6 +117,17 @@ function Entry({ entry, data }: { entry: TimelineEntry; data: CaseDetail }) {
 			)}
 		</article>
 	);
+}
+
+/** Andamento registrado sem hora fica à meia-noite; mostrar "00:00" seria inventar um horário. */
+function describeMoment(entry: TimelineEntry): string {
+	const withoutTime =
+		entry.kind === "movement" &&
+		entry.source === "manual" &&
+		formatTime(entry.occurredAt) === "00:00";
+	return withoutTime
+		? formatCivilDate(todayInOffice(new Date(entry.occurredAt)))
+		: formatInstant(entry.occurredAt);
 }
 
 /** Com um processo só, o número é óbvio e só atrapalharia a leitura. */
@@ -159,6 +181,11 @@ function AddNote({ caseId, onAdded }: { caseId: string; onAdded: () => void }) {
 	return (
 		<Card>
 			<form.AppForm>
+				<UnsavedGuard
+					hasChanges={() =>
+						!form.state.isDefaultValue && !form.state.isSubmitting
+					}
+				/>
 				<form.Form className="flex flex-col items-start gap-4">
 					{add.isError && (
 						<Notice tone="danger" className="w-full">

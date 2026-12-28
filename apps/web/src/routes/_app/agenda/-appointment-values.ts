@@ -1,17 +1,30 @@
 import type { ComboboxOption } from "@rito/ui/components/combobox";
-import { isCivilDate } from "@rito/ui/lib/civil-date";
+import { addDays, isCivilDate } from "@rito/ui/lib/civil-date";
 import { z } from "zod";
-import { formatTime } from "@/lib/format.ts";
+import { formatTime, todayInOffice } from "@/lib/format.ts";
 import { normalizeTime } from "@/lib/masks.ts";
 import type { AppointmentDetail, CreateBody } from "./-queries.ts";
-import { officeInstant } from "./-time.ts";
+import { isTime, officeInstant } from "./-time.ts";
 
 /** Criar pede tudo. Depois, dados e horário mudam em separado: remarcar fica no histórico. */
 export type FormMode = "create" | "edit" | "reschedule";
 
 const text = (max: number) =>
 	z.string().trim().max(max, "Este texto passou do tamanho máximo.");
-const isTime = (value: string) => /^\d{2}:\d{2}$/.test(normalizeTime(value));
+
+/** A API recusa ano trocado: mais de dez anos de distância de hoje, para trás ou para a frente. */
+const MAX_DISTANCE_DAYS = 3650;
+/** O primeiro dia conta: 365 dias depois do começo completam 366. */
+const MAX_LAST_DAY = 365;
+
+function plausibleDay(date: string): boolean {
+	const today = todayInOffice();
+	return (
+		isCivilDate(date) &&
+		date >= addDays(today, -MAX_DISTANCE_DAYS) &&
+		date <= addDays(today, MAX_DISTANCE_DAYS)
+	);
+}
 
 const values = z.object({
 	kind: z.enum(["hearing", "meeting", "expert_examination", "other"]),
@@ -52,11 +65,19 @@ export function appointmentSchema(mode: FormMode) {
 			}
 		}
 		if (mode === "edit") return;
-		if (!isCivilDate(value.date)) fail("date", "Escolha o dia.");
+		if (!isCivilDate(value.date)) {
+			fail("date", "Escolha o dia.");
+			return;
+		}
+		if (!plausibleDay(value.date)) {
+			fail("date", "Confira o ano: fica a mais de 10 anos de hoje.");
+		}
 		const last = value.lastDate || value.date;
 		if (!isCivilDate(last)) fail("lastDate", "Confira o último dia.");
 		else if (last < value.date) {
 			fail("lastDate", "O último dia não pode ser antes do primeiro.");
+		} else if (last > addDays(value.date, MAX_LAST_DAY)) {
+			fail("lastDate", "O compromisso passa de um ano. Confira o último dia.");
 		}
 		if (value.allDay) return;
 		if (!isTime(value.start)) fail("start", "Digite a hora, como 14:30.");
@@ -88,7 +109,7 @@ export function videoLink(text: string): string | null {
 /** `null` enquanto dia ou hora não estiverem completos. */
 export function whenBody(value: WhenValues): CreateBody["when"] | null {
 	const last = value.lastDate || value.date;
-	if (!isCivilDate(value.date) || !isCivilDate(last)) return null;
+	if (!plausibleDay(value.date) || !isCivilDate(last)) return null;
 	if (value.allDay) {
 		return last < value.date
 			? null
@@ -152,9 +173,43 @@ export function valuesOf(item: AppointmentDetail): AppointmentValues {
 	};
 }
 
-/** Uma hora depois, o palpite mais comum. Vazio se cairia no dia seguinte. */
-export function oneHourLater(time: string): string {
-	const [hour, minute] = normalizeTime(time).split(":").map(Number);
-	if (hour === undefined || minute === undefined || !(hour < 23)) return "";
-	return `${String(hour + 1).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+/** Minutos desde a meia-noite, ou `null` se ainda não é uma hora. */
+function minutesOf(time: string): number | null {
+	if (!isTime(time)) return null;
+	const [hour = 0, minute = 0] = normalizeTime(time).split(":").map(Number);
+	return hour * 60 + minute;
+}
+
+/**
+ * O fim acompanha o começo e a duração fica igual. Sem fim ainda, sugere uma hora, o mais comum. Vazio se
+ * cairia no dia seguinte: aí a pessoa escolhe.
+ */
+export function endFollowing(
+	previousStart: string,
+	start: string,
+	end: string,
+): string {
+	const from = minutesOf(previousStart);
+	const to = minutesOf(start);
+	const until = minutesOf(end);
+	if (to === null) return end;
+	if (end.trim() !== "" && (from === null || until === null || until <= from)) {
+		return end;
+	}
+	const length = from !== null && until !== null ? until - from : 60;
+	const next = to + length;
+	if (next >= 24 * 60) return "";
+	return `${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`;
+}
+
+/** Em compromisso de vários dias, mudar o primeiro leva o último junto. */
+export function lastDateFollowing(
+	previousDate: string,
+	date: string,
+	lastDate: string,
+): string {
+	if (![previousDate, date, lastDate].every(isCivilDate)) return lastDate;
+	if (lastDate < previousDate) return lastDate;
+	const days = (Date.parse(date) - Date.parse(previousDate)) / 86_400_000;
+	return addDays(lastDate, days);
 }

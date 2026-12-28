@@ -55,6 +55,13 @@ function Agreements() {
 	);
 	const clients = useClientOptions();
 	const names = useClientNames([cliente ?? null]);
+	const changePage = (next: number) =>
+		void navigate({
+			search: (previous) => ({
+				...previous,
+				pagina: next > 1 ? next : undefined,
+			}),
+		});
 	return (
 		<>
 			<FinanceHeader
@@ -97,7 +104,7 @@ function Agreements() {
 					/>
 				</div>
 			</div>
-			<QueryView query={agreements}>
+			<QueryView query={agreements} onPageChange={changePage}>
 				{(data) =>
 					data.items.length === 0 ? (
 						<EmptyState
@@ -158,17 +165,7 @@ function Agreements() {
 									))}
 								</TableBody>
 							</Table>
-							<Pagination
-								{...data}
-								onPageChange={(next) =>
-									void navigate({
-										search: (previous) => ({
-											...previous,
-											pagina: next > 1 ? next : undefined,
-										}),
-									})
-								}
-							/>
+							<Pagination {...data} onPageChange={changePage} />
 						</>
 					)
 				}

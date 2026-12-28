@@ -35,7 +35,7 @@ export function ClientCases({
 					</Link>
 				)}
 			</CardHeader>
-			<QueryView query={cases}>
+			<QueryView query={cases} onPageChange={setPage}>
 				{({ items, pageSize, total }) =>
 					items.length === 0 ? (
 						<p className="text-muted-foreground">
@@ -53,6 +53,7 @@ export function ClientCases({
 											<Link
 												to="/casos/$id"
 												params={{ id: item.id }}
+												search={{ cliente: clientId }}
 												className="text-primary font-medium underline underline-offset-4 hover:no-underline"
 											>
 												{item.title}

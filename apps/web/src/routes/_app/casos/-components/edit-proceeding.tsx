@@ -15,7 +15,7 @@ import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { api, errorMessage, unwrap } from "@/lib/api.ts";
 import { formatCnj } from "@/lib/format.ts";
 import { INSTANCE_OPTIONS } from "../-labels.ts";
-import { casesKey, type Proceeding } from "../-queries.ts";
+import { type Proceeding, refreshProceedings } from "../-queries.ts";
 
 const schema = z.object({
 	instance: z.enum(["first", "second", "superior"]).nullable(),
@@ -63,7 +63,7 @@ function EditForm({
 				}),
 			),
 		async onSuccess() {
-			await queryClient.invalidateQueries({ queryKey: casesKey });
+			await refreshProceedings(queryClient);
 			toast.success("Processo atualizado.");
 			onDone();
 		},

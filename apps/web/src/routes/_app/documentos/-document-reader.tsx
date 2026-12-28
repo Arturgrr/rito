@@ -5,7 +5,7 @@ import { PageHeader } from "@rito/ui/components/page-header";
 import { cn } from "@rito/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftIcon, PencilIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { AgentBadge } from "@/components/agent-badge.tsx";
 import { QueryView } from "@/components/query-view.tsx";
@@ -17,12 +17,13 @@ import {
 import { formatCivilDate, formatInstant } from "@/lib/format.ts";
 import { useMemberName } from "@/lib/members.ts";
 import { useSeenVersion } from "@/lib/use-seen-version.ts";
+import { BackToOrigin, type Origin } from "../-came-from.tsx";
 import { DiffView } from "./-diff-view.tsx";
 import {
 	ApproveButton,
 	DeleteDraftButton,
 	DetailsDialog,
-	DownloadButton,
+	DownloadWord,
 	FilingDialog,
 	ReopenButton,
 } from "./-document-actions.tsx";
@@ -39,9 +40,11 @@ import { Versions } from "./-versions.tsx";
 export function DocumentReader({
 	current,
 	oldVersion,
+	origin,
 }: {
 	current: DocumentWithContent;
 	oldVersion: number | undefined;
+	origin: Origin;
 }) {
 	const { document } = current;
 	const latest = document.latestVersion.number;
@@ -49,13 +52,7 @@ export function DocumentReader({
 	const shown = oldVersion ?? seen;
 	return (
 		<>
-			<Link
-				to="/documentos"
-				className="text-muted-foreground hover:text-foreground mb-3 inline-flex min-h-11 items-center gap-2"
-			>
-				<ArrowLeftIcon aria-hidden className="size-5" />
-				Documentos
-			</Link>
+			<BackToOrigin {...origin} />
 			<PageHeader
 				title={document.title}
 				description={<Summary document={document} />}
@@ -197,7 +194,7 @@ function CurrentVersion({
 						trigger={<Button>Registrar protocolo</Button>}
 					/>
 				)}
-				<DownloadButton document={document} version={version} />
+				<DownloadWord document={document} version={version} />
 				{status === "approved" && <ReopenButton id={id} />}
 				{status === "filed" && (
 					<FilingDialog

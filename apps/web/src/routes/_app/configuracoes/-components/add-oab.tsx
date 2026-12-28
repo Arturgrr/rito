@@ -15,7 +15,7 @@ import { z } from "zod";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { api, errorMessage, unwrap } from "@/lib/api.ts";
 import { STATES, state } from "@/lib/states.ts";
-import { oabsQuery } from "../-queries.ts";
+import { refreshOabs } from "../-queries.ts";
 
 const schema = z.object({
 	lawyerName: z
@@ -59,7 +59,7 @@ function AddOabForm({ onDone }: { onDone: () => void }) {
 		mutationFn: (body: z.output<typeof schema>) =>
 			unwrap(api.POST("/identity/oab-registrations", { body })),
 		async onSuccess() {
-			await queryClient.invalidateQueries({ queryKey: oabsQuery.queryKey });
+			await refreshOabs(queryClient);
 			toast.success("OAB adicionada.");
 			onDone();
 		},

@@ -26,104 +26,210 @@ const MARKER = /\{\{[ ]*oculto\.([^{}\n]{0,60}?)[ ]*\}\}/g;
 const NUMBER = /\d(?:[.\-/]?\d)*/g;
 /** Menos dígitos que isso, com outra pontuação, poderia ser qualquer número. */
 const MIN_DIGITS = 7;
+/** Baixo de propósito: também limita quantos números um agente consegue testar de uma vez. */
+const AGENT_MAX_VALUES = 100;
+const AGENT_MAX_MARKERS = 1_000;
 
 /** Do id do marcador para o valor, na ordem em que apareceram no documento. */
 export type HiddenValues = ReadonlyMap<string, string>;
 
 const digitsOf = (text: string) => text.replace(/\D/g, "");
 
-function findValues(text: string): Set<string> {
-	const values = new Set<string>();
+/** O mesmo texto, no mesmo tamanho, com os marcadores apagados: a busca faz uma passada só. */
+const withoutMarkers = (text: string) =>
+	text.replace(MARKER, (marker) => "{".repeat(marker.length));
+
+/** Um item por ocorrência. */
+function findValues(plain: string): string[] {
+	const values: string[] = [];
 	const collect = (value: string) => {
-		values.add(value);
+		values.push(value);
 		// A chave impede que "RG" case com um número que está depois de outro dado.
 		return "{}";
 	};
-	hideTaxIds(text, collect).replace(PERSONAL, collect);
+	hideTaxIds(plain, collect).replace(PERSONAL, collect);
 	return values;
 }
 
+interface Span {
+	start: number;
+	end: number;
+	value: string;
+}
+
+/** Todo valor tem pelo menos isto; o começo dele diz se vale a pena comparar o resto. */
+const PREFIX = 4;
+
 /**
  * Procura os valores ao pé da letra, sem olhar o que vem antes e depois, e também com outra pontuação.
- * Trechos que se sobrepõem viram um só, para não sobrar pedaço de número à vista.
+ * Trechos que se sobrepõem viram um só, para não sobrar pedaço de número à vista. O tempo cresce com o
+ * texto, não com o texto vezes a quantidade de valores.
  */
-function replaceValues(
-	text: string,
-	values: ReadonlySet<string>,
-	replace: (found: string) => string,
-): string {
-	const spans: [number, number][] = [];
+function findSpans(plain: string, values: ReadonlySet<string>): Span[] {
+	if (values.size === 0) return [];
+	const lengths = new Map<string, Set<number>>();
+	const digits = new Set<string>();
 	for (const value of values) {
-		for (
-			let at = text.indexOf(value);
-			at >= 0;
-			at = text.indexOf(value, at + 1)
-		) {
-			spans.push([at, at + value.length]);
+		const prefix = value.slice(0, PREFIX);
+		const known = lengths.get(prefix) ?? new Set();
+		lengths.set(prefix, known.add(value.length));
+		const number = digitsOf(value);
+		if (number.length >= MIN_DIGITS) digits.add(number);
+	}
+	const found: [number, number][] = [];
+	for (let at = 0; at + PREFIX <= plain.length; at++) {
+		for (const length of lengths.get(plain.slice(at, at + PREFIX)) ?? []) {
+			if (values.has(plain.slice(at, at + length))) {
+				found.push([at, at + length]);
+			}
 		}
 	}
-	const digits = new Set(
-		[...values].map(digitsOf).filter((item) => item.length >= MIN_DIGITS),
-	);
-	for (const { 0: found, index } of text.matchAll(NUMBER)) {
-		if (digits.has(digitsOf(found))) spans.push([index, index + found.length]);
+	for (const { 0: number, index } of plain.matchAll(NUMBER)) {
+		if (digits.has(digitsOf(number)))
+			found.push([index, index + number.length]);
 	}
-	spans.sort(([a], [b]) => a - b);
-	let result = "";
-	let end = 0;
-	for (let index = 0; index < spans.length; index++) {
-		const [start, stop] = spans[index] ?? [0, 0];
-		let last = stop;
-		while ((spans[index + 1]?.[0] ?? Number.POSITIVE_INFINITY) < last) {
-			index += 1;
-			last = Math.max(last, spans[index]?.[1] ?? 0);
-		}
-		result += text.slice(end, start) + replace(text.slice(start, last));
-		end = last;
+	found.sort(([a], [b]) => a - b);
+	const merged: [number, number][] = [];
+	for (const [start, end] of found) {
+		const last = merged.at(-1);
+		if (last && start < last[1]) last[1] = Math.max(last[1], end);
+		else merged.push([start, end]);
 	}
-	return result + text.slice(end);
+	return merged.map(([start, end]) => ({
+		start,
+		end,
+		value: plain.slice(start, end),
+	}));
 }
 
-/** Aplica só ao que está entre os marcadores, que passam intactos. */
-function outsideMarkers(text: string, work: (part: string) => string): string {
+function replaceSpans(
+	text: string,
+	spans: readonly Span[],
+	replace: (value: string) => string,
+): string {
 	let result = "";
-	let end = 0;
-	for (const { 0: marker, index } of text.matchAll(MARKER)) {
-		result += work(text.slice(end, index)) + marker;
-		end = index + marker.length;
+	let at = 0;
+	for (const { start, end, value } of spans) {
+		result += text.slice(at, start) + replace(value);
+		at = end;
 	}
-	return result + work(text.slice(end));
+	return result + text.slice(at);
+}
+
+export interface Hidden {
+	content: string;
+	/** Valores que ganharam id agora. */
+	added: Map<string, string>;
+}
+
+/** Um id sem uso. São curtos para o agente copiar sem errar. */
+function newId(...used: HiddenValues[]): string {
+	const id = crypto.randomUUID().slice(0, 8);
+	return used.some((ids) => ids.has(id)) ? newId(...used) : id;
 }
 
 /**
- * Troca os valores por marcadores. Devolve os que ainda não tinham id.
- *
- * `known` são os valores que o documento já tem. Em texto de agente, passe um mapa vazio: usar o mesmo id
- * confirmaria a ele que o número que chutou está no documento.
+ * O que um agente escreveu. Os valores ganham sempre ids novos: o id de um valor que o documento já tem
+ * confirmaria o número que ele chutou.
  */
-export function hidePersonalData(
+export function hideAgentText(text: string, known: HiddenValues): Hidden {
+	const plain = withoutMarkers(text);
+	// Conta antes de trocar: trocar é a parte cara.
+	const values = findValues(plain);
+	const spans =
+		values.length > AGENT_MAX_VALUES ? [] : findSpans(plain, new Set(values));
+	if (Math.max(values.length, spans.length) > AGENT_MAX_VALUES) {
+		throw new AppError(
+			"invalid_input",
+			"O texto tem CPF, telefone ou e-mail demais. Uma pessoa precisa incluir esses dados na tela do Rito.",
+		);
+	}
+	const added = new Map<string, string>();
+	const content = replaceSpans(text, spans, (value) => {
+		const id = newId(known, added);
+		added.set(id, value);
+		return `{{oculto.${id}}}`;
+	});
+	return { content, added };
+}
+
+/**
+ * O que uma pessoa salvou, já com os valores no lugar dos marcadores.
+ *
+ * `agentRead` é o texto guardado da versão anterior quando algum agente já escreveu neste documento. Então
+ * o número chutado por ele pode estar no texto, igual a um dado de verdade, e nada pode mostrar que são
+ * iguais: cada ocorrência ganha um id novo, e a que o agente deixou à vista continua à vista.
+ */
+export function hidePersonText(
 	text: string,
 	known: HiddenValues,
-): { content: string; added: Map<string, string> } {
-	const added = new Map<string, string>();
+	agentRead: string | null = null,
+): Hidden {
 	const ids = new Map<string, string>();
 	for (const [id, value] of known) if (!ids.has(value)) ids.set(value, id);
-	const values = new Set(ids.keys());
-	outsideMarkers(text, (part) => {
-		for (const value of findValues(part)) values.add(value);
-		return "";
-	});
-	const content = outsideMarkers(text, (part) =>
-		replaceValues(part, values, (value) => {
-			const id = ids.get(value) ?? crypto.randomUUID().slice(0, 8);
-			if (!ids.has(value)) {
+	const values = new Set([...ids.keys(), ...findValues(text)]);
+	const spans = findSpans(text, values);
+	const visible =
+		agentRead === null
+			? new Set<Span>()
+			: stillVisible(spans, agentRead, known, new Set(ids.keys()));
+	const added = new Map<string, string>();
+	const content = replaceSpans(
+		text,
+		spans.filter((span) => !visible.has(span)),
+		(value) => {
+			let id = agentRead === null ? ids.get(value) : undefined;
+			if (id === undefined) {
+				id = newId(known, added);
 				ids.set(value, id);
 				added.set(id, value);
 			}
 			return `{{oculto.${id}}}`;
-		}),
+		},
 	);
 	return { content, added };
+}
+
+/** Compara a n-ésima vez que o valor aparece antes e agora. Se a quantidade mudou, esconde todas. */
+function stillVisible(
+	spans: readonly Span[],
+	before: string,
+	known: HiddenValues,
+	values: ReadonlySet<string>,
+): Set<Span> {
+	const old = [
+		...findSpans(withoutMarkers(before), values).map(({ start, value }) => ({
+			start,
+			value,
+			hidden: false,
+		})),
+		...[...before.matchAll(MARKER)].map(({ index, 1: id = "" }) => ({
+			start: index,
+			value: known.get(id) ?? "",
+			hidden: true,
+		})),
+	].sort((a, b) => a.start - b.start);
+	const oldByValue = Map.groupBy(old, ({ value }) => value);
+	const result = new Set<Span>();
+	for (const [value, now] of Map.groupBy(spans, (span) => span.value)) {
+		const then = oldByValue.get(value);
+		if (then?.length !== now.length) continue;
+		now.forEach((span, index) => {
+			if (then[index]?.hidden === false) result.add(span);
+		});
+	}
+	return result;
+}
+
+/** Conta sem trocar nada, para recusar texto feito para travar o servidor. */
+export function assertFewMarkers(text: string): void {
+	let count = 0;
+	for (const _ of text.matchAll(MARKER)) count += 1;
+	if (count <= AGENT_MAX_MARKERS) return;
+	throw new AppError(
+		"invalid_input",
+		"O texto tem marcadores demais. Uma pessoa precisa fazer esta alteração na tela do Rito.",
+	);
 }
 
 /** Só para mostrar, exportar ou conferir para uma pessoa. O resultado nunca vai para agente. */
@@ -142,13 +248,17 @@ export function revealPersonalData(
 }
 
 /**
- * Versão antiga pode ter à vista um valor que só depois foi reconhecido como dado pessoal. O que não tem id
+ * Versão antiga pode ter à vista um valor que só depois foi reconhecido como dado pessoal (`later`). Ele
  * ganha um marcador que não serve para salvar.
  */
-export function hideInOldVersion(text: string, hidden: HiddenValues): string {
-	const { content, added } = hidePersonalData(text, hidden);
-	return content.replace(MARKER, (marker, id: string) =>
-		added.has(id) ? "{{oculto.versao-antiga}}" : marker,
+export function hideInOldVersion(
+	text: string,
+	later: ReadonlySet<string>,
+): string {
+	return replaceSpans(
+		text,
+		findSpans(withoutMarkers(text), later),
+		() => "{{oculto.versao-antiga}}",
 	);
 }
 
@@ -157,9 +267,6 @@ export function maskInline(
 	text: string,
 	hidden: HiddenValues = new Map(),
 ): string {
-	return replaceValues(
-		text,
-		new Set([...hidden.values(), ...findValues(text)]),
-		() => "***",
-	);
+	const values = new Set([...hidden.values(), ...findValues(text)]);
+	return replaceSpans(text, findSpans(text, values), () => "***");
 }

@@ -1,5 +1,5 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
-import { overlayClass } from "@rito/ui/components/dialog";
+import { overlayClass } from "@rito/ui/lib/overlay";
 import { cn } from "@rito/ui/lib/utils";
 import type * as React from "react";
 

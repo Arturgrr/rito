@@ -1,14 +1,23 @@
 import { Badge } from "@rito/ui/components/badge";
 import { cn } from "@rito/ui/lib/utils";
+import { AgentBadge } from "@/components/agent-badge.tsx";
 import { KIND, KIND_ICON } from "../-labels.ts";
 import type { Appointment } from "../-queries.ts";
 import { timeOnDay } from "../-time.ts";
 import { AppointmentLink } from "./appointment-link.tsx";
 
-export function StatusBadge({ status }: { status: Appointment["status"] }) {
-	switch (status) {
+export function StatusBadge({
+	item,
+}: {
+	item: Pick<Appointment, "status" | "proposedByAgent">;
+}) {
+	switch (item.status) {
 		case "proposed":
-			return <Badge tone="warning">Falta confirmar</Badge>;
+			return item.proposedByAgent ? (
+				<AgentBadge>Proposta da IA, falta confirmar</AgentBadge>
+			) : (
+				<Badge tone="warning">Falta confirmar</Badge>
+			);
 		case "done":
 			return <Badge tone="success">Realizado</Badge>;
 		case "cancelled":
@@ -51,7 +60,7 @@ export function AppointmentRow({
 					>
 						{item.title}
 					</AppointmentLink>
-					<StatusBadge status={item.status} />
+					<StatusBadge item={item} />
 				</div>
 				<p className="text-muted-foreground flex items-start gap-1.5">
 					<Icon aria-hidden className="mt-1 size-4 shrink-0" />

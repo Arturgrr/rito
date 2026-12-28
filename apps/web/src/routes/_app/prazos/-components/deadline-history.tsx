@@ -14,6 +14,7 @@ const ACTIONS: Record<string, string> = {
 	dismissed: "Dispensado",
 	reopened: "Reaberto",
 	case_linked: "Ligado ao caso pelo número do processo",
+	recalculated: "O Rito refez a conta com dados novos do caso",
 	closure_removed: "Um feriado usado na conta foi apagado",
 	notice_rectified: "O tribunal alterou a publicação",
 	notice_cancelled: "O tribunal cancelou a publicação",

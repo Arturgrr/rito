@@ -16,7 +16,7 @@ export function FailedDeliveries() {
 					Avisos que não chegaram
 				</CardTitle>
 			</CardHeader>
-			<QueryView query={failed}>
+			<QueryView query={failed} onPageChange={setPage}>
 				{(data) =>
 					data.items.length === 0 ? (
 						<p>Nenhuma falha de envio.</p>

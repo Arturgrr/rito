@@ -8,6 +8,7 @@ import {
 	DialogFooter,
 	DialogTrigger,
 } from "@rito/ui/components/dialog";
+import { useUnsavedChanges } from "@rito/ui/components/discard-guard";
 import { Field } from "@rito/ui/components/field";
 import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -88,6 +89,7 @@ function PickCase({
 }) {
 	const cases = useCaseOptions();
 	const [chosen, setChosen] = useState<ComboboxOption | null>(null);
+	useUnsavedChanges(() => chosen !== null && !pending);
 	return (
 		<>
 			<Field label="Caso">

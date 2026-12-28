@@ -6,6 +6,7 @@ import {
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { api, unwrap } from "./api.ts";
 import { authCall, authClient } from "./auth.ts";
+import { disablePushOnSignOut } from "./push.ts";
 
 export const meQuery = queryOptions({
 	queryKey: ["identity", "me"],
@@ -23,7 +24,10 @@ export function useSignOut() {
 	const queryClient = useQueryClient();
 	const router = useRouter();
 	return useMutation({
-		mutationFn: () => authCall(authClient.signOut()),
+		async mutationFn() {
+			await disablePushOnSignOut();
+			return authCall(authClient.signOut());
+		},
 		async onSuccess() {
 			// Com a sessão antiga na memória, `/entrar` acharia que ainda está conectada.
 			queryClient.removeQueries({ queryKey: meQuery.queryKey });

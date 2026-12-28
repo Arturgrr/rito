@@ -14,9 +14,11 @@ import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileIcon, UploadIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { SessionExpired } from "@/components/session-expired.tsx";
 import { errorMessage } from "@/lib/api.ts";
 import { useCaseOptions, useClientOptions } from "@/lib/case-client.ts";
 import { ACCEPT, fileProblem, formatBytes, uploadFile } from "./-upload.ts";
+import { useTypedText } from "./-use-unsaved-text.tsx";
 
 export function UploadDialog({
 	initialCase,
@@ -75,6 +77,7 @@ function UploadForm({
 	const [progress, setProgress] = useState(0);
 	const [tried, setTried] = useState(false);
 	const problem = file && fileProblem(file);
+	useTypedText(file !== null);
 
 	const upload = useMutation({
 		meta: { inlineError: true },
@@ -112,6 +115,7 @@ function UploadForm({
 				if (file && !problem && linked) upload.mutate(file);
 			}}
 		>
+			<SessionExpired />
 			{upload.isError && (
 				<Notice tone={cancelled ? "info" : "danger"}>
 					{cancelled ? "Envio cancelado." : errorMessage(upload.error)}

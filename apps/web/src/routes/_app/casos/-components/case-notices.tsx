@@ -58,7 +58,7 @@ export function CaseNotices({ caseId }: { caseId: string }) {
 	const notices = useQuery(caseNoticesQuery(caseId, { page }));
 	return (
 		<Card>
-			<QueryView query={notices}>
+			<QueryView query={notices} onPageChange={setPage}>
 				{({ items, pageSize, total }) =>
 					items.length === 0 ? (
 						<p className="text-muted-foreground">

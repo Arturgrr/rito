@@ -9,7 +9,7 @@ import { QueryView } from "@/components/query-view.tsx";
 import { api, unwrap } from "@/lib/api.ts";
 import { useMe } from "@/lib/session.ts";
 import { AddOab } from "./-components/add-oab.tsx";
-import { oabsQuery } from "./-queries.ts";
+import { oabsQuery, refreshOabs } from "./-queries.ts";
 
 export const Route = createFileRoute("/_app/configuracoes/oabs")({
 	head: () => ({ meta: [{ title: "OABs monitoradas · Rito" }] }),
@@ -29,7 +29,7 @@ function Oabs() {
 				}),
 			),
 		async onSuccess() {
-			await queryClient.invalidateQueries({ queryKey: oabsQuery.queryKey });
+			await refreshOabs(queryClient);
 			toast.success("OAB removida do monitoramento.");
 		},
 	});

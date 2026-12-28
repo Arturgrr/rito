@@ -481,7 +481,9 @@ test("agente não recupera dado oculto mudando o que está em volta do marcador"
 		content: `${content} Fim. RG 1234567`,
 	});
 	const saved = await readAsAgent(id);
-	expect(saved).toContain(`7${cpf}7 e Portadora de ${rg}`);
+	expect(saved.replace(/\{\{oculto\.\w+\}\}/g, "#")).toBe(
+		"7#7 e Portadora de #, 12.345.678-## Fim. RG #",
+	);
 	for (const secret of [SECRET.formatted, RG, "777-35", "345.678-1", "1234567"])
 		expect(saved).not.toContain(secret);
 	expect((await service.get(ctx, id)).content).toBe(
@@ -539,6 +541,51 @@ test("agente que chuta um valor não descobre se acertou", async () => {
 	expect(guesses).toHaveLength(2);
 	expect(guesses).not.toContain(cpf);
 	expect(read).toContain("7654321, 7654322");
+});
+
+test("chute do agente não é confirmado nem depois que uma pessoa salva", async () => {
+	const RIGHT = "7654321";
+	const { id } = await draft(ctx, {
+		content: `CPF ${SECRET.formatted}, RG ${RIGHT}`,
+	});
+	const original = await readAsAgent(id);
+	const guesses = `Chutes: ${SECRET.formatted}, 529.982.247-25, ${RIGHT}, 7654322`;
+	await useTool("add_document_version", {
+		documentId: id,
+		baseVersion: 1,
+		content: `${original}. ${guesses}`,
+	});
+	let seen = markersIn(await readAsAgent(id));
+	for (const baseVersion of [2, 3]) {
+		const { content } = await service.get(ctx, id);
+		expect(content).toContain(guesses);
+		await service.addVersion(ctx, id, {
+			baseVersion,
+			content: `${content} Revisado.`,
+		});
+		const read = await readAsAgent(id);
+		const markers = markersIn(read);
+		// Todos diferentes entre si e dos de antes, e o que estava à vista continua à vista.
+		expect(new Set([...markers, ...seen]).size).toBe(8);
+		expect(markers).toHaveLength(4);
+		expect(read).toContain(`, ${RIGHT}, 7654322`);
+		expect(read.split("Chutes")[0]).not.toContain(RIGHT);
+		seen = markers;
+	}
+	for (const version of [1, 2, 3]) {
+		expect(await readAsAgent(id, version)).not.toContain("versao-antiga");
+	}
+	expect((await service.get(ctx, id)).content).toContain(guesses);
+});
+
+test("sem agente no documento, salvar de novo mantém os marcadores", async () => {
+	const { id } = await draft(ctx, { content: `CPF ${SECRET.formatted}` });
+	const before = markersIn(await readAsAgent(id));
+	await service.addVersion(ctx, id, {
+		baseVersion: 1,
+		content: `Ana, CPF ${SECRET.formatted}`,
+	});
+	expect(markersIn(await readAsAgent(id))).toEqual(before);
 });
 
 test("marcador fica com a pessoa certa quando outra versão troca os dados", async () => {

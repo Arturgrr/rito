@@ -16,6 +16,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DownloadIcon } from "lucide-react";
 import { z } from "zod";
 import { QueryView } from "@/components/query-view.tsx";
+import { SearchField } from "@/components/search-field.tsx";
 import { api, unwrap } from "@/lib/api.ts";
 import {
 	useCaseOptions,
@@ -24,13 +25,16 @@ import {
 	useClientOptions,
 } from "@/lib/case-client.ts";
 import { formatInstant } from "@/lib/format.ts";
-import { useDocumentAction, useDownload } from "./-mutations.ts";
+import { DownloadButton, loadFile } from "./-download.tsx";
+import { linkedTo } from "./-labels.ts";
+import { useDocumentAction } from "./-mutations.ts";
 import { filesQuery } from "./-queries.ts";
 import { DocumentsHeader } from "./-sections.tsx";
 import { formatBytes } from "./-upload.ts";
 import { UploadDialog } from "./-upload-dialog.tsx";
 
 const search = z.object({
+	busca: z.string().trim().min(1).max(100).optional().catch(undefined),
 	caso: z.uuid().optional().catch(undefined),
 	cliente: z.uuid().optional().catch(undefined),
 	pagina: z.coerce.number().int().min(2).optional().catch(undefined),
@@ -43,23 +47,20 @@ export const Route = createFileRoute("/_app/documentos/arquivos")({
 });
 
 function Files() {
-	const { caso, cliente, pagina } = Route.useSearch();
+	const { busca, caso, cliente, pagina } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const files = useQuery(
-		filesQuery({ page: pagina ?? 1, caseId: caso, clientId: cliente }),
+		filesQuery({
+			page: pagina ?? 1,
+			query: busca,
+			caseId: caso,
+			clientId: cliente,
+		}),
 	);
-	const items = files.data?.items ?? [];
-	const caseTitles = useCaseTitles([
-		caso ?? null,
-		...items.map(({ caseId }) => caseId),
-	]);
-	const clientNames = useClientNames([
-		cliente ?? null,
-		...items.map(({ clientId }) => clientId),
-	]);
+	const caseTitles = useCaseTitles([caso ?? null]);
+	const clientNames = useClientNames([cliente ?? null]);
 	const cases = useCaseOptions();
 	const clients = useClientOptions();
-	const download = useDownload();
 	const remove = useDocumentAction(
 		(id: string) =>
 			unwrap(api.DELETE("/documents/files/{id}", { params: { path: { id } } })),
@@ -71,10 +72,17 @@ function Files() {
 	const chosenClient = cliente
 		? { value: cliente, label: clientNames.get(cliente) ?? "" }
 		: null;
-	const filter = (change: { caso?: string; cliente?: string }) =>
+	const filter = (change: Partial<z.output<typeof search>>) =>
 		void navigate({
 			search: (previous) => ({ ...previous, pagina: undefined, ...change }),
 			replace: true,
+		});
+	const changePage = (next: number) =>
+		void navigate({
+			search: (previous) => ({
+				...previous,
+				pagina: next > 1 ? next : undefined,
+			}),
 		});
 
 	return (
@@ -84,7 +92,13 @@ function Files() {
 					<UploadDialog initialCase={chosenCase} initialClient={chosenClient} />
 				}
 			/>
-			<div className="mb-5 grid gap-3 sm:grid-cols-2">
+			<div className="mb-5 grid gap-3 md:grid-cols-3">
+				<SearchField
+					label="Buscar arquivo"
+					placeholder="Buscar pelo nome"
+					value={busca ?? ""}
+					onSearch={(text) => filter({ busca: text || undefined })}
+				/>
 				<Combobox
 					{...cases}
 					aria-label="Caso"
@@ -100,12 +114,12 @@ function Files() {
 					onValueChange={(value) => filter({ cliente: value?.value })}
 				/>
 			</div>
-			<QueryView query={files}>
+			<QueryView query={files} onPageChange={changePage}>
 				{(data) =>
 					data.items.length === 0 ? (
 						<EmptyState
 							title={
-								caso || cliente
+								busca || caso || cliente
 									? "Nenhum arquivo com esses filtros"
 									: "Nenhum arquivo ainda"
 							}
@@ -132,14 +146,7 @@ function Files() {
 													{formatBytes(file.sizeBytes)}
 												</span>
 											</TableCell>
-											<TableCell label="De">
-												{[
-													file.caseId && caseTitles.get(file.caseId),
-													file.clientId && clientNames.get(file.clientId),
-												]
-													.filter(Boolean)
-													.join(" · ")}
-											</TableCell>
+											<TableCell label="De">{linkedTo(file)}</TableCell>
 											<TableCell
 												label="Enviado em"
 												className="whitespace-nowrap tabular-nums"
@@ -147,31 +154,17 @@ function Files() {
 												{formatInstant(file.createdAt)}
 											</TableCell>
 											<TableCell>
-												<div className="flex gap-2 max-md:pt-2 md:justify-end">
-													<Button
+												<div className="flex flex-wrap gap-2 max-md:pt-2 md:justify-end">
+													<DownloadButton
 														variant="outline"
 														size="sm"
 														aria-label={`Baixar ${file.name}`}
-														pending={
-															download.isPending &&
-															download.variables.name === file.name
-														}
-														onClick={() =>
-															download.mutate({
-																name: file.name,
-																load: () =>
-																	unwrap(
-																		api.GET("/documents/files/{id}/download", {
-																			params: { path: { id: file.id } },
-																			parseAs: "blob",
-																		}),
-																	),
-															})
-														}
+														name={file.name}
+														load={loadFile(file.id)}
 													>
 														<DownloadIcon aria-hidden />
 														Baixar
-													</Button>
+													</DownloadButton>
 													<ConfirmAction
 														trigger={
 															<Button
@@ -186,7 +179,7 @@ function Files() {
 														description="O arquivo sai do Rito e não dá para recuperar por aqui."
 														confirmLabel="Excluir"
 														destructive
-														onConfirm={() => remove.mutateAsync(file.id)}
+														onConfirm={() => remove(file.id)}
 													/>
 												</div>
 											</TableCell>
@@ -194,17 +187,7 @@ function Files() {
 									))}
 								</TableBody>
 							</Table>
-							<Pagination
-								{...data}
-								onPageChange={(next) =>
-									void navigate({
-										search: (previous) => ({
-											...previous,
-											pagina: next > 1 ? next : undefined,
-										}),
-									})
-								}
-							/>
+							<Pagination {...data} onPageChange={changePage} />
 						</>
 					)
 				}

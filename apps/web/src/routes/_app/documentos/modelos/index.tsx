@@ -75,7 +75,7 @@ function Templates() {
 										description="Ele sai da lista e não dá para usar de novo. Os documentos já criados com ele continuam iguais."
 										confirmLabel="Arquivar"
 										destructive
-										onConfirm={() => archive.mutateAsync(id)}
+										onConfirm={() => archive(id)}
 									/>
 								</li>
 							))}

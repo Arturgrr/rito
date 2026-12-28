@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { QueryView } from "@/components/query-view.tsx";
 import { formatInstant } from "@/lib/format.ts";
+import { DownloadButton, loadFile } from "../../documentos/-download.tsx";
 import { KIND, STATUS } from "../../documentos/-labels.ts";
 import { caseDocumentsQuery, caseFilesQuery } from "../-queries.ts";
 
@@ -75,12 +76,15 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
 							<ul className="divide-y">
 								{items.map((file) => (
 									<li key={file.id} className="py-3 first:pt-0 last:pb-0">
-										<a
-											href={`/api/v1/documents/files/${file.id}/download`}
-											className="text-primary font-medium wrap-anywhere underline underline-offset-4 hover:no-underline"
+										<DownloadButton
+											variant="link"
+											size="inline"
+											className="justify-start text-left font-medium wrap-anywhere whitespace-normal"
+											name={file.name}
+											load={loadFile(file.id)}
 										>
 											{file.name}
-										</a>
+										</DownloadButton>
 										<p className="text-muted-foreground">
 											Enviado em {formatInstant(file.createdAt)}
 										</p>

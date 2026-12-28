@@ -1,5 +1,6 @@
 import { addDays, addMonths, monthGrid } from "@rito/ui/lib/civil-date";
 import { formatCivilDate, formatTime, todayInOffice } from "@/lib/format.ts";
+import { normalizeTime } from "@/lib/masks.ts";
 import { formatDayWithWeekday } from "@/lib/relative-date.ts";
 
 /*
@@ -35,6 +36,10 @@ export function officeInstant(date: string, time: string): string {
 	const drift = officeClock(guess) - wanted;
 	return new Date(guess - drift).toISOString();
 }
+
+/** Se o que foi digitado, de qualquer jeito, é uma hora que existe. */
+export const isTime = (typed: string): boolean =>
+	/^([01]\d|2[0-3]):[0-5]\d$/.test(normalizeTime(typed));
 
 export type View = "lista" | "semana" | "mes";
 

@@ -1,4 +1,5 @@
 import { cn } from "@rito/ui/lib/utils";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Disclosure } from "@/components/disclosure.tsx";
 import { formatCivilDate } from "@/lib/format.ts";
@@ -10,7 +11,8 @@ import {
 	groupSkipped,
 	type SkippedRange,
 } from "../-calculation.ts";
-import type { StoredCalculation } from "../-queries.ts";
+import { calendarNotes } from "../-calendars.ts";
+import { calendarsQuery, type StoredCalculation } from "../-queries.ts";
 
 /** A conta passo a passo, para a advogada conferir. Os avisos ficam com quem usa, perto da decisão. */
 export function CalculationMemory({
@@ -19,6 +21,12 @@ export function CalculationMemory({
 	calculation: StoredCalculation;
 }) {
 	const { weekends, ranges } = groupSkipped(result.skipped);
+	const calendars = useQuery(calendarsQuery);
+	const notes = calendarNotes(calendars.data ?? [], {
+		courtCode: input.courtCode,
+		from: input.availableOn ?? result.publishedOn,
+		to: result.dueOn,
+	});
 	return (
 		<div className="space-y-5">
 			<dl className="space-y-3">
@@ -27,7 +35,7 @@ export function CalculationMemory({
 					{input.locality && `, ${input.locality}`}
 				</Step>
 				{input.availableOn && (
-					<Step label="Disponibilização no DJEN">
+					<Step label="Disponibilização">
 						{formatDayWithWeekday(input.availableOn)}
 					</Step>
 				)}
@@ -56,8 +64,13 @@ export function CalculationMemory({
 						? "O prazo não para"
 						: "O prazo para"}
 				</Step>
-				<Step label="Calendário oficial do tribunal">
-					{result.officialCalendar ? "Usado na conta" : "Incompleto no Rito"}
+				<Step
+					label="Calendário oficial do tribunal"
+					hint={notes.join(" ") || undefined}
+				>
+					{result.officialCalendar && notes.length === 0
+						? "Usado na conta"
+						: "Incompleto no Rito"}
 				</Step>
 			</dl>
 			<div>
@@ -114,7 +127,7 @@ function Step({
 	children,
 }: {
 	label: string;
-	hint?: string;
+	hint?: string | undefined;
 	children: ReactNode;
 }) {
 	return (

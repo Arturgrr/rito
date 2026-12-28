@@ -17,8 +17,9 @@ import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { MaskedField } from "@/components/masked-field.tsx";
 import { ApiError, api, errorMessage, unwrap } from "@/lib/api.ts";
 import { maskCnj } from "@/lib/masks.ts";
-import { CNJ_MESSAGE, checkCnj } from "../-cnj.ts";
-import { casesKey } from "../-queries.ts";
+import { CNJ_MESSAGE, checkCnj, courtOfCnj } from "../-cnj.ts";
+import { refreshProceedings } from "../-queries.ts";
+import { MonitoringSummary } from "./monitoring-summary.tsx";
 
 const schema = z.object({
 	cnjNumber: z.string().superRefine((value, issues) => {
@@ -46,10 +47,7 @@ export function RegisterProceeding({
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger render={trigger} />
-			<DialogContent
-				title="Cadastrar processo"
-				description="O acompanhamento começa sozinho: o Rito busca andamentos e publicações deste processo todos os dias."
-			>
+			<DialogContent title="Cadastrar processo">
 				<RegisterForm caseId={caseId} onDone={() => setOpen(false)} />
 			</DialogContent>
 		</Dialog>
@@ -76,10 +74,8 @@ function RegisterForm({
 				}),
 			),
 		async onSuccess(added) {
-			await queryClient.invalidateQueries({ queryKey: casesKey });
-			toast.success(
-				`Processo do ${added.courtCode} cadastrado. O acompanhamento já começou.`,
-			);
+			await refreshProceedings(queryClient);
+			toast.success(`Processo do ${added.courtCode} cadastrado.`);
 			onDone();
 		},
 	});
@@ -113,11 +109,15 @@ function RegisterForm({
 								className="[&_input]:tabular-nums"
 								// Com os 20 dígitos já dá para dizer se está certo, sem esperar o botão.
 								error={
-									check === "wrong_digit" || check === "too_long"
-										? CNJ_MESSAGE[check]
-										: undefined
+									check === "ok" || check === "incomplete"
+										? undefined
+										: CNJ_MESSAGE[check]
 								}
-								hint={check === "ok" ? "Número conferido." : "São 20 dígitos."}
+								hint={
+									check === "ok"
+										? `Número conferido. Tribunal: ${courtOfCnj(field.state.value)}.`
+										: "São 20 dígitos."
+								}
 							/>
 						);
 					}}
@@ -136,6 +136,7 @@ function RegisterForm({
 						/>
 					)}
 				</form.AppField>
+				<MonitoringSummary />
 				{register.isError && (
 					<Notice tone="danger">
 						<p>{errorMessage(register.error)}</p>
@@ -154,7 +155,7 @@ function RegisterForm({
 				)}
 				<DialogFooter>
 					<DialogClose render={<Button variant="outline">Cancelar</Button>} />
-					<form.SubmitButton>Cadastrar e acompanhar</form.SubmitButton>
+					<form.SubmitButton>Cadastrar processo</form.SubmitButton>
 				</DialogFooter>
 			</form.Form>
 		</form.AppForm>

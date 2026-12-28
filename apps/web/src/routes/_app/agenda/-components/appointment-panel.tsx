@@ -7,7 +7,7 @@ import { cn } from "@rito/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { VideoIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Disclosure } from "@/components/disclosure.tsx";
 import { Fact, Facts } from "@/components/facts.tsx";
 import { NoteDialog } from "@/components/note-dialog.tsx";
@@ -87,6 +87,7 @@ function Details({
 	item: AppointmentDetail;
 	onChange: (mode: "edit" | "reschedule") => void;
 }) {
+	const summary = useFocusAfterDecision(item.status);
 	const nowhere =
 		item.kind === "hearing" &&
 		!item.location &&
@@ -97,9 +98,13 @@ function Details({
 			<div className="space-y-2">
 				<div className="flex flex-wrap gap-2">
 					<Badge>{KIND[item.kind]}</Badge>
-					<StatusBadge status={item.status} />
+					<StatusBadge item={item} />
 				</div>
-				<p className="text-lg font-semibold first-letter:uppercase">
+				<p
+					ref={summary}
+					tabIndex={-1}
+					className="text-lg font-semibold outline-none first-letter:uppercase"
+				>
 					{describeWhen(item)}
 				</p>
 			</div>
@@ -112,7 +117,7 @@ function Details({
 							: "Proposta sem confirmar"
 					}
 				>
-					Confira o dia, a hora e o local na intimação. Só entra na agenda se
+					Confira o dia, a hora e o local na publicação. Só entra na agenda se
 					você confirmar.
 				</Notice>
 			)}
@@ -165,6 +170,7 @@ function Details({
 							<Link
 								to="/casos/$id"
 								params={{ id: item.caseId }}
+								search={{ compromisso: item.id }}
 								className="text-primary underline underline-offset-4 hover:no-underline"
 							>
 								{item.caseTitle ?? "Abrir o caso"}
@@ -178,6 +184,27 @@ function Details({
 			{item.history.length > 0 && <History item={item} />}
 		</div>
 	);
+}
+
+/** Decidido, o botão em que a pessoa estava some. O foco vai para o resumo em vez de se perder na janela. */
+function useFocusAfterDecision(status: AppointmentDetail["status"]) {
+	const summary = useRef<HTMLParagraphElement>(null);
+	const shown = useRef(status);
+	useEffect(() => {
+		if (shown.current === status) return;
+		shown.current = status;
+		// A pergunta ainda está fechando e devolve o foco por último.
+		const timer = setTimeout(() => {
+			const active = document.activeElement;
+			const lost =
+				!active ||
+				active === document.body ||
+				active.getAttribute("role") === "dialog";
+			if (lost) summary.current?.focus();
+		}, 50);
+		return () => clearTimeout(timer);
+	}, [status]);
+	return summary;
 }
 
 function Actions({
@@ -276,6 +303,7 @@ function Actions({
 				title="Cancelar este compromisso?"
 				description="Ele sai da agenda e o Rito para de lembrar dele. Se só mudou o dia, use “Remarcar”."
 				noteLabel="Motivo"
+				maxLength={500}
 				confirmLabel="Cancelar compromisso"
 				destructive
 				onConfirm={(reason) =>

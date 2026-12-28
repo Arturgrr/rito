@@ -12,6 +12,7 @@ import { describeDue, formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useSeenVersion } from "@/lib/use-seen-version.ts";
 import { DeadlineActions } from "../../prazos/-components/deadline-actions.tsx";
 import { DeadlineBadges } from "../../prazos/-components/deadline-badges.tsx";
+import { OtherDate } from "../../prazos/-components/other-date.tsx";
 import { Warnings } from "../../prazos/-components/warnings.tsx";
 import { type Deadline, noticeDeadlinesQuery } from "../../prazos/-queries.ts";
 import type { NoticeDetail } from "../-queries.ts";
@@ -22,7 +23,7 @@ const MAX_POLLS = 10;
 
 export function NoticeDeadlines({ notice }: { notice: NoticeDetail }) {
 	const deadlines = useQuery({
-		...noticeDeadlinesQuery(notice),
+		...noticeDeadlinesQuery(notice.id),
 		refetchInterval: ({ state }) =>
 			state.data?.length === 0 && state.dataUpdateCount < MAX_POLLS
 				? POLL_MS
@@ -39,12 +40,13 @@ export function NoticeDeadlines({ notice }: { notice: NoticeDetail }) {
 					search={{
 						tribunal: notice.courtCode,
 						disponibilizacao: notice.availableOn,
+						publicacao: notice.id,
 						...(notice.caseId && { caso: notice.caseId }),
 					}}
 					className={cn(buttonVariants({ variant: "outline" }))}
 				>
 					<PlusIcon aria-hidden />
-					Criar outro prazo
+					{deadlines.data?.length ? "Criar outro prazo" : "Criar prazo"}
 				</Link>
 			</CardHeader>
 			<QueryView query={deadlines}>
@@ -95,6 +97,7 @@ function NoticeDeadline({ deadline }: { deadline: Deadline }) {
 					</Button>
 				</Notice>
 			)}
+			{status === "proposed" && <OtherDate {...deadline} />}
 			{pending && warnings.length > 0 && (
 				<Notice tone="warning">
 					<Warnings items={warnings} />

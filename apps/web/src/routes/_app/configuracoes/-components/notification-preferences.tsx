@@ -36,6 +36,14 @@ const CATEGORY: Record<
 		label: "Documentos",
 		description: "Rascunho de agente de IA esperando revisão.",
 	},
+	movement: {
+		label: "Andamentos",
+		description: "Movimentação nova nos processos dos casos.",
+	},
+	system: {
+		label: "Funcionamento do Rito",
+		description: "Quando uma tarefa interna falha e algo pode estar faltando.",
+	},
 	digest: {
 		label: "Resumo da manhã",
 		description: "Um e-mail por dia com o que está pendente.",
@@ -100,7 +108,8 @@ function PreferenceRow({ preference }: { preference: Preference }) {
 	const box = (channel: keyof Channels, text: string) => (
 		<CheckboxLabel
 			checked={{ inApp, email, push }[channel]}
-			disabled={save.isPending}
+			// Desligar a caixa tiraria o foco de quem usa teclado.
+			readOnly={save.isPending}
 			onCheckedChange={(checked) => change({ [channel]: checked })}
 		>
 			{text}
@@ -124,7 +133,8 @@ function PreferenceRow({ preference }: { preference: Preference }) {
 			</fieldset>
 			{URGENT.has(category) && !email && !push && (
 				<Notice tone="warning" className="mt-2">
-					Sem e-mail e sem aviso na tela, você só vai saber abrindo o Rito.
+					Sem e-mail nem aviso na tela do aparelho, você só vai saber abrindo o
+					Rito.
 				</Notice>
 			)}
 		</li>

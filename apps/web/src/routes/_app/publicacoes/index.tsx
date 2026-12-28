@@ -1,22 +1,20 @@
 import { Button, buttonVariants } from "@rito/ui/components/button";
 import { Card } from "@rito/ui/components/card";
-import { DateField } from "@rito/ui/components/date-field";
 import { Field } from "@rito/ui/components/field";
 import { PageHeader } from "@rito/ui/components/page-header";
 import { Pagination } from "@rito/ui/components/pagination";
 import { Select } from "@rito/ui/components/select";
 import { EmptyState, LoadingState } from "@rito/ui/components/states";
-import { isCivilDate } from "@rito/ui/lib/civil-date";
 import { cn } from "@rito/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PlusIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import { DateFilter } from "@/components/date-filter.tsx";
 import { FilterLink, FilterLinks } from "@/components/filter-link.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { SearchField } from "@/components/search-field.tsx";
-import { useCaseTitles } from "@/lib/case-client.ts";
 import { COURTS } from "@/lib/courts.ts";
 import { NoticeDetail } from "./-components/notice-detail.tsx";
 import { NoticeRow } from "./-components/notice-row.tsx";
@@ -133,12 +131,14 @@ function Filters() {
 							options={[{ value: "todos", label: "Todos" }, ...COURTS]}
 						/>
 					</Field>
-					<PeriodField
+					<DateFilter
+						className="w-full sm:w-52"
 						label="Disponibilizada desde"
 						value={de}
 						onChange={(value) => change({ de: value })}
 					/>
-					<PeriodField
+					<DateFilter
+						className="w-full sm:w-52"
 						label="Até"
 						value={ate}
 						onChange={(value) => change({ ate: value })}
@@ -159,45 +159,6 @@ function Filters() {
 	);
 }
 
-/** Só muda a lista quando a data está completa. */
-function PeriodField({
-	label,
-	value,
-	onChange,
-}: {
-	label: string;
-	value: string | undefined;
-	onChange: (value: string | undefined) => void;
-}) {
-	const [draft, setDraft] = useState(value ?? "");
-	const [applied, setApplied] = useState(value);
-	// A URL mudou por fora (voltar, limpar): o campo acompanha.
-	if (applied !== value) {
-		setApplied(value);
-		setDraft(value ?? "");
-	}
-	const incomplete = draft !== "" && !isCivilDate(draft);
-	return (
-		<Field label={label} className="w-full sm:w-52">
-			<DateField
-				value={draft}
-				onValueChange={(next) => {
-					setDraft(next);
-					const settled = isCivilDate(next) ? next : undefined;
-					if (settled === value || (next !== "" && !settled)) return;
-					setApplied(settled);
-					onChange(settled);
-				}}
-			/>
-			{incomplete && (
-				<span className="text-muted-foreground text-sm">
-					Data incompleta, ainda sem efeito.
-				</span>
-			)}
-		</Field>
-	);
-}
-
 function NoticeList() {
 	const { situacao, tribunal, de, ate, busca, pagina } = Route.useSearch();
 	const navigate = Route.useNavigate();
@@ -214,8 +175,10 @@ function NoticeList() {
 		}),
 	);
 	const filtered = Boolean(tribunal || de || ate || busca);
+	const goTo = (next: number) =>
+		navigate({ search: (prev) => ({ ...prev, pagina: next }) });
 	return (
-		<QueryView query={notices}>
+		<QueryView query={notices} onPageChange={goTo}>
 			{({ items, total, page, pageSize }) =>
 				total === 0 ? (
 					<NothingFound filtered={filtered} situation={situacao} />
@@ -226,9 +189,7 @@ function NoticeList() {
 							page={page}
 							pageSize={pageSize}
 							total={total}
-							onPageChange={(next) =>
-								navigate({ search: (prev) => ({ ...prev, pagina: next }) })
-							}
+							onPageChange={goTo}
 						/>
 					</>
 				)
@@ -238,16 +199,14 @@ function NoticeList() {
 }
 
 function Rows({ items }: { items: readonly NoticeItem[] }) {
-	const titles = useCaseTitles(items.map(({ caseId }) => caseId));
 	const listSearch = Route.useSearch();
 	return (
 		<Card>
-			<ul className="-my-4 divide-y">
+			<ul className="-my-3.5 divide-y">
 				{items.map((notice) => (
 					<NoticeRow
 						key={notice.id}
 						notice={notice}
-						caseTitle={titles.get(notice.caseId ?? "") ?? null}
 						listSearch={listSearch}
 						showWaiting={listSearch.situacao === "todas"}
 					/>

@@ -19,7 +19,8 @@ import { api, unwrap } from "@/lib/api.ts";
 import { useCaseTitles, useClientNames } from "@/lib/case-client.ts";
 import { formatCivilDate, todayInOffice } from "@/lib/format.ts";
 import { DetailsForm, type DetailsInput } from "./-details-form.tsx";
-import { useDocumentAction, useDownload } from "./-mutations.ts";
+import { DownloadButton } from "./-download.tsx";
+import { useDocumentAction } from "./-mutations.ts";
 import type { DocumentDetails } from "./-queries.ts";
 
 export function ApproveButton({
@@ -65,8 +66,8 @@ export function ApproveButton({
 					</p>
 				</>
 			}
-			confirmLabel={`Aprovar a versão ${version}`}
-			onConfirm={() => approve.mutateAsync()}
+			confirmLabel="Aprovar"
+			onConfirm={() => approve()}
 		/>
 	);
 }
@@ -85,40 +86,35 @@ export function ReopenButton({ id }: { id: string }) {
 			title="Desfazer a aprovação?"
 			description="O documento volta a ser rascunho e vai precisar ser aprovado de novo."
 			confirmLabel="Reabrir"
-			onConfirm={() => reopen.mutateAsync()}
+			onConfirm={() => reopen()}
 		/>
 	);
 }
 
-export function DownloadButton({
+export function DownloadWord({
 	document,
 	version,
 }: {
 	document: DocumentDetails;
 	version: number;
 }) {
-	const download = useDownload();
 	const approved = document.approval?.version === version;
 	return (
-		<Button
+		<DownloadButton
 			variant="outline"
-			pending={download.isPending}
-			onClick={() =>
-				download.mutate({
-					name: `${document.title}${approved ? "" : " (rascunho)"}.docx`,
-					load: () =>
-						unwrap(
-							api.GET("/documents/{id}/docx", {
-								params: { path: { id: document.id }, query: { version } },
-								parseAs: "blob",
-							}),
-						),
-				})
+			name={`${document.title}${approved ? "" : " (rascunho)"}.docx`}
+			load={() =>
+				unwrap(
+					api.GET("/documents/{id}/docx", {
+						params: { path: { id: document.id }, query: { version } },
+						parseAs: "blob",
+					}),
+				)
 			}
 		>
 			<DownloadIcon aria-hidden />
 			Baixar em Word
-		</Button>
+		</DownloadButton>
 	);
 }
 
@@ -209,7 +205,7 @@ function FilingForm({
 			}),
 		},
 		async onSubmit({ value }) {
-			await record.mutateAsync(filingSchema.parse(value));
+			await record(filingSchema.parse(value));
 			onDone();
 		},
 	});

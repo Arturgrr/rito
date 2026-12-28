@@ -1,7 +1,5 @@
 import { Button } from "@rito/ui/components/button";
 import { DialogClose, DialogFooter } from "@rito/ui/components/dialog";
-import { Notice } from "@rito/ui/components/notice";
-import { useState } from "react";
 import { z } from "zod";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { api, unwrap } from "@/lib/api.ts";
@@ -11,6 +9,7 @@ import { isMethod, METHODS } from "./-labels.ts";
 import { centsOf, moneyInputValue, moneyText, toCents } from "./-money.ts";
 import type { AgreementInstallment } from "./-queries.ts";
 import { useFormAction } from "./-use-form-action.ts";
+import { useSubmissionKey } from "./-use-submission-key.ts";
 
 type Payable = Pick<AgreementInstallment, "id" | "description" | "openCents">;
 
@@ -49,9 +48,8 @@ function PaymentForm({
 	installment: Payable;
 	onDone: () => void;
 }) {
-	const action = useFormAction(onDone);
-	// Uma chave por janela aberta: se a resposta se perder, tentar de novo não paga duas vezes.
-	const [idempotencyKey] = useState(() => crypto.randomUUID());
+	const submit = useFormAction(onDone);
+	const idempotencyKey = useSubmissionKey();
 	const today = todayInOffice();
 	const form = useAppForm({
 		defaultValues: {
@@ -77,7 +75,7 @@ function PaymentForm({
 		async onSubmit({ value }) {
 			const { method } = value;
 			if (!isMethod(method)) return;
-			await action.submit(
+			await submit(
 				() =>
 					unwrap(
 						api.POST("/finance/installments/{id}/payments", {
@@ -98,11 +96,6 @@ function PaymentForm({
 	return (
 		<form.AppForm>
 			<form.Form>
-				{action.error && (
-					<Notice tone="danger" title="O pagamento não foi confirmado">
-						{action.error}
-					</Notice>
-				)}
 				<form.AppField name="amount">
 					{(field) => {
 						const cents = toCents(field.state.value);

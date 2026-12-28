@@ -70,6 +70,31 @@ export const previewQuery = (id: string, version: number) =>
 		staleTime: 0,
 	});
 
+/** O texto como está na tela, ainda não salvo, já com os dados do caso e do cliente. */
+export const textPreviewQuery = (
+	content: string,
+	{
+		caseId,
+		clientId,
+		proceedingId,
+		oabRegistrationId,
+	}: Pick<
+		DocumentDetails,
+		"caseId" | "clientId" | "proceedingId" | "oabRegistrationId"
+	>,
+) => {
+	const body = { content, caseId, clientId, proceedingId, oabRegistrationId };
+	return queryOptions({
+		queryKey: ["documents", "text-preview", body],
+		queryFn: ({ signal }) =>
+			unwrap(api.POST("/documents/preview", { body, signal })),
+		placeholderData: keepPreviousData,
+		staleTime: 0,
+		// Uma cópia do documento por pausa na digitação: não precisa ficar na memória.
+		gcTime: 0,
+	});
+};
+
 export const fieldsQuery = queryOptions({
 	queryKey: ["documents", "fields"],
 	queryFn: ({ signal }) => unwrap(api.GET("/documents/fields", { signal })),
@@ -95,6 +120,7 @@ export const templateQuery = (id: string) =>
 
 export const filesQuery = (filter: {
 	page: number;
+	query?: string | undefined;
 	caseId?: string | undefined;
 	clientId?: string | undefined;
 }) =>

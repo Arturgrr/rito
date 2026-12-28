@@ -6,7 +6,6 @@ import {
 	DialogContent,
 	DialogTrigger,
 } from "@rito/ui/components/dialog";
-import { Input } from "@rito/ui/components/input";
 import { Pagination } from "@rito/ui/components/pagination";
 import { Select } from "@rito/ui/components/select";
 import { EmptyState } from "@rito/ui/components/states";
@@ -26,16 +25,16 @@ import {
 	useNavigate,
 } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
 import { AgentBadge } from "@/components/agent-badge.tsx";
 import { QueryView } from "@/components/query-view.tsx";
+import { SearchField } from "@/components/search-field.tsx";
 import { api, unwrap } from "@/lib/api.ts";
 import { useCaseOptions, useCaseTitles } from "@/lib/case-client.ts";
 import { formatInstant } from "@/lib/format.ts";
-import { useDebouncedValue } from "@/lib/use-debounced-value.ts";
 import { DetailsForm, type DetailsInput } from "./-details-form.tsx";
-import { KIND, STATUS } from "./-labels.ts";
+import { KIND, linkedTo, STATUS } from "./-labels.ts";
 import { documentsQuery } from "./-queries.ts";
 import { DocumentsHeader } from "./-sections.tsx";
 
@@ -70,8 +69,6 @@ function Documents() {
 	const { busca, situacao, caso, pagina } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const page = pagina ?? 1;
-	const [text, setText] = useState(busca ?? "");
-	const settled = useDebouncedValue(text.trim());
 	const documents = useQuery(
 		documentsQuery({
 			page,
@@ -81,53 +78,54 @@ function Documents() {
 		}),
 	);
 	const cases = useCaseOptions();
-	const items = documents.data?.items ?? [];
-	const caseTitles = useCaseTitles([
-		caso ?? null,
-		...items.map(({ caseId }) => caseId),
-	]);
+	const caseTitles = useCaseTitles([caso ?? null]);
 
 	const filter = (change: Partial<z.output<typeof search>>) =>
 		navigate({
 			search: (previous) => ({ ...previous, pagina: undefined, ...change }),
 			replace: true,
 		});
-	// biome-ignore lint/correctness/useExhaustiveDependencies: só quando a pessoa para de digitar
-	useEffect(() => {
-		if (settled !== (busca ?? "")) void filter({ busca: settled || undefined });
-	}, [settled]);
+	const changePage = (next: number) =>
+		void navigate({
+			search: (previous) => ({
+				...previous,
+				pagina: next > 1 ? next : undefined,
+			}),
+		});
 	const filtering = Boolean(busca || situacao || caso);
 
 	return (
 		<>
 			<DocumentsHeader action={<NewDocument />} />
-			<div className="mb-5 grid gap-3 md:grid-cols-[1fr_14rem_1fr]">
-				<Input
-					type="search"
-					aria-label="Buscar pelo título"
+			<div className="mb-5 flex flex-wrap gap-3">
+				<SearchField
+					label="Buscar documento"
 					placeholder="Buscar pelo título"
-					value={text}
-					onChange={(event) => setText(event.currentTarget.value)}
+					value={busca ?? ""}
+					onSearch={(text) => void filter({ busca: text || undefined })}
 				/>
 				<Select
 					aria-label="Situação"
+					className="sm:w-56"
 					options={STATUS_OPTIONS}
 					value={situacao ?? "all"}
 					onValueChange={(value) =>
 						void filter({ situacao: value === "all" ? undefined : value })
 					}
 				/>
-				<Combobox
-					{...cases}
-					aria-label="Caso"
-					placeholder="Todos os casos"
-					value={
-						caso ? { value: caso, label: caseTitles.get(caso) ?? "" } : null
-					}
-					onValueChange={(value) => void filter({ caso: value?.value })}
-				/>
+				<div className="w-full sm:w-72">
+					<Combobox
+						{...cases}
+						aria-label="Caso"
+						placeholder="Todos os casos"
+						value={
+							caso ? { value: caso, label: caseTitles.get(caso) ?? "" } : null
+						}
+						onValueChange={(value) => void filter({ caso: value?.value })}
+					/>
+				</div>
 			</div>
-			<QueryView query={documents}>
+			<QueryView query={documents} onPageChange={changePage}>
 				{(data) =>
 					data.items.length === 0 ? (
 						<EmptyState
@@ -143,7 +141,7 @@ function Documents() {
 								<TableHeader>
 									<TableRow>
 										<TableHead>Documento</TableHead>
-										<TableHead>Caso</TableHead>
+										<TableHead>Caso ou cliente</TableHead>
 										<TableHead>Situação</TableHead>
 										<TableHead>Última mudança</TableHead>
 									</TableRow>
@@ -163,10 +161,8 @@ function Documents() {
 													{KIND[document.kind]}
 												</p>
 											</TableCell>
-											<TableCell label="Caso">
-												{document.caseId
-													? caseTitles.get(document.caseId)
-													: "Sem caso"}
+											<TableCell label="De">
+												{linkedTo(document) ?? "Sem caso nem cliente"}
 											</TableCell>
 											<TableCell>
 												<div className="flex flex-wrap gap-2">
@@ -189,17 +185,7 @@ function Documents() {
 									))}
 								</TableBody>
 							</Table>
-							<Pagination
-								{...data}
-								onPageChange={(next) =>
-									void navigate({
-										search: (previous) => ({
-											...previous,
-											pagina: next > 1 ? next : undefined,
-										}),
-									})
-								}
-							/>
+							<Pagination {...data} onPageChange={changePage} />
 						</>
 					)
 				}
@@ -247,7 +233,8 @@ function NewDocumentForm() {
 				}),
 			),
 		async onSuccess({ id }, { templateId }) {
-			void queryClient.invalidateQueries({ queryKey: ["documents", "list"] });
+			// Também a lista de documentos do caso, que é outra consulta.
+			void queryClient.invalidateQueries({ queryKey: ["documents"] });
 			// Do modelo, primeiro se vê o que faltou preencher; em branco, só resta escrever.
 			await navigate({
 				to: "/documentos/$id",

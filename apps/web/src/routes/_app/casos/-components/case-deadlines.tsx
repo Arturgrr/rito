@@ -1,21 +1,37 @@
 import { Badge } from "@rito/ui/components/badge";
+import { buttonVariants } from "@rito/ui/components/button";
 import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
 import { cn } from "@rito/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
 import { QueryView } from "@/components/query-view.tsx";
 import { todayInOffice } from "@/lib/format.ts";
 import { describeDue, formatDayWithWeekday } from "@/lib/relative-date.ts";
-import { caseDeadlinesQuery } from "../-queries.ts";
+import { type CaseDetail, caseDeadlinesQuery } from "../-queries.ts";
 
 /** Só leitura: confirmar, cumprir e alterar prazo é na tela de Prazos, com a conta à vista. */
-export function CaseDeadlines({ caseId }: { caseId: string }) {
-	const deadlines = useQuery(caseDeadlinesQuery(caseId));
+export function CaseDeadlines({ data }: { data: CaseDetail }) {
+	const deadlines = useQuery(caseDeadlinesQuery(data.id));
 	const today = todayInOffice();
+	const courts = new Set(data.proceedings.map(({ courtCode }) => courtCode));
+	const [court] = courts;
 	return (
 		<Card>
 			<CardHeader>
 				<CardTitle>Prazos</CardTitle>
+				<Link
+					to="/prazos/novo"
+					// Com processos em tribunais diferentes, quem escolhe o tribunal é a pessoa.
+					search={{
+						caso: data.id,
+						...(court && courts.size === 1 && { tribunal: court }),
+					}}
+					className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+				>
+					<PlusIcon aria-hidden />
+					Novo prazo
+				</Link>
 			</CardHeader>
 			<QueryView query={deadlines}>
 				{(items) =>

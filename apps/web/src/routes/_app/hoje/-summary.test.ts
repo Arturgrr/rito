@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 import type { Deadline } from "../prazos/-queries.ts";
-import { type Board, describeNothing, laterProposals } from "./-summary.ts";
+import type { NoticeItem } from "../publicacoes/-queries.ts";
+import {
+	type Board,
+	describeNothing,
+	laterProposals,
+	splitByDeadline,
+} from "./-summary.ts";
 
 const deadline = (id: string): Deadline => ({
 	id,
@@ -8,6 +14,7 @@ const deadline = (id: string): Deadline => ({
 	dueOn: "2027-01-04",
 	overdue: false,
 	officialCalendar: null,
+	alternative: null,
 	excerpt: null,
 	createdByUserId: null,
 	confirmedAt: null,
@@ -71,4 +78,31 @@ test("junta o que está vazio em uma frase", () => {
 	).toBe(
 		"Nenhum prazo vencido, nenhum prazo para hoje e nenhum compromisso hoje nem amanhã.",
 	);
+});
+
+test("publicação sem prazo nenhum não some no meio das outras", () => {
+	const notice = (id: string): NoticeItem => ({
+		id,
+		origin: "djen",
+		status: "active",
+		courtCode: "TJMG",
+		cnjNumber: null,
+		proceedingId: null,
+		caseId: null,
+		caseTitle: null,
+		availableOn: "2027-01-04",
+		publishedOn: "2027-01-05",
+		kind: "Intimação",
+		court: null,
+		secret: false,
+		republicationOf: null,
+		handled: false,
+		excerpt: "Texto.",
+	});
+	const { without, others } = splitByDeadline(
+		[notice("a"), notice("b"), notice("c")],
+		["b", "de-outra-publicacao"],
+	);
+	expect(without.map(({ id }) => id)).toEqual(["a", "c"]);
+	expect(others.map(({ id }) => id)).toEqual(["b"]);
 });

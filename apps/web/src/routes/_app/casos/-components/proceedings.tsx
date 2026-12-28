@@ -38,7 +38,7 @@ export function Proceedings({ data }: { data: CaseDetail }) {
 				<p className="text-muted-foreground">
 					{closed
 						? "Nenhum processo cadastrado. Para cadastrar, reabra o caso."
-						: "Quando houver número, cadastre aqui e o Rito passa a acompanhar sozinho."}
+						: "Quando houver número de processo, cadastre aqui."}
 				</p>
 			) : (
 				<ul className="divide-y">

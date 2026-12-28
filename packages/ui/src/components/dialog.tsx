@@ -1,17 +1,14 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { DialogFooter } from "@rito/ui/components/dialog-footer";
+import { GuardedDialog } from "@rito/ui/components/discard-guard";
+import { closeButtonClass, overlayClass } from "@rito/ui/lib/overlay";
 import { cn } from "@rito/ui/lib/utils";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
 
-const Dialog = DialogPrimitive.Root;
+const Dialog = GuardedDialog;
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogClose = DialogPrimitive.Close;
-
-const overlayClass =
-	"fixed inset-0 z-50 bg-black/50 duration-150 data-closed:animate-out data-open:animate-in data-closed:fade-out-0 data-open:fade-in-0";
-
-const closeButtonClass =
-	"absolute top-2 right-2 grid size-11 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
 
 function DialogContent({
 	className,
@@ -55,25 +52,4 @@ function DialogContent({
 	);
 }
 
-/** Botões da janela: no celular ficam empilhados, com a ação principal em cima. */
-function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
-	return (
-		<div
-			className={cn(
-				"flex flex-col-reverse gap-3 sm:flex-row sm:justify-end",
-				className,
-			)}
-			{...props}
-		/>
-	);
-}
-
-export {
-	closeButtonClass,
-	Dialog,
-	DialogClose,
-	DialogContent,
-	DialogFooter,
-	DialogTrigger,
-	overlayClass,
-};
+export { Dialog, DialogClose, DialogContent, DialogFooter, DialogTrigger };

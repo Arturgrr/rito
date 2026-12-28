@@ -12,6 +12,7 @@ import { BackLink } from "@/components/back-link.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { api, unwrap } from "@/lib/api.ts";
 import { useDecision } from "@/lib/use-decision.ts";
+import { BackToOrigin, useOrigin } from "../../-came-from.tsx";
 import { AgentAccess } from "../-components/agent-access.tsx";
 import { CaseAppointments } from "../-components/case-appointments.tsx";
 import { CaseStatusBadge, SealedBadge } from "../-components/case-badges.tsx";
@@ -40,7 +41,12 @@ const TABS = [
 const tab = z.enum(["resumo", "historico", "publicacoes", "documentos"]);
 
 export const Route = createFileRoute("/_app/casos/$id/")({
-	validateSearch: z.object({ aba: tab.optional().catch(undefined) }),
+	validateSearch: z.object({
+		aba: tab.optional().catch(undefined),
+		/** De onde a pessoa veio, para o link de voltar continuar certo depois de passar por outra tela. */
+		cliente: z.uuid().optional().catch(undefined),
+		compromisso: z.uuid().optional().catch(undefined),
+	}),
 	head: () => ({ meta: [{ title: "Caso · Rito" }] }),
 	component: CasePage,
 });
@@ -50,12 +56,33 @@ function CasePage() {
 	const found = useQuery(caseQuery(id));
 	return (
 		<>
-			<BackLink to="/casos">Casos</BackLink>
+			<Back data={found.data} />
 			<QueryView query={found}>
 				{(data) => <CaseHub key={data.id} data={data} />}
 			</QueryView>
 		</>
 	);
+}
+
+function Back({ data }: { data: CaseDetail | undefined }) {
+	const { cliente, compromisso } = Route.useSearch();
+	const origin = useOrigin({ to: "/casos", label: "Casos" });
+	if (cliente) {
+		const client = data?.clients.find(({ id }) => id === cliente);
+		return (
+			<BackLink to="/clientes/$id" params={{ id: cliente }}>
+				{client?.name ?? "Cliente"}
+			</BackLink>
+		);
+	}
+	if (compromisso) {
+		return (
+			<BackLink to="/agenda" search={{ id: compromisso }}>
+				Compromisso
+			</BackLink>
+		);
+	}
+	return <BackToOrigin {...origin} />;
 }
 
 function CaseHub({ data }: { data: CaseDetail }) {
@@ -65,7 +92,10 @@ function CaseHub({ data }: { data: CaseDetail }) {
 		void navigate({
 			replace: true,
 			resetScroll: false,
-			search: { aba: next === "resumo" ? undefined : next },
+			search: (previous) => ({
+				...previous,
+				aba: next === "resumo" ? undefined : next,
+			}),
 		});
 	return (
 		<>
@@ -108,7 +138,7 @@ function CaseHub({ data }: { data: CaseDetail }) {
 					)}
 					<PendingNotices caseId={data.id} onOpen={() => show("publicacoes")} />
 					<div className="grid items-start gap-6 md:grid-cols-2">
-						<CaseDeadlines caseId={data.id} />
+						<CaseDeadlines data={data} />
 						<CaseAppointments data={data} />
 					</div>
 					<Proceedings data={data} />
@@ -134,11 +164,9 @@ function CloseOrReopen({ data }: { data: CaseDetail }) {
 	const decide = useDecision(casesKey);
 	const deadlines = useQuery(caseDeadlinesQuery(data.id));
 	const params = { params: { path: { id: data.id } } };
-	// A `key` separa as duas perguntas: sem ela, a janela que se fecha vira a pergunta oposta.
 	if (data.status === "closed") {
 		return (
 			<ConfirmAction
-				key="reopen"
 				trigger={<Button variant="outline">Reabrir caso</Button>}
 				title="Reabrir este caso?"
 				description="Ele volta para a situação “Em andamento”."
@@ -155,7 +183,6 @@ function CloseOrReopen({ data }: { data: CaseDetail }) {
 	const pending = deadlines.data?.length ?? 0;
 	return (
 		<ConfirmAction
-			key="close"
 			trigger={<Button variant="outline">Encerrar caso</Button>}
 			title="Encerrar este caso?"
 			description={

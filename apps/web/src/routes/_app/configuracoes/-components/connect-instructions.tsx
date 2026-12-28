@@ -1,5 +1,6 @@
 import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
 import { CopyButton } from "@rito/ui/components/copy-button";
+import { Disclosure } from "@/components/disclosure.tsx";
 
 export function ConnectInstructions() {
 	// A tela, a API e o MCP ficam sempre no mesmo endereço.
@@ -8,7 +9,7 @@ export function ConnectInstructions() {
 		<Card>
 			<CardHeader>
 				<CardTitle description="Depois de conectar, você pergunta no chat e ele consulta o Rito.">
-					Como conectar
+					Como conectar um agente
 				</CardTitle>
 			</CardHeader>
 			<div className="space-y-2">
@@ -16,7 +17,7 @@ export function ConnectInstructions() {
 				<Copyable text={address} />
 			</div>
 			<div className="space-y-2">
-				<h3 className="text-lg font-semibold">ChatGPT</h3>
+				<h3 className="text-lg font-semibold">Conectar o ChatGPT</h3>
 				<ol className="list-decimal space-y-2 pl-6">
 					<li>
 						Nas configurações do ChatGPT, procure a parte de aplicativos ou
@@ -33,14 +34,13 @@ export function ConnectInstructions() {
 					depender do seu plano.
 				</p>
 			</div>
-			<div className="space-y-2">
-				<h3 className="text-lg font-semibold">Codex</h3>
-				<p>
-					No terminal, rode os dois comandos e autorize na página que abrir:
-				</p>
-				<Copyable text={`codex mcp add rito --url ${address}`} />
-				<Copyable text="codex mcp login rito" />
-			</div>
+			<Disclosure title="Conectar o Codex, para quem usa o terminal">
+				<div className="space-y-2">
+					<p>Rode os dois comandos e autorize na página que abrir:</p>
+					<Copyable text={`codex mcp add rito --url ${address}`} />
+					<Copyable text="codex mcp login rito" />
+				</div>
+			</Disclosure>
 		</Card>
 	);
 }

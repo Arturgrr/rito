@@ -1,5 +1,7 @@
+import { QueryClient } from "@tanstack/react-query";
 import { expect, test } from "vitest";
-import { describeDevice } from "./-queries.ts";
+import { noticesQuery, syncQuery } from "../publicacoes/-queries.ts";
+import { describeDevice, refreshOabs } from "./-queries.ts";
 
 test("aparelho em palavras simples", () => {
 	expect(
@@ -13,4 +15,15 @@ test("aparelho em palavras simples", () => {
 		),
 	).toBe("Safari no iPhone");
 	expect(describeDevice("")).toBe("Aparelho desconhecido");
+});
+
+test("mudar uma OAB refaz a situação das consultas e as publicações, que aparecem em Hoje", async () => {
+	const queryClient = new QueryClient();
+	const keys = [syncQuery.queryKey, noticesQuery({ page: 1 }).queryKey];
+	for (const queryKey of keys)
+		queryClient.setQueryData(queryKey, null as never);
+	await refreshOabs(queryClient);
+	for (const queryKey of keys) {
+		expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
+	}
 });

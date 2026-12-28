@@ -2,13 +2,18 @@ import { Button } from "@rito/ui/components/button";
 import { Sheet, SheetContent, SheetTrigger } from "@rito/ui/components/sheet";
 import { EmptyState } from "@rito/ui/components/states";
 import { cn } from "@rito/ui/lib/utils";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+	useInfiniteQuery,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { BellIcon, CheckIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { QueryView } from "@/components/query-view.tsx";
 import {
 	inboxQuery,
+	notificationsKey,
 	unreadCountQuery,
 	useMarkAllRead,
 	useMarkRead,
@@ -19,6 +24,7 @@ import { safeReturnPath } from "@/lib/return-path.ts";
 export function NotificationBell({ className }: { className?: string }) {
 	const [open, setOpen] = useState(false);
 	const { data, isError } = useQuery(unreadCountQuery);
+	useRefreshAfterActions();
 	const unread = data?.unread ?? 0;
 	// Sem resposta, "0" enganaria: pode haver aviso de prazo que a tela não conseguiu buscar.
 	const label = isError
@@ -26,8 +32,8 @@ export function NotificationBell({ className }: { className?: string }) {
 		: unread === 0
 			? "Avisos"
 			: unread === 1
-				? "Avisos: 1 não lido"
-				: `Avisos: ${unread} não lidos`;
+				? "1 aviso"
+				: `${unread} avisos`;
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
 			<SheetTrigger
@@ -61,6 +67,34 @@ export function NotificationBell({ className }: { className?: string }) {
 			</SheetContent>
 		</Sheet>
 	);
+}
+
+/** O servidor baixa o aviso resolvido um instante depois da ação que o resolveu. */
+const SETTLE_MS = 4_000;
+
+/** Tratar uma publicação, confirmar um prazo ou aprovar um documento encerra o aviso sobre ele. */
+function useRefreshAfterActions() {
+	const queryClient = useQueryClient();
+	useEffect(() => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const stop = queryClient.getMutationCache().subscribe((event) => {
+			if (event.type !== "updated" || event.action.type !== "success") return;
+			clearTimeout(timer);
+			timer = setTimeout(
+				() =>
+					// O cabeçalho do celular e a barra lateral têm um sino cada: basta uma busca.
+					void queryClient.invalidateQueries(
+						{ queryKey: notificationsKey },
+						{ cancelRefetch: false },
+					),
+				SETTLE_MS,
+			);
+		});
+		return () => {
+			stop();
+			clearTimeout(timer);
+		};
+	}, [queryClient]);
 }
 
 function Inbox({ onLeave }: { onLeave: () => void }) {

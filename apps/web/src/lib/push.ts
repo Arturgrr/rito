@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { api, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "./api.ts";
 
 /** `needs-install`: no iPhone e no iPad, só app na Tela de Início recebe push. */
 export type PushState =
@@ -51,9 +51,8 @@ async function readPushState(
 		return isAppleMobile(navigator) ? "needs-install" : "unsupported";
 	}
 	if (Notification.permission === "denied") return "denied";
-	const registration = await navigator.serviceWorker.getRegistration();
-	const subscription = await registration?.pushManager.getSubscription();
-	return subscription && localStorage.getItem(ownerKey) === userId
+	return (await currentSubscription()) &&
+		localStorage.getItem(ownerKey) === userId
 		? "on"
 		: "off";
 }
@@ -90,16 +89,43 @@ export async function enablePush(userId: string): Promise<PushState> {
 	return "on";
 }
 
-export async function disablePush(): Promise<void> {
+async function currentSubscription(): Promise<PushSubscription | null> {
+	if (!supportsPush()) return null;
 	const registration = await navigator.serviceWorker.getRegistration();
-	const subscription = await registration?.pushManager.getSubscription();
+	return (await registration?.pushManager.getSubscription()) ?? null;
+}
+
+const removeFromServer = (endpoint: string, signal?: AbortSignal) =>
+	unwrap(
+		api.DELETE("/notifications/push/subscriptions", {
+			params: { query: { endpoint } },
+			...(signal && { signal }),
+		}),
+	);
+
+export async function disablePush(): Promise<void> {
+	const subscription = await currentSubscription();
 	if (subscription) {
-		await unwrap(
-			api.DELETE("/notifications/push/subscriptions", {
-				params: { query: { endpoint: subscription.endpoint } },
-			}),
-		);
+		await removeFromServer(subscription.endpoint);
 		await subscription.unsubscribe();
 	}
 	localStorage.removeItem(ownerKey);
+}
+
+/**
+ * Antes de sair: quem pegar o aparelho depois não pode receber aviso deste escritório. Precisa da sessão
+ * ainda aberta. Basta um dos dois lados dar certo, e nenhum impede a pessoa de sair.
+ */
+export async function disablePushOnSignOut(): Promise<void> {
+	try {
+		const subscription = await currentSubscription();
+		if (!subscription) return;
+		await Promise.allSettled([
+			removeFromServer(subscription.endpoint, AbortSignal.timeout(5_000)),
+			subscription.unsubscribe(),
+		]);
+		localStorage.removeItem(ownerKey);
+	} catch (error) {
+		console.warn("push subscription not removed", error);
+	}
 }

@@ -3,6 +3,7 @@ import { controlClass } from "@rito/ui/components/input";
 import { itemClass, popupClass } from "@rito/ui/components/select";
 import { cn } from "@rito/ui/lib/utils";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import { useRef, useState } from "react";
 
 export interface ComboboxOption {
 	value: string;
@@ -48,9 +49,13 @@ function Combobox({
 		value && !options.some((option) => option.value === value.value);
 	const items = known ? [...options, value] : [...options];
 	const status = loading ? "Buscando…" : error;
+	const [open, setOpen] = useState(false);
+	const input = useRef<HTMLInputElement>(null);
 	return (
 		<ComboboxPrimitive.Root
 			items={items}
+			open={open}
+			onOpenChange={setOpen}
 			// O valor escolhido entra em `items` só para ter nome; na lista ele não aparece.
 			filteredItems={onSearch ? [...options] : undefined}
 			filter={onSearch ? null : undefined}
@@ -66,6 +71,7 @@ function Combobox({
 		>
 			<ComboboxPrimitive.InputGroup className="relative">
 				<ComboboxPrimitive.Input
+					ref={input}
 					aria-label={ariaLabel}
 					placeholder={placeholder}
 					className={cn(controlClass, "h-11 pr-20 pl-3", className)}
@@ -79,7 +85,16 @@ function Combobox({
 					</ComboboxPrimitive.Clear>
 					<ComboboxPrimitive.Trigger
 						aria-label="Abrir a lista"
-						className="hover:text-foreground grid h-full w-10 place-items-center outline-none"
+						// Dentro de `Field`, o Base UI daria ao botão o mesmo nome do campo.
+						aria-labelledby={undefined}
+						tabIndex={0}
+						onClick={(event) => {
+							// O Base UI só atende o mouse. Teclado e leitor de tela chegam como clique sem contagem.
+							if (event.detail > 0) return;
+							setOpen(true);
+							input.current?.focus();
+						}}
+						className="hover:text-foreground focus-visible:ring-ring/50 grid h-full w-10 place-items-center rounded-r-lg outline-none focus-visible:ring-3"
 					>
 						<ChevronDownIcon aria-hidden className="size-5" />
 					</ComboboxPrimitive.Trigger>

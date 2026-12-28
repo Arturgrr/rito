@@ -4,12 +4,16 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { MenuIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Logo } from "@/components/logo.tsx";
+import { useKeepFocus } from "@/lib/use-keep-focus.ts";
+import { useSessionWatch } from "@/lib/use-session-watch.ts";
 import { NavLink } from "./nav-link.tsx";
 import { DAILY, OFFICE, SETTINGS } from "./navigation.ts";
 import { NotificationBell } from "./notification-bell.tsx";
 import { UserMenu } from "./user-menu.tsx";
 
 export function AppShell({ children }: { children: ReactNode }) {
+	useKeepFocus("#conteudo");
+	useSessionWatch();
 	return (
 		<div className="lg:grid lg:min-h-dvh lg:grid-cols-[17rem_1fr]">
 			<a

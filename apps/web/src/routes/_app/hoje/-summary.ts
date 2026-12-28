@@ -1,4 +1,5 @@
 import type { Deadline } from "../prazos/-queries.ts";
+import type { NoticeItem } from "../publicacoes/-queries.ts";
 
 interface Section {
 	total: number;
@@ -25,6 +26,21 @@ export function laterProposals(board: Board): Section {
 	const items = board.toConfirm.items.filter(({ id }) => !shown.has(id));
 	const repeated = board.toConfirm.items.length - items.length;
 	return { items, total: board.toConfirm.total - repeated };
+}
+
+/**
+ * Separa as publicações de que não saiu prazo nenhum. A leitura automática pode falhar ou não entender o
+ * texto; essas são as que ninguém mais vai lembrar.
+ */
+export function splitByDeadline(
+	notices: readonly NoticeItem[],
+	withDeadline: readonly string[],
+): { without: NoticeItem[]; others: NoticeItem[] } {
+	const known = new Set(withDeadline);
+	return {
+		without: notices.filter(({ id }) => !known.has(id)),
+		others: notices.filter(({ id }) => known.has(id)),
+	};
 }
 
 const list = new Intl.ListFormat("pt-BR", { type: "conjunction" });

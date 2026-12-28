@@ -80,25 +80,27 @@ export const closedQuery = (status: "done" | "dismissed", page: number) =>
 			),
 	});
 
-/** A API não filtra por publicação; o vencimento nunca é antes da disponibilização, e isso limita a busca. */
-export const noticeDeadlinesQuery = (notice: {
-	id: string;
-	availableOn: string;
-}) =>
+export const noticeDeadlinesQuery = (noticeId: string) =>
 	queryOptions({
-		queryKey: [...deadlinesKey, "of-notice", notice.id, notice.availableOn],
+		queryKey: [...deadlinesKey, "of-notice", noticeId],
+		queryFn: ({ signal }) => listAll({ noticeId }, signal),
+	});
+
+/**
+ * Publicações, disponibilizadas a partir de `since`, de que já saiu algum prazo, resolvido ou não. O
+ * vencimento nunca é antes da disponibilização, e isso limita a busca nos já resolvidos.
+ */
+export const noticeIdsWithDeadlineQuery = (since: string) =>
+	queryOptions({
+		queryKey: [...deadlinesKey, "notice-ids", since],
 		async queryFn({ signal }) {
 			const [pending, closed] = await Promise.all([
 				listAll({ status: ["proposed", "open"] }, signal),
-				listAll(
-					{ status: ["done", "dismissed"], from: notice.availableOn },
-					signal,
-				),
+				listAll({ status: ["done", "dismissed"], from: since }, signal),
 			]);
-			return [...pending, ...closed].filter(
-				(deadline) => deadline.noticeId === notice.id,
-			);
+			return [...pending, ...closed].flatMap(({ noticeId }) => noticeId ?? []);
 		},
+		refetchInterval: REFRESH_MS,
 	});
 
 export const deadlineQuery = (id: string) =>

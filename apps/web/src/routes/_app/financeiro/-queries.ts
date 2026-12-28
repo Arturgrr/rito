@@ -69,6 +69,23 @@ export type Agreement = Awaited<
 >;
 export type AgreementInstallment = Agreement["installments"][number];
 
+/** O que encerrar nesse dia cancelaria. A conta é da API, a mesma que ela faz ao encerrar. */
+export const closingPreviewQuery = (id: string, endsOn: string) =>
+	queryOptions({
+		// Fora de `financeKey`: encerrar relê o financeiro, e esta conta não existe para contrato encerrado.
+		queryKey: ["closing-preview", id, endsOn],
+		queryFn: ({ signal }) =>
+			unwrap(
+				api.GET("/finance/agreements/{id}/closing-preview", {
+					params: { path: { id }, query: { endsOn } },
+					signal,
+				}),
+			),
+		staleTime: 0,
+		// Nada de lista antiga enquanto busca: é por ela que a pessoa decide.
+		gcTime: 0,
+	});
+
 interface EntriesFilter {
 	page: number;
 	/** Com cliente, a lista é de todos os meses: é a conta com aquela pessoa. */

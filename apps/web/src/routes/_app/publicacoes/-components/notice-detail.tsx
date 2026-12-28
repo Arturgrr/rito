@@ -10,7 +10,6 @@ import { BackLink } from "@/components/back-link.tsx";
 import { NoteDialog } from "@/components/note-dialog.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { api, unwrap } from "@/lib/api.ts";
-import { useCaseTitles } from "@/lib/case-client.ts";
 import { formatCnj, formatInstant } from "@/lib/format.ts";
 import { formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useActorName } from "@/lib/use-actor-name.ts";
@@ -19,6 +18,7 @@ import { useSeenVersion } from "@/lib/use-seen-version.ts";
 import { CaseLink } from "../../prazos/-components/case-link.tsx";
 import { Warnings } from "../../prazos/-components/warnings.tsx";
 import { noticeDeadlinesQuery } from "../../prazos/-queries.ts";
+import { checkBeforeHandling } from "../-handling.ts";
 import {
 	type NoticeDetail as Detail,
 	type ListSearch,
@@ -144,10 +144,10 @@ function Content({ notice }: { notice: Detail }) {
 function Decision({ notice, version }: { notice: Detail; version: number }) {
 	const decide = useDecision(noticesKey);
 	const actorName = useActorName();
-	const deadlines = useQuery(noticeDeadlinesQuery(notice));
-	const waiting = deadlines.data?.filter(
-		({ status }) => status === "proposed",
-	).length;
+	const deadlines = useQuery(noticeDeadlinesQuery(notice.id));
+	const check = checkBeforeHandling(
+		deadlines.isError ? undefined : deadlines.data,
+	);
 	const path = { id: notice.id };
 
 	if (notice.handled) {
@@ -218,16 +218,9 @@ function Decision({ notice, version }: { notice: Detail; version: number }) {
 					)
 				}
 			>
-				{waiting !== undefined && waiting > 0 && (
-					<Notice
-						tone="warning"
-						title={
-							waiting === 1
-								? "1 prazo desta publicação falta confirmar"
-								: `${waiting} prazos desta publicação faltam confirmar`
-						}
-					>
-						<p>Marcar como tratada não confirma nem dispensa prazo.</p>
+				{check && (
+					<Notice tone="warning" title={check.title}>
+						<p>{check.message}</p>
 					</Notice>
 				)}
 			</NoteDialog>
@@ -237,11 +230,17 @@ function Decision({ notice, version }: { notice: Detail; version: number }) {
 
 function Facts({ notice }: { notice: Detail }) {
 	const { cnjNumber, rawNumber, caseId, link, dateWarnings } = notice;
-	const titles = useCaseTitles([caseId]);
 	return (
 		<Card>
 			<dl className="space-y-4">
-				<Fact label="Disponibilizada no DJEN">
+				<Fact
+					label={
+						// A cadastrada à mão pode ter saído em outro diário.
+						notice.origin === "djen"
+							? "Disponibilizada no DJEN"
+							: "Disponibilizada"
+					}
+				>
 					{formatDayWithWeekday(notice.availableOn)}
 				</Fact>
 				<Fact label="Publicada">
@@ -268,7 +267,7 @@ function Facts({ notice }: { notice: Detail }) {
 				</Fact>
 				<Fact label="Caso">
 					{caseId ? (
-						<CaseLink id={caseId} title={titles.get(caseId) ?? null} />
+						<CaseLink id={caseId} title={notice.caseTitle} />
 					) : (
 						"Sem caso vinculado"
 					)}

@@ -1,10 +1,11 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { closeButtonClass, overlayClass } from "@rito/ui/components/dialog";
+import { GuardedDialog } from "@rito/ui/components/discard-guard";
+import { closeButtonClass, overlayClass } from "@rito/ui/lib/overlay";
 import { cn } from "@rito/ui/lib/utils";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
 
-const Sheet = DialogPrimitive.Root;
+const Sheet = GuardedDialog;
 const SheetTrigger = DialogPrimitive.Trigger;
 const SheetClose = DialogPrimitive.Close;
 

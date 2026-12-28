@@ -40,7 +40,7 @@ function Account() {
 			</Card>
 			<Card>
 				<CardHeader>
-					<CardTitle description="Ao trocar, os outros aparelhos conectados saem da conta.">
+					<CardTitle description="Ao trocar, os outros aparelhos saem da conta e os agentes de IA são desconectados.">
 						Senha
 					</CardTitle>
 					<ChangePassword />

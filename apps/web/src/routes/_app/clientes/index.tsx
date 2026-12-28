@@ -42,6 +42,9 @@ function Clients() {
 		clientsQuery({ text: busca, archive: situacao, page: pagina }),
 	);
 
+	const goToPage = (next: number) =>
+		void navigate({ search: (previous) => ({ ...previous, pagina: next }) });
+
 	return (
 		<>
 			<PageHeader
@@ -86,7 +89,7 @@ function Clients() {
 					}
 				/>
 			</div>
-			<QueryView query={clients}>
+			<QueryView query={clients} onPageChange={goToPage}>
 				{({ items, page, pageSize, total }) =>
 					items.length === 0 ? (
 						<NoClients
@@ -151,11 +154,7 @@ function Clients() {
 								page={page}
 								pageSize={pageSize}
 								total={total}
-								onPageChange={(next) =>
-									void navigate({
-										search: (previous) => ({ ...previous, pagina: next }),
-									})
-								}
+								onPageChange={goToPage}
 							/>
 						</div>
 					)

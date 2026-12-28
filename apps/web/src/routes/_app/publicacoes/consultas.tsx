@@ -3,9 +3,8 @@ import { Button, buttonVariants } from "@rito/ui/components/button";
 import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
 import { ConfirmAction } from "@rito/ui/components/confirm-action";
 import { PageHeader } from "@rito/ui/components/page-header";
-import { toast } from "@rito/ui/components/toast";
 import { cn } from "@rito/ui/lib/utils";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BackLink } from "@/components/back-link.tsx";
 import { Disclosure } from "@/components/disclosure.tsx";
@@ -13,10 +12,11 @@ import { QueryView } from "@/components/query-view.tsx";
 import { api, unwrap } from "@/lib/api.ts";
 import { formatCivilDate, formatCnj, formatInstant } from "@/lib/format.ts";
 import { describeInstant } from "@/lib/relative-date.ts";
+import { useDecision } from "@/lib/use-decision.ts";
 import { SyncNow } from "./-components/sync-now.tsx";
 import { SyncStatus } from "./-components/sync-status.tsx";
 import { courtsKey, type SyncOverview, syncQuery } from "./-queries.ts";
-import { summarizeSync } from "./-sync.ts";
+import { parseMissing, summarizeSync } from "./-sync.ts";
 
 export const Route = createFileRoute("/_app/publicacoes/consultas")({
 	head: () => ({ meta: [{ title: "Consultas aos tribunais · Rito" }] }),
@@ -42,8 +42,7 @@ const SOURCES = {
 
 function Sync() {
 	const sync = useQuery(syncQuery);
-	// Com problema, o próprio aviso já traz o botão de consultar.
-	const reliable = sync.isSuccess && summarizeSync(sync.data).reliable;
+	const fix = sync.isSuccess ? summarizeSync(sync.data).fix : "sync";
 	return (
 		<div className="max-w-3xl">
 			<BackLink to="/publicacoes">Publicações</BackLink>
@@ -53,7 +52,8 @@ function Sync() {
 			/>
 			<div className="space-y-6">
 				<SyncStatus details={false} />
-				{reliable && <SyncNow />}
+				{/* Se o que resolve é consultar, o próprio aviso já traz o botão. */}
+				{(fix === null || fix === "read-details") && <SyncNow />}
 				<QueryView query={sync}>
 					{(data) => (
 						<>
@@ -72,65 +72,148 @@ function Sync() {
 }
 
 function Problems({ items }: { items: readonly Problem[] }) {
-	const queryClient = useQueryClient();
-	const resolve = useMutation({
-		mutationFn: (id: string) =>
-			unwrap(
-				api.POST("/courts/sync/problems/{id}/resolve", {
-					params: { path: { id } },
-				}),
-			),
-		async onSuccess() {
-			await queryClient.invalidateQueries({ queryKey: courtsKey });
-			toast.success("Registro marcado como conferido.");
-		},
-	});
+	return (
+		<>
+			<ProblemList
+				title="Registros que o Rito não conseguiu ler"
+				description="O tribunal enviou, mas o Rito não entendeu o conteúdo. Pode ser uma publicação sua."
+				items={items.filter(({ kind }) => kind === "unreadable")}
+			/>
+			<ProblemList
+				title="Publicações que sumiram do DJEN"
+				description="O Rito já tinha recebido, mas o DJEN deixou de mostrar. Pode ser falha do DJEN ou o tribunal pode ter retirado. Elas continuam no Rito, com os prazos."
+				items={items.filter(({ kind }) => kind === "missing")}
+			/>
+		</>
+	);
+}
+
+function ProblemList({
+	title,
+	description,
+	items,
+}: {
+	title: string;
+	description: string;
+	items: readonly Problem[];
+}) {
 	if (items.length === 0) return null;
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle description="O tribunal enviou, mas o Rito não entendeu o conteúdo. Pode ser uma publicação sua.">
-					Registros que o Rito não conseguiu ler ({items.length})
+				<CardTitle description={description}>
+					{title} ({items.length})
 				</CardTitle>
 			</CardHeader>
 			<ul className="divide-y">
 				{items.map((problem) => (
 					<li key={problem.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
-						<div>
-							<p className="font-medium">
-								{SOURCES[problem.source]}, recebido em{" "}
-								{formatInstant(problem.foundAt)}
-							</p>
-							<p className="text-muted-foreground wrap-anywhere">
-								Motivo: {problem.reason}
-							</p>
-						</div>
-						<Disclosure title="Ver o que o tribunal enviou">
-							<pre className="bg-muted max-h-96 overflow-auto rounded-lg p-3 font-mono text-sm wrap-anywhere whitespace-pre-wrap">
-								{problem.raw}
-							</pre>
-						</Disclosure>
-						<div className="flex flex-wrap gap-3">
-							<ConfirmAction
-								trigger={
-									<Button variant="outline">Já conferi no tribunal</Button>
-								}
-								title="Marcar como conferido?"
-								description="O aviso some. Se for uma publicação sua, cadastre-a à mão antes, para o Rito criar o prazo."
-								confirmLabel="Marcar como conferido"
-								onConfirm={() => resolve.mutateAsync(problem.id)}
-							/>
-							<Link
-								to="/publicacoes/nova"
-								className={cn(buttonVariants({ variant: "outline" }))}
-							>
-								Cadastrar publicação
-							</Link>
-						</div>
+						{problem.kind === "missing" ? (
+							<Missing problem={problem} />
+						) : (
+							<Unreadable problem={problem} />
+						)}
 					</li>
 				))}
 			</ul>
 		</Card>
+	);
+}
+
+function Unreadable({ problem }: { problem: Problem }) {
+	return (
+		<>
+			<div>
+				<p className="font-medium">
+					{SOURCES[problem.source]}, recebido em{" "}
+					{formatInstant(problem.foundAt)}
+				</p>
+				<p className="text-muted-foreground wrap-anywhere">
+					Motivo: {problem.reason}
+				</p>
+			</div>
+			<Disclosure title="Ver o que o tribunal enviou">
+				<pre className="bg-muted max-h-96 overflow-auto rounded-lg p-3 font-mono text-sm wrap-anywhere whitespace-pre-wrap">
+					{problem.raw}
+				</pre>
+			</Disclosure>
+			<div className="flex flex-wrap gap-3">
+				<Resolve
+					problem={problem}
+					description="O aviso some. Se for uma publicação sua, cadastre-a à mão antes, para o Rito criar o prazo."
+				/>
+				<Link
+					to="/publicacoes/nova"
+					className={cn(buttonVariants({ variant: "outline" }))}
+				>
+					Cadastrar publicação
+				</Link>
+			</div>
+		</>
+	);
+}
+
+function Missing({ problem }: { problem: Problem }) {
+	const known = parseMissing(problem.raw);
+	return (
+		<>
+			<div>
+				<p className="font-medium">
+					{known
+						? `${known.courtCode}, disponibilizada em ${formatCivilDate(known.availableOn)}`
+						: SOURCES[problem.source]}
+				</p>
+				<p className="text-muted-foreground wrap-anywhere">
+					{known?.cnjNumber && `Processo ${formatCnj(known.cnjNumber)}. `}
+					{known?.court && `${known.court}. `}
+					Sumiu em {formatInstant(problem.foundAt)}.
+				</p>
+			</div>
+			<div className="flex flex-wrap gap-3">
+				<Resolve
+					problem={problem}
+					description="O aviso some. A publicação e os prazos dela continuam no Rito: se o tribunal retirou a publicação, decida sobre os prazos."
+				/>
+				{known?.cnjNumber && (
+					<Link
+						to="/publicacoes"
+						search={{ situacao: "todas", busca: known.cnjNumber }}
+						className={cn(buttonVariants({ variant: "outline" }))}
+					>
+						Ver as publicações do processo
+					</Link>
+				)}
+			</div>
+		</>
+	);
+}
+
+function Resolve({
+	problem,
+	description,
+}: {
+	problem: Problem;
+	description: string;
+}) {
+	const decide = useDecision(courtsKey);
+	return (
+		<ConfirmAction
+			trigger={<Button variant="outline">Já conferi no tribunal</Button>}
+			title="Marcar como conferido?"
+			description={description}
+			confirmLabel="Marcar como conferido"
+			onConfirm={() =>
+				decide(
+					() =>
+						unwrap(
+							api.POST("/courts/sync/problems/{id}/resolve", {
+								params: { path: { id: problem.id } },
+							}),
+						),
+					"Registro marcado como conferido.",
+				)
+			}
+		/>
 	);
 }
 
@@ -189,8 +272,9 @@ function TargetItem({ target }: { target: Target }) {
 				{target.lastSuccessAt
 					? `Última consulta completa ${describeInstant(target.lastSuccessAt)}.`
 					: "Nenhuma consulta completa até agora."}
-				{target.coveredThrough &&
-					` Lido até ${formatCivilDate(target.coveredThrough)}.`}
+				{target.coveredFrom &&
+					target.coveredThrough &&
+					` Lido de ${formatCivilDate(target.coveredFrom)} até ${formatCivilDate(target.coveredThrough)}.`}
 			</p>
 			{target.status !== "ok" && (
 				<p>

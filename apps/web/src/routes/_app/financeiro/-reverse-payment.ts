@@ -11,6 +11,8 @@ export function useReversePayment() {
 			"A parcela volta a ficar em aberto. O pagamento continua no histórico, marcado como estornado.",
 		noteLabel: "Motivo",
 		requiredMessage: "Escreva o motivo do estorno.",
+		minLength: 3,
+		maxLength: 500,
 		confirmLabel: "Estornar pagamento",
 		destructive: true,
 		onConfirm: (reason: string | null) =>

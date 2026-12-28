@@ -7,21 +7,19 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { BackLink } from "@/components/back-link.tsx";
 import { QueryView } from "@/components/query-view.tsx";
-import { formatCivilDate, formatInstant, todayInOffice } from "@/lib/format.ts";
+import { formatInstant, todayInOffice } from "@/lib/format.ts";
 import { describeDue, formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useSeenVersion } from "@/lib/use-seen-version.ts";
-import {
-	calculateQuery,
-	type DeadlineDetail as Detail,
-	deadlineQuery,
-	type StoredCalculation,
-} from "../-queries.ts";
+import { explainMissingCalculation } from "../-calculation.ts";
+import { groupRelated } from "../-grouping.ts";
+import { type DeadlineDetail as Detail, deadlineQuery } from "../-queries.ts";
 import { CalculationMemory } from "./calculation-memory.tsx";
 import { CaseLink } from "./case-link.tsx";
 import { DeadlineActions } from "./deadline-actions.tsx";
 import { DeadlineBadges } from "./deadline-badges.tsx";
 import { DeadlineHistory } from "./deadline-history.tsx";
 import { EditDeadline } from "./edit-deadline.tsx";
+import { OtherDate } from "./other-date.tsx";
 import { TaskList } from "./task-list.tsx";
 import { Warnings } from "./warnings.tsx";
 
@@ -48,6 +46,8 @@ function Content({ deadline }: { deadline: Detail }) {
 			<EditDeadline
 				deadline={deadline}
 				version={seen}
+				changed={changed}
+				onAccept={() => accept()}
 				onClose={() => setEditing(false)}
 				onSaved={(version) => {
 					accept(version);
@@ -91,6 +91,9 @@ function Content({ deadline }: { deadline: Detail }) {
 					</div>
 					<DueDate deadline={deadline} />
 				</div>
+				{status === "proposed" && (
+					<OtherDate {...deadline} used={calculation?.input} />
+				)}
 				{pending && warnings.length > 0 && (
 					<Notice
 						tone="warning"
@@ -156,11 +159,10 @@ function Content({ deadline }: { deadline: Detail }) {
 						<CardTitle>Como a data foi calculada</CardTitle>
 					</CardHeader>
 					<CalculationMemory calculation={calculation} />
-					{status === "proposed" && <OtherCounting calculation={calculation} />}
 				</Card>
 			) : (
 				<p className="text-muted-foreground">
-					A data deste prazo não veio de uma conta.
+					{explainMissingCalculation(deadline)}
 				</p>
 			)}
 
@@ -182,31 +184,9 @@ function Content({ deadline }: { deadline: Detail }) {
 				</Card>
 			)}
 
-			{related.length > 0 && (
-				<Card>
-					<CardHeader>
-						<CardTitle description="A mesma decisão foi publicada mais de uma vez. Veja qual prazo vale.">
-							Prazos da outra publicação
-						</CardTitle>
-					</CardHeader>
-					<ul className="divide-y">
-						{related.map((item) => (
-							<li key={item.id} className="py-2 first:pt-0 last:pb-0">
-								<Link
-									to="/prazos"
-									search={{ id: item.id }}
-									className="text-primary underline underline-offset-4"
-								>
-									{item.title}
-								</Link>
-								<p className="text-muted-foreground tabular-nums">
-									{STATUS[item.status]}, {formatDayWithWeekday(item.dueOn)}
-								</p>
-							</li>
-						))}
-					</ul>
-				</Card>
-			)}
+			{groupRelated(related).map((group) => (
+				<Related key={group.title} {...group} />
+			))}
 
 			<Card>
 				<TaskList
@@ -227,6 +207,36 @@ const STATUS = {
 	done: "Cumprido",
 	dismissed: "Dispensado",
 } as const;
+
+function Related({
+	title,
+	description,
+	items,
+}: ReturnType<typeof groupRelated>[number]) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle description={description}>{title}</CardTitle>
+			</CardHeader>
+			<ul className="divide-y">
+				{items.map((item) => (
+					<li key={item.id} className="py-2 first:pt-0 last:pb-0">
+						<Link
+							to="/prazos"
+							search={{ id: item.id }}
+							className="text-primary underline underline-offset-4"
+						>
+							{item.title}
+						</Link>
+						<p className="text-muted-foreground tabular-nums">
+							{STATUS[item.status]}, {formatDayWithWeekday(item.dueOn)}
+						</p>
+					</li>
+				))}
+			</ul>
+		</Card>
+	);
+}
 
 function DueDate({ deadline }: { deadline: Detail }) {
 	const { dueOn, status, calculation, computedDueOn, closedAt } = deadline;
@@ -273,34 +283,6 @@ function DateLine({ label, date }: { label: ReactNode; date: string }) {
 	return (
 		<p className="mt-1 tabular-nums">
 			{label}: <strong>{formatDayWithWeekday(date)}</strong>
-		</p>
-	);
-}
-
-/** Dias úteis ou corridos é a dúvida que mais muda a data; as duas ficam lado a lado até alguém confirmar. */
-function OtherCounting({ calculation }: { calculation: StoredCalculation }) {
-	const { input, result } = calculation;
-	const counting =
-		input.counting === "business_days" ? "calendar_days" : "business_days";
-	const other = useQuery(
-		calculateQuery({
-			courtCode: input.courtCode,
-			days: input.days,
-			counting,
-			doubled: input.doubled,
-			...(input.availableOn && { availableOn: input.availableOn }),
-			...(input.publishedOn && { publishedOn: input.publishedOn }),
-			...(input.locality && { locality: input.locality }),
-		}),
-	);
-	if (!other.data || other.data.dueOn === result.dueOn) return null;
-	const earlier = other.data.dueOn < result.dueOn;
-	return (
-		<p className="border-t pt-4 tabular-nums">
-			Se contasse em{" "}
-			{counting === "calendar_days" ? "dias corridos" : "dias úteis"}, venceria{" "}
-			{earlier ? "antes" : "depois"}:{" "}
-			<strong>{formatCivilDate(other.data.dueOn)}</strong>.
 		</p>
 	);
 }

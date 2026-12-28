@@ -20,10 +20,23 @@ function NewCase() {
 	const { cliente } = Route.useSearch();
 	return (
 		<>
-			<BackLink to="/casos">Casos</BackLink>
+			{cliente ? (
+				<BackToClient id={cliente} />
+			) : (
+				<BackLink to="/casos">Casos</BackLink>
+			)}
 			<PageHeader title="Novo caso" />
 			{cliente ? <CaseOf clientId={cliente} /> : <CaseForm />}
 		</>
+	);
+}
+
+function BackToClient({ id }: { id: string }) {
+	const client = useQuery(clientQuery(id));
+	return (
+		<BackLink to="/clientes/$id" params={{ id }}>
+			{client.data?.name ?? "Cliente"}
+		</BackLink>
 	);
 }
 

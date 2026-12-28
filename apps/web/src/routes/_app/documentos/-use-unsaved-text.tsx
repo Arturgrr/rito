@@ -1,13 +1,9 @@
-import {
-	AlertDialog,
-	AlertDialogContent,
-} from "@rito/ui/components/alert-dialog";
-import { Button } from "@rito/ui/components/button";
-import { DialogFooter } from "@rito/ui/components/dialog";
+import { DiscardQuestion } from "@rito/ui/components/discard-guard";
 import { useBlocker } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useMe } from "@/lib/session.ts";
+import { registerTypedText } from "@/lib/typed-text.ts";
 
 const backup = z.object({
 	text: z.string(),
@@ -61,7 +57,16 @@ function read(key: string): Backup | null {
 	}
 }
 
-/** Pergunta antes de sair com texto não salvo, também ao fechar ou recarregar a página. */
+/** Se a sessão vencer com `hasText`, a tela fica e avisa. `form.Form` já faz isso; use em campo solto. */
+export function useTypedText(hasText: boolean) {
+	const latest = useRef(hasText);
+	useEffect(() => {
+		latest.current = hasText;
+	});
+	useEffect(() => registerTypedText(() => latest.current), []);
+}
+
+/** Guarda o texto não salvo ao trocar de tela, fechar ou recarregar a página e quando a sessão vence. */
 export function LeaveGuard({
 	dirty,
 	onDiscard,
@@ -69,37 +74,20 @@ export function LeaveGuard({
 	dirty: boolean;
 	onDiscard: () => void;
 }) {
+	useTypedText(dirty);
 	const { status, proceed, reset } = useBlocker({
 		shouldBlockFn: () => dirty,
 		enableBeforeUnload: () => dirty,
 		withResolver: true,
 	});
-	const [open, setOpen] = useState(false);
-	useEffect(() => setOpen(status === "blocked"), [status]);
 	return (
-		<AlertDialog
-			open={open}
-			onOpenChange={(next) => {
-				if (!next) reset?.();
+		<DiscardQuestion
+			open={status === "blocked"}
+			onKeep={() => reset?.()}
+			onDiscard={() => {
+				onDiscard();
+				proceed?.();
 			}}
-		>
-			<AlertDialogContent
-				title="Sair sem salvar?"
-				description="O que você escreveu depois da última versão salva será perdido."
-			>
-				<DialogFooter>
-					<Button
-						variant="destructive"
-						onClick={() => {
-							onDiscard();
-							proceed?.();
-						}}
-					>
-						Sair sem salvar
-					</Button>
-					<Button onClick={() => reset?.()}>Continuar escrevendo</Button>
-				</DialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+		/>
 	);
 }

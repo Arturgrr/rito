@@ -33,7 +33,7 @@ export const deadlineFields = calculationFields
 		reason: z.string().trim(),
 	})
 	.superRefine((values, ctx) => {
-		const require = (
+		const check = (
 			path: keyof typeof values,
 			valid: boolean,
 			message: string,
@@ -42,20 +42,26 @@ export const deadlineFields = calculationFields
 		};
 		const dateMessage = "Digite uma data que exista, como 09/03/2027.";
 		if (values.mode === "calculate") {
-			require("court", values.court !== null, "Escolha o tribunal.");
-			require("baseOn", date.safeParse(values.baseOn).success, dateMessage);
-			require("days", readDays(values.days) !== null, "Digite de 1 a 3650.");
-			require("locality", values.locality.trim().length !==
-				1, "Escreva o nome da cidade ou deixe em branco.");
+			check("court", values.court !== null, "Escolha o tribunal.");
+			check("baseOn", date.safeParse(values.baseOn).success, dateMessage);
+			check("days", readDays(values.days) !== null, "Digite de 1 a 3650.");
+			check(
+				"locality",
+				values.locality.trim().length !== 1,
+				"Escreva o nome da cidade ou deixe em branco.",
+			);
 		}
 		if (
 			values.mode === "date" ||
 			(values.mode === "calculate" && values.otherDate)
 		) {
-			require("dueOn", date.safeParse(values.dueOn).success, dateMessage);
+			check("dueOn", date.safeParse(values.dueOn).success, dateMessage);
 		}
-		require("reason", values.reason.length !==
-			1, "Escreva um pouco mais ou deixe em branco.");
+		check(
+			"reason",
+			values.reason.length !== 1,
+			"Escreva um pouco mais ou deixe em branco.",
+		);
 	});
 export type DeadlineFields = z.input<typeof deadlineFields>;
 
@@ -114,5 +120,29 @@ export function fromCalculation(
 		doubled: input.doubled,
 		recess: input.recess ?? "auto",
 		locality: input.locality ?? "",
+	};
+}
+
+export interface DeadlinePayload {
+	title: string;
+	notes: string | null;
+	caseId: string | null;
+	reason: string | null;
+	/** Ausente se a data não muda. */
+	dueOn?: string;
+	calculation?: CalculationInput;
+}
+
+/** Só o que a pessoa mudou: o resto pode ter sido alterado por outra enquanto o formulário estava aberto. */
+export function changedFields(
+	initial: DeadlineFields,
+	{ title, notes, caseId, reason, ...date }: DeadlinePayload,
+) {
+	return {
+		...date,
+		...(title !== initial.title && { title }),
+		...(notes !== (initial.notes || null) && { notes }),
+		...(caseId !== (initial.case?.value ?? null) && { caseId }),
+		...(reason && { reason }),
 	};
 }

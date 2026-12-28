@@ -2,13 +2,23 @@ import { Button, type ButtonProps } from "@rito/ui/components/button";
 import { CheckboxLabel } from "@rito/ui/components/checkbox";
 import { Combobox } from "@rito/ui/components/combobox";
 import { DateField as DateInput } from "@rito/ui/components/date-field";
+import { useUnsavedChanges } from "@rito/ui/components/discard-guard";
 import { Field } from "@rito/ui/components/field";
 import { Input, type InputProps } from "@rito/ui/components/input";
 import { PasswordInput } from "@rito/ui/components/password-input";
 import { Select } from "@rito/ui/components/select";
 import { Textarea } from "@rito/ui/components/textarea";
 import { createFormHook, createFormHookContexts } from "@tanstack/react-form";
-import { type ComponentProps, type ReactNode, useRef } from "react";
+import {
+	type ComponentProps,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+} from "react";
+import { registerTypedText } from "@/lib/typed-text.ts";
+import { SessionExpired } from "./session-expired.tsx";
+import { UnsavedGuard } from "./unsaved-guard.tsx";
 
 /*
  * Formulários do Rito. Exemplo completo em `routes/_app/configuracoes/-components/add-oab.tsx`:
@@ -201,7 +211,12 @@ function CheckboxField({ label }: Pick<Common, "label">) {
 	);
 }
 
-/** Valida ao enviar e leva o foco ao primeiro campo com erro. */
+/**
+ * Valida ao enviar e leva o foco ao primeiro campo com erro.
+ *
+ * Também guarda o que foi digitado: dentro de `Dialog` ou `Sheet`, fechar ou voltar pergunta antes; e, se a
+ * sessão vencer, a tela não é trocada pelo login. Formulário de página precisa ainda de `UnsavedGuard`.
+ */
 function Form({
 	children,
 	className,
@@ -211,6 +226,12 @@ function Form({
 }) {
 	const form = useFormContext();
 	const element = useRef<HTMLFormElement>(null);
+	const hasChanges = useCallback(() => !form.state.isDefaultValue, [form]);
+	useEffect(() => registerTypedText(hasChanges), [hasChanges]);
+	// Enviando, quem fecha a janela ou troca de tela é o próprio formulário.
+	const wouldLoseText = useUnsavedChanges(
+		() => hasChanges() && !form.state.isSubmitting,
+	);
 	return (
 		<form
 			ref={element}
@@ -219,6 +240,7 @@ function Form({
 			onSubmit={async (event) => {
 				event.preventDefault();
 				event.stopPropagation();
+				if (form.state.isSubmitting) return;
 				try {
 					await form.handleSubmit();
 				} catch {
@@ -234,6 +256,8 @@ function Form({
 				}
 			}}
 		>
+			{wouldLoseText && <UnsavedGuard hasChanges={wouldLoseText} />}
+			<SessionExpired />
 			{children}
 		</form>
 	);

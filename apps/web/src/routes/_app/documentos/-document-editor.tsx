@@ -6,23 +6,63 @@ import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { QueryView } from "@/components/query-view.tsx";
+import { SessionExpired } from "@/components/session-expired.tsx";
 import { api, errorMessage, unwrap } from "@/lib/api.ts";
 import { formatInstant } from "@/lib/format.ts";
 import { useMemberName } from "@/lib/members.ts";
+import { useDebouncedValue } from "@/lib/use-debounced-value.ts";
 import { EditorBar } from "./-editor-bar.tsx";
 import { NewerText } from "./-newer-text.tsx";
-import { type DocumentWithContent, previewQuery } from "./-queries.ts";
+import { FilledPaper } from "./-paper.tsx";
+import {
+	type DocumentDetails,
+	type DocumentWithContent,
+	previewQuery,
+	textPreviewQuery,
+	versionQuery,
+} from "./-queries.ts";
 import { TextEditor } from "./-text-editor.tsx";
 import { LeaveGuard, useBackup } from "./-use-unsaved-text.tsx";
 
-export function DocumentEditor({
+/**
+ * `fromVersion`: começa do texto dessa versão antiga. Ele é lido uma vez e sai do endereço, porque recarregar
+ * a tela depois traria a versão antiga de volta por cima do que foi escrito.
+ */
+export function EditDocument({
 	current,
-	startText,
+	fromVersion,
+}: {
+	current: DocumentWithContent;
+	fromVersion: number | undefined;
+}) {
+	const { id } = current.document;
+	const [number] = useState(fromVersion);
+	const old = useQuery({
+		...versionQuery(id, number ?? 0),
+		enabled: number !== undefined,
+	});
+	if (number === undefined) return <DocumentEditor current={current} />;
+	return (
+		<QueryView query={old}>
+			{({ content }) => (
+				<DocumentEditor
+					current={current}
+					start={{ version: number, text: content }}
+				/>
+			)}
+		</QueryView>
+	);
+}
+
+function DocumentEditor({
+	current,
+	start,
 }: {
 	/** Sempre a versão mais nova que a API conhece; muda sozinha se alguém salvar. */
 	current: DocumentWithContent;
-	/** Texto de uma versão antiga, para voltar a usá-lo. */
-	startText?: string;
+	/** Versão antiga escolhida para voltar a usar. */
+	start?: { version: number; text: string };
 }) {
 	const { document, version, content } = current;
 	const { id } = document;
@@ -31,17 +71,31 @@ export function DocumentEditor({
 	const memberName = useMemberName();
 	const backup = useBackup(id);
 	const recovered =
-		backup.recovered && backup.recovered.text !== content
+		backup.recovered &&
+		backup.recovered.text !== content &&
+		backup.recovered.text !== start?.text
 			? backup.recovered
 			: null;
 	const [showRecovered, setShowRecovered] = useState(recovered !== null);
-	const [text, setText] = useState(recovered?.text ?? startText ?? content);
+	const [text, setText] = useState(recovered?.text ?? start?.text ?? content);
 	/** Versão de que este texto partiu, e como ela era. */
 	const [base, setBase] = useState({
 		number: recovered?.base ?? version.number,
 		content,
 	});
 	const preview = useQuery(previewQuery(id, base.number));
+
+	const starting = start !== undefined;
+	useEffect(() => {
+		if (!starting) return;
+		void navigate({
+			to: "/documentos/$id",
+			params: { id },
+			search: { modo: "editar" },
+			replace: true,
+			ignoreBlocker: true,
+		});
+	}, [starting, navigate, id]);
 
 	const newer = version.number > base.number;
 	// O envio pode ter dado certo sem a resposta chegar: aí a versão "nova" é este mesmo texto.
@@ -106,6 +160,7 @@ export function DocumentEditor({
 				}
 			/>
 			<div className="mb-5 space-y-4 empty:hidden">
+				<SessionExpired />
 				{document.status !== "draft" && (
 					<Notice tone="danger" title="Este documento não é mais um rascunho">
 						<p>
@@ -153,12 +208,21 @@ export function DocumentEditor({
 							salve.
 						</p>
 						<ConfirmAction
-							trigger={<Button variant="outline">Voltar à versão salva</Button>}
+							trigger={
+								<Button variant="outline">
+									{start
+										? `Usar a versão ${start.version}`
+										: "Voltar à versão salva"}
+								</Button>
+							}
 							title="Descartar o texto recuperado?"
 							description="O que você escreveu depois da última versão salva será perdido."
 							confirmLabel="Descartar"
 							destructive
-							onConfirm={async () => open(latest)}
+							onConfirm={async () => {
+								open(latest);
+								if (start) setText(start.text);
+							}}
 						/>
 					</Notice>
 				)}
@@ -169,7 +233,25 @@ export function DocumentEditor({
 				missingFields={
 					new Set(preview.data?.missingFields.map(({ field }) => field))
 				}
+				filledPreview={<FilledText document={document} text={text} />}
 			/>
 		</>
+	);
+}
+
+function FilledText({
+	document,
+	text,
+}: {
+	document: DocumentDetails;
+	text: string;
+}) {
+	const preview = useQuery(
+		textPreviewQuery(useDebouncedValue(text, 800), document),
+	);
+	return (
+		<QueryView query={preview}>
+			{({ html }) => <FilledPaper html={html} />}
+		</QueryView>
 	);
 }

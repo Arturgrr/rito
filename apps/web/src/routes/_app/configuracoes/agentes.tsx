@@ -45,7 +45,7 @@ function Agents() {
 							<EmptyState
 								className="min-h-32"
 								title="Nenhum agente conectado"
-								description="Siga os passos abaixo para usar o Rito pelo ChatGPT."
+								description="Para usar o Rito por um chat de IA, siga os passos abaixo."
 							/>
 						) : (
 							<ul className="divide-y">

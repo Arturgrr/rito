@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
 	countingCalendar,
+	describeAlternative,
 	describeTerm,
+	explainMissingCalculation,
 	groupSkipped,
 } from "./-calculation.ts";
 import type { Computation } from "./-queries.ts";
@@ -51,6 +53,7 @@ describe("calendário da conta", () => {
 		startsOn: "2027-03-04",
 		dueOn: "2027-03-08",
 		officialCalendar: true,
+		alternative: null,
 		warnings: [],
 		skipped: [day("2027-03-06", "sábado"), day("2027-03-07", "domingo")],
 	};
@@ -91,4 +94,45 @@ test.each([
 	],
 ])("prazo por extenso", (term, text) => {
 	expect(describeTerm(term)).toBe(text);
+});
+
+describe("a outra data possível", () => {
+	const dueOn = "2027-01-20";
+	test("diz a contagem que levaria a ela", () => {
+		expect(
+			describeAlternative(
+				{ dueOn, counting: "calendar_days", recess: "runs" },
+				"2027-02-11",
+				{ counting: "business_days" },
+			),
+		).toBe(
+			"Se a contagem fosse em dias corridos, venceria antes, em 20/01/2027.",
+		);
+	});
+
+	test("se a contagem é a mesma, o que muda é o recesso", () => {
+		const text = (recess: "runs" | "suspends") =>
+			describeAlternative(
+				{ dueOn, counting: "business_days", recess },
+				"2027-01-10",
+				{ counting: "business_days" },
+			);
+		expect(text("runs")).toContain("sem parar no recesso");
+		expect(text("suspends")).toContain("fosse parando no recesso");
+	});
+});
+
+test("data provisória é explicada, e a escolhida por uma pessoa não é chamada de provisória", () => {
+	const explain = (
+		officialCalendar: boolean | null,
+		computedDueOn: string | null,
+	) =>
+		explainMissingCalculation({
+			officialCalendar,
+			computedDueOn,
+			dueOn: "2027-01-05",
+		});
+	expect(explain(true, "2027-01-05")).toContain("mais cedo possível");
+	expect(explain(true, "2027-01-04")).toContain("escolhida por uma pessoa");
+	expect(explain(null, null)).toContain("não veio de uma conta");
 });

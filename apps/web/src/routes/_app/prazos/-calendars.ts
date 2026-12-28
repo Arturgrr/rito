@@ -3,16 +3,44 @@ import type { CourtCalendar } from "./-queries.ts";
 
 type Day = CourtCalendar["days"][number];
 
+/**
+ * Situação para mostrar. Calendário oficial com ressalva ainda pode ganhar dias (a portaria do ano, por
+ * exemplo): não está completo.
+ */
+export const coverageOf = ({
+	coverage,
+	note,
+}: Pick<CourtCalendar, "coverage" | "note">): CourtCalendar["coverage"] =>
+	coverage === "official" && note ? "partial" : coverage;
+
 /** `STF 2027`: os que faltam ou estão pela metade, do ano atual em diante. */
 export function incompleteCalendars(
-	items: readonly Pick<CourtCalendar, "courtCode" | "year" | "coverage">[],
+	items: readonly Pick<
+		CourtCalendar,
+		"courtCode" | "year" | "coverage" | "note"
+	>[],
 	currentYear: number,
 ): string[] {
 	return items
 		.filter(
-			({ year, coverage }) => year >= currentYear && coverage !== "official",
+			(item) => item.year >= currentYear && coverageOf(item) !== "official",
 		)
 		.map(({ courtCode, year }) => `${courtCode} ${year}`);
+}
+
+/** Ressalvas dos calendários que entraram em uma conta. */
+export function calendarNotes(
+	items: readonly Pick<CourtCalendar, "courtCode" | "year" | "note">[],
+	used: { courtCode: string; from: string; to: string },
+): string[] {
+	return items.flatMap(({ courtCode, year, note }) =>
+		note &&
+		courtCode === used.courtCode &&
+		year >= Number(used.from.slice(0, 4)) &&
+		year <= Number(used.to.slice(0, 4))
+			? note
+			: [],
+	);
 }
 
 /** Junta dias seguidos do mesmo feriado ou recesso. */

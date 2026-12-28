@@ -5,7 +5,6 @@ import {
 	DialogContent,
 	DialogFooter,
 } from "@rito/ui/components/dialog";
-import { Notice } from "@rito/ui/components/notice";
 import { z } from "zod";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { api, unwrap } from "@/lib/api.ts";
@@ -36,7 +35,7 @@ function DueDateForm({
 	installment: { id, dueOn },
 	onClose,
 }: Omit<Props, "open">) {
-	const { error, submit } = useFormAction(onClose);
+	const submit = useFormAction(onClose);
 	const form = useAppForm({
 		defaultValues: { dueOn },
 		validationLogic: revalidateLogic(),
@@ -59,7 +58,6 @@ function DueDateForm({
 	return (
 		<form.AppForm>
 			<form.Form>
-				{error && <Notice tone="danger">{error}</Notice>}
 				<form.AppField name="dueOn">
 					{(field) => (
 						<field.DateField
@@ -91,7 +89,7 @@ export function CancelDialog({ installment, open, onClose }: Props) {
 }
 
 function CancelForm({ installment: { id }, onClose }: Omit<Props, "open">) {
-	const { error, submit } = useFormAction(onClose);
+	const submit = useFormAction(onClose);
 	const form = useAppForm({
 		defaultValues: { reason: "" },
 		validationLogic: revalidateLogic(),
@@ -120,7 +118,6 @@ function CancelForm({ installment: { id }, onClose }: Omit<Props, "open">) {
 	return (
 		<form.AppForm>
 			<form.Form>
-				{error && <Notice tone="danger">{error}</Notice>}
 				<form.AppField name="reason">
 					{(field) => <field.TextareaField label="Motivo" rows={3} />}
 				</form.AppField>

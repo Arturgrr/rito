@@ -8,7 +8,9 @@ type Entry = NoticeDetail["history"][number];
 const ACTIONS: Record<Entry["action"], string> = {
 	handled: "Marcada como tratada",
 	unhandled: "Voltou para esperando decisão",
-	linked: "Vínculo com caso alterado",
+	linked: "Vinculada a um caso",
+	unlinked: "Desvinculada do caso",
+	copy_received: "Chegou outra cópia desta publicação",
 	rectified: "O tribunal alterou a publicação",
 	cancelled: "O tribunal cancelou a publicação",
 	reactivated: "O tribunal reativou a publicação",

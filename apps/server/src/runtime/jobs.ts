@@ -113,11 +113,39 @@ export class JobRuntime implements SystemApi {
 		return this.#draining;
 	}
 
+	async listFailedTasks(ctx: RequestContext): Promise<FailedTask[]> {
+		const failed = await this.#failedJobs(ctx);
+		return failed.map(({ id, name, completed_on }) => {
+			const [, module = "", ...task] = name.split(".");
+			return {
+				id,
+				module,
+				task: task.join("."),
+				failedAt: completed_on.toISOString(),
+			};
+		});
+	}
+
+	/** Coloca de novo na fila o que falhou neste escritório. Quem trata evento é idempotente. */
+	async retryFailedTasks(ctx: RequestContext): Promise<number> {
+		let retried = 0;
+		for (const { id, name } of await this.#failedJobs(ctx)) {
+			try {
+				await this.#boss.retry(name, id);
+				retried += 1;
+			} catch (error) {
+				// Uma que não volta não pode impedir as outras.
+				this.#logger.error({ err: error, queue: name }, "retry refused");
+			}
+		}
+		return retried;
+	}
+
 	/**
 	 * O que esgotou as tentativas neste escritório. Evento perdido sempre conta; rotina com horário só conta
 	 * enquanto não houver uma execução boa depois da falha.
 	 */
-	async listFailedTasks(ctx: RequestContext): Promise<FailedTask[]> {
+	async #failedJobs(ctx: RequestContext) {
 		const { rows } = await this.#pool.query<{
 			id: string;
 			name: string;
@@ -133,36 +161,10 @@ export class JobRuntime implements SystemApi {
 			           where later.name = j.name and later.state = 'completed'
 			             and later.data->>'tenantId' = $1
 			             and later.completed_on > j.completed_on))
-			  order by j.completed_on desc limit 200`,
+			  order by j.completed_on limit 1000`,
 			[ctx.tenantId],
 		);
-		return rows.map((row) => {
-			const [, module = "", ...task] = row.name.split(".");
-			return {
-				id: row.id,
-				module,
-				task: task.join("."),
-				failedAt: row.completed_on.toISOString(),
-			};
-		});
-	}
-
-	/** Coloca de novo na fila tudo o que falhou neste escritório. Quem trata evento é idempotente. */
-	async retryFailedTasks(ctx: RequestContext): Promise<number> {
-		const failed = await this.listFailedTasks(ctx);
-		for (const { id, module, task } of failed) {
-			const kind = this.#isEventTask(module, task) ? "event" : "job";
-			await this.#boss.retry(`${kind}.${module}.${task}`, id);
-		}
-		return failed.length;
-	}
-
-	#isEventTask(module: string, task: string): boolean {
-		return this.#modules.some(
-			({ name, subscriptions }) =>
-				name === module &&
-				(subscriptions ?? []).some(({ handler }) => handler === task),
-		);
+		return rows;
 	}
 
 	async #startJob(

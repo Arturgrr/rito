@@ -6,18 +6,18 @@ import {
 	DialogContent,
 	DialogTrigger,
 } from "@rito/ui/components/dialog";
-import { toast } from "@rito/ui/components/toast";
 import { cn } from "@rito/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
+import { CheckIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { AgentBadge } from "@/components/agent-badge.tsx";
 import { QueryView } from "@/components/query-view.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { formatInstant, todayInOffice } from "@/lib/format.ts";
 import { describeDue, formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useDecision } from "@/lib/use-decision.ts";
+import { useHeldRows } from "@/lib/use-held-rows.ts";
 import { deadlinesKey, type Task, tasksQuery } from "../-queries.ts";
 import { CaseLink } from "./case-link.tsx";
 import { TaskForm } from "./task-form.tsx";
@@ -82,20 +82,37 @@ export function AddTask({ deadlineId }: { deadlineId?: string }) {
 }
 
 export function TaskItems({ tasks }: { tasks: readonly Task[] }) {
+	const { rows, keepInPlace } = useHeldRows(tasks);
 	return (
 		<ul className="divide-y">
-			{tasks.map((task) => (
-				<TaskItem key={task.id} task={task} />
+			{rows.map((task) => (
+				<TaskItem key={task.id} task={task} keepInPlace={keepInPlace} />
 			))}
 		</ul>
 	);
 }
 
-function TaskItem({ task }: { task: Task }) {
+function TaskItem({
+	task,
+	keepInPlace,
+}: {
+	task: Task;
+	keepInPlace: (task: Task, act: () => Promise<boolean>) => Promise<boolean>;
+}) {
 	const decide = useDecision(deadlinesKey);
 	const [pending, setPending] = useState(false);
+	/** Versão que a pessoa já decidiu. Até a linha sair, o botão mostra o resultado e não aceita outro toque. */
+	const [decided, setDecided] = useState<number>();
+	const settled = decided === task.version;
 	const today = todayInOffice();
 	const done = task.status === "done";
+	const label = settled
+		? done
+			? "Reaberta"
+			: "Concluída"
+		: done
+			? "Reabrir"
+			: "Concluir";
 	const target = {
 		params: { path: { id: task.id } },
 		body: { version: task.version },
@@ -104,17 +121,20 @@ function TaskItem({ task }: { task: Task }) {
 	async function toggle() {
 		setPending(true);
 		try {
-			await decide(
-				() =>
-					unwrap(
-						done
-							? api.POST("/deadlines/tasks/{id}/reopen", target)
-							: api.POST("/deadlines/tasks/{id}/complete", target),
-					),
-				done ? "Tarefa reaberta." : "Tarefa concluída.",
+			const changed = await keepInPlace(task, () =>
+				decide(
+					() =>
+						unwrap(
+							done
+								? api.POST("/deadlines/tasks/{id}/reopen", target)
+								: api.POST("/deadlines/tasks/{id}/complete", target),
+						),
+					done ? "Tarefa reaberta." : "Tarefa concluída.",
+				),
 			);
-		} catch (error) {
-			toast.error(errorMessage(error));
+			if (changed) setDecided(task.version);
+		} catch {
+			// `useDecision` já avisou.
 		} finally {
 			setPending(false);
 		}
@@ -155,12 +175,15 @@ function TaskItem({ task }: { task: Task }) {
 					size="sm"
 					className="h-11"
 					pending={pending}
-					aria-label={`${done ? "Reabrir" : "Concluir"}: ${task.title}`}
+					disabled={settled}
+					focusableWhenDisabled
+					aria-label={`${label}: ${task.title}`}
 					onClick={toggle}
 				>
-					{done ? "Reabrir" : "Concluir"}
+					{settled && <CheckIcon aria-hidden />}
+					{label}
 				</Button>
-				{!done && <EditTask task={task} />}
+				{!done && !settled && <EditTask task={task} />}
 			</div>
 		</li>
 	);
@@ -196,21 +219,16 @@ function EditTask({ task }: { task: Task }) {
 						confirmLabel="Apagar"
 						destructive
 						onConfirm={async () => {
-							try {
-								await decide(
-									() =>
-										unwrap(
-											api.DELETE("/deadlines/tasks/{id}", {
-												params: { path: { id: task.id } },
-											}),
-										),
-									"Tarefa apagada.",
-								);
-								setOpen(false);
-							} catch (error) {
-								toast.error(errorMessage(error));
-								throw error;
-							}
+							await decide(
+								() =>
+									unwrap(
+										api.DELETE("/deadlines/tasks/{id}", {
+											params: { path: { id: task.id } },
+										}),
+									),
+								"Tarefa apagada.",
+							);
+							setOpen(false);
 						}}
 					/>
 				</TaskForm>

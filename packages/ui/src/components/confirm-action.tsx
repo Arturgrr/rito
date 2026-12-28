@@ -5,23 +5,11 @@ import {
 	AlertDialogTrigger,
 } from "@rito/ui/components/alert-dialog";
 import { Button } from "@rito/ui/components/button";
-import { DialogFooter } from "@rito/ui/components/dialog";
+import { DialogFooter } from "@rito/ui/components/dialog-footer";
 import type * as React from "react";
 import { useState } from "react";
 
-/**
- * Botão que pergunta antes de agir. A janela só fecha quando `onConfirm` termina bem;
- * se falhar, continua aberta e quem avisa o erro é a mutação (`useMutation` já faz isso).
- */
-function ConfirmAction({
-	trigger,
-	title,
-	description,
-	confirmLabel,
-	cancelLabel = "Cancelar",
-	destructive = false,
-	onConfirm,
-}: {
+interface ConfirmActionProps {
 	/** O botão que abre a pergunta, por exemplo `<Button variant="outline">Remover</Button>`. */
 	trigger: React.ReactElement;
 	title: React.ReactNode;
@@ -32,7 +20,28 @@ function ConfirmAction({
 	cancelLabel?: string;
 	destructive?: boolean;
 	onConfirm: () => Promise<unknown>;
-}) {
+}
+
+/**
+ * Botão que pergunta antes de agir. A janela só fecha quando `onConfirm` termina bem;
+ * se falhar, continua aberta e quem avisa o erro é a mutação (`useMutation` já faz isso).
+ *
+ * Se a tela trocar esta ação por outra no mesmo lugar, a janela aberta fecha: a pergunta nunca muda
+ * debaixo do dedo de quem ia confirmar.
+ */
+function ConfirmAction(props: ConfirmActionProps) {
+	return <Question key={props.confirmLabel} {...props} />;
+}
+
+function Question({
+	trigger,
+	title,
+	description,
+	confirmLabel,
+	cancelLabel = "Cancelar",
+	destructive = false,
+	onConfirm,
+}: ConfirmActionProps) {
 	const [open, setOpen] = useState(false);
 	const [pending, setPending] = useState(false);
 

@@ -35,6 +35,13 @@ function Payments() {
 	);
 	const summary = useQuery({ ...summaryQuery(month), enabled: !cliente });
 	const reverse = useReversePayment();
+	const changePage = (next: number) =>
+		void navigate({
+			search: (previous) => ({
+				...previous,
+				pagina: next > 1 ? next : undefined,
+			}),
+		});
 	return (
 		<>
 			<FinanceHeader />
@@ -43,7 +50,7 @@ function Payments() {
 				clientId={cliente}
 				onChange={(search) => void navigate({ search })}
 			/>
-			<QueryView query={payments}>
+			<QueryView query={payments} onPageChange={changePage}>
 				{(data) =>
 					data.items.length === 0 ? (
 						<EmptyState
@@ -140,17 +147,7 @@ function Payments() {
 									))}
 								</TableBody>
 							</Table>
-							<Pagination
-								{...data}
-								onPageChange={(next) =>
-									void navigate({
-										search: (previous) => ({
-											...previous,
-											pagina: next > 1 ? next : undefined,
-										}),
-									})
-								}
-							/>
+							<Pagination {...data} onPageChange={changePage} />
 						</>
 					)
 				}

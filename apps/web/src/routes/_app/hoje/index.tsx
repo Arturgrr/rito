@@ -13,11 +13,12 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AgentBadge } from "@/components/agent-badge.tsx";
+import { FailedTasksNotice } from "@/components/failed-tasks-notice.tsx";
 import { LimitedList } from "@/components/limited-list.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { allPages } from "@/lib/all-pages.ts";
 import { api, unwrap } from "@/lib/api.ts";
-import { useCaseTitles } from "@/lib/case-client.ts";
+import { failedTasksQuery } from "@/lib/failed-tasks.ts";
 import {
 	formatCivilDate,
 	formatCivilDateLong,
@@ -26,17 +27,27 @@ import {
 } from "@/lib/format.ts";
 import { DeadlineRow } from "../prazos/-components/deadline-row.tsx";
 import { TaskItems } from "../prazos/-components/task-list.tsx";
-import { boardQuery, REFRESH_MS, tasksQuery } from "../prazos/-queries.ts";
+import {
+	boardQuery,
+	noticeIdsWithDeadlineQuery,
+	REFRESH_MS,
+	tasksQuery,
+} from "../prazos/-queries.ts";
 import { NoticeRow } from "../publicacoes/-components/notice-row.tsx";
 import { SyncStatus } from "../publicacoes/-components/sync-status.tsx";
 import {
 	type NoticeItem,
-	noticesQuery,
 	type SyncOverview,
 	syncQuery,
+	waitingNoticesQuery,
 } from "../publicacoes/-queries.ts";
 import { summarizeSync } from "../publicacoes/-sync.ts";
-import { type Board, describeNothing, laterProposals } from "./-summary.ts";
+import {
+	type Board,
+	describeNothing,
+	laterProposals,
+	splitByDeadline,
+} from "./-summary.ts";
 
 export const Route = createFileRoute("/_app/hoje/")({
 	head: () => ({ meta: [{ title: "Hoje · Rito" }] }),
@@ -70,9 +81,10 @@ function Today() {
 	const weekEnd = addDays(today, 7);
 	const sync = useQuery(syncQuery);
 	const board = useQuery(boardQuery);
-	const notices = useQuery(noticesQuery({ handled: "false", pageSize: 5 }));
+	const notices = useQuery(waitingNoticesQuery);
 	const agenda = useQuery(appointmentsQuery(today, addDays(today, 1)));
 	const tasks = useQuery(tasksQuery({ status: "open", to: weekEnd }));
+	const failed = useQuery(failedTasksQuery);
 
 	return (
 		<div className="max-w-4xl">
@@ -85,6 +97,7 @@ function Today() {
 				}
 			/>
 			<div className="space-y-6">
+				<FailedTasksNotice />
 				<SyncStatus />
 				<NothingPending
 					sync={sync}
@@ -92,6 +105,7 @@ function Today() {
 					notices={notices}
 					agenda={agenda}
 					tasks={tasks}
+					failed={failed}
 				/>
 				<Block query={board} title="Prazos">
 					{(data) => (
@@ -117,7 +131,7 @@ function Today() {
 					)}
 				</Block>
 				<Block query={notices} title="Publicações esperando decisão">
-					{({ items, total }) => <Notices items={items} total={total} />}
+					{(items) => <WaitingNotices items={items} />}
 				</Block>
 				{board.data && (
 					<DeadlineSection
@@ -209,9 +223,10 @@ const settled = <Data,>(query: UseQueryResult<Data>) =>
 function NothingPending(queries: {
 	sync: UseQueryResult<SyncOverview>;
 	board: UseQueryResult<Board>;
-	notices: UseQueryResult<{ total: number }>;
+	notices: UseQueryResult<unknown[]>;
 	agenda: UseQueryResult<unknown[]>;
 	tasks: UseQueryResult<{ total: number }>;
+	failed: UseQueryResult<unknown[]>;
 }) {
 	const sync = settled(queries.sync);
 	const board = settled(queries.board);
@@ -226,7 +241,7 @@ function NothingPending(queries: {
 		[board.dueToday.total === 0, "nenhum prazo para hoje"],
 		[board.nextSevenDays.total === 0, "nenhum prazo nos próximos 7 dias"],
 		// Sem consulta confiável ao tribunal, lista vazia não quer dizer nada.
-		[notices.total === 0 && reliable, "nenhuma publicação esperando decisão"],
+		[notices.length === 0 && reliable, "nenhuma publicação esperando decisão"],
 		[agenda.length === 0, "nenhum compromisso hoje nem amanhã"],
 	];
 	const text = describeNothing(
@@ -236,7 +251,9 @@ function NothingPending(queries: {
 	const allClear =
 		checks.every(([empty]) => empty) &&
 		tasks.total === 0 &&
-		board.toConfirm.total === 0;
+		board.toConfirm.total === 0 &&
+		// Com tarefa interna parada, o que falta pode nem ter chegado às listas.
+		settled(queries.failed)?.length === 0;
 	return allClear ? (
 		<Notice tone="success" title="Tudo em dia">
 			<p>{text}</p>
@@ -272,29 +289,66 @@ function DeadlineSection({
 	);
 }
 
-function Notices({
-	items,
-	total,
-}: {
-	items: readonly NoticeItem[];
-	total: number;
-}) {
-	const titles = useCaseTitles(items.map(({ caseId }) => caseId));
-	if (total === 0) return null;
+function WaitingNotices({ items }: { items: readonly NoticeItem[] }) {
+	const [oldest = ""] = items.map(({ availableOn }) => availableOn).sort();
+	const withDeadline = useQuery({
+		...noticeIdsWithDeadlineQuery(oldest),
+		enabled: items.length > 0,
+	});
+	if (items.length === 0) return null;
+	if (withDeadline.isPending) {
+		return (
+			<p role="status" className="text-muted-foreground">
+				Carregando: publicações esperando decisão…
+			</p>
+		);
+	}
+	if (withDeadline.data === undefined) {
+		return (
+			<Notices title="Publicações esperando decisão" items={items}>
+				<Notice tone="warning">
+					Não deu para conferir quais destas publicações estão sem prazo.
+				</Notice>
+			</Notices>
+		);
+	}
+	const { without, others } = splitByDeadline(items, withDeadline.data);
 	return (
-		<Section title="Publicações esperando decisão" count={total}>
-			<ul className="-my-4 divide-y">
-				{items.map((notice) => (
-					<NoticeRow
-						key={notice.id}
-						notice={notice}
-						caseTitle={titles.get(notice.caseId ?? "") ?? null}
-					/>
-				))}
-			</ul>
-			{total > items.length && (
-				<MoreLink to="/publicacoes">Ver as {total} publicações</MoreLink>
-			)}
+		<>
+			<Notices title="Publicações sem nenhum prazo" items={without}>
+				<p>
+					O Rito não tem prazo criado a partir destas. Leia o texto e decida se
+					há algo a cumprir.
+				</p>
+			</Notices>
+			<Notices
+				title={
+					without.length > 0
+						? "Outras publicações esperando decisão"
+						: "Publicações esperando decisão"
+				}
+				items={others}
+			/>
+		</>
+	);
+}
+
+function Notices({
+	title,
+	items,
+	children,
+}: {
+	title: string;
+	items: readonly NoticeItem[];
+	children?: ReactNode;
+}) {
+	if (items.length === 0) return null;
+	return (
+		<Section title={title} count={items.length}>
+			{children}
+			<LimitedList items={items} limit={5}>
+				{(notice) => <NoticeRow key={notice.id} notice={notice} />}
+			</LimitedList>
 		</Section>
 	);
 }
@@ -351,7 +405,7 @@ function MoreLink({
 	to,
 	children,
 }: {
-	to: "/prazos" | "/prazos/tarefas" | "/publicacoes";
+	to: "/prazos" | "/prazos/tarefas";
 	children: ReactNode;
 }) {
 	return (

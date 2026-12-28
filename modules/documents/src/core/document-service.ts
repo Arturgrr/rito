@@ -172,7 +172,10 @@ export function createDocumentService(input: {
 					: // No que um agente escreveu, trocar mais alguma coisa confirmaria um número que ele chutou.
 						version.authorKind === "agent"
 						? version.content
-						: hideInOldVersion(version.content, document.hidden),
+						: hideInOldVersion(
+								version.content,
+								document.hiddenAfter(version.number),
+							),
 		};
 	}
 
@@ -418,11 +421,7 @@ export function createDocumentService(input: {
 						},
 					);
 				}
-				const stored = toStoredContent(
-					data.content,
-					author.kind,
-					document.hidden,
-				);
+				const stored = toStoredContent(data.content, author.kind, document);
 				const [row] = await tx
 					.insert(documentVersions)
 					.values({
@@ -440,7 +439,12 @@ export function createDocumentService(input: {
 					...Object.entries(stored.hidden),
 				]);
 				const agentTitle = maskInline(document.title, hidden);
-				if (author.kind === "user" && agentTitle !== document.agentTitle) {
+				// Título que o próprio agente escreveu: mascarar agora confirmaria um número que ele chutou.
+				if (
+					author.kind === "user" &&
+					document.createdByKind === "user" &&
+					agentTitle !== document.agentTitle
+				) {
 					await tx
 						.update(documents)
 						.set({ agentTitle })
@@ -750,14 +754,13 @@ async function requireDocument(
 	const [row] = await selectDocuments(tx, eq(documents.id, id));
 	if (!row) throw notFound("Documento");
 	const versions = await tx
-		.select({ hidden: documentVersions.hidden })
+		.select({
+			number: documentVersions.number,
+			authorKind: documentVersions.authorKind,
+			hidden: documentVersions.hidden,
+		})
 		.from(documentVersions)
-		.where(
-			and(
-				eq(documentVersions.documentId, id),
-				sql`${documentVersions.hidden} <> '{}'`,
-			),
-		)
+		.where(eq(documentVersions.documentId, id))
 		.orderBy(asc(documentVersions.number));
 	const hidden = valuesOf(versions);
 	const view = toView(ctx, row, hidden);
@@ -773,6 +776,15 @@ async function requireDocument(
 		agentTitle: row.document.agentTitle,
 		/** Todos os valores ocultos do documento. Nunca sai deste serviço. */
 		hidden,
+		agentWrote: versions.some(({ authorKind }) => authorKind === "agent"),
+		/** Valores que só foram reconhecidos depois da versão `number`. */
+		hiddenAfter(number: number): Set<string> {
+			const valuesIn = (some: typeof versions) =>
+				new Set(valuesOf(some).values());
+			return valuesIn(
+				versions.filter((item) => item.number > number),
+			).difference(valuesIn(versions.filter((item) => item.number <= number)));
+		},
 	};
 }
 

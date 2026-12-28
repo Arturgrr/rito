@@ -4,21 +4,39 @@ import { PageHeader } from "@rito/ui/components/page-header";
 import { RadioGroup } from "@rito/ui/components/radio-group";
 import { toast } from "@rito/ui/components/toast";
 import { useStore } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { BackLink } from "@/components/back-link.tsx";
+import { useState } from "react";
+import { z } from "zod";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
+import { QueryView } from "@/components/query-view.tsx";
 import { UnsavedGuard } from "@/components/unsaved-guard.tsx";
 import { api, errorMessage, unwrap } from "@/lib/api.ts";
-import { useCaseOptions, useClientOptions } from "@/lib/case-client.ts";
+import {
+	caseSummaryQuery,
+	useCaseOptions,
+	useClientOptions,
+} from "@/lib/case-client.ts";
+import { BackToOrigin, useOrigin } from "../../-came-from.tsx";
 import { moneyHint } from "../-money.ts";
 import { financeKey } from "../-queries.ts";
+import { useSubmissionKey } from "../-use-submission-key.ts";
 import { PlanPreview } from "./-plan-preview.tsx";
-import { type AgreementValues, agreementValues, termsOf } from "./-terms.ts";
+import {
+	type AgreementValues,
+	agreementValues,
+	type CaseParties,
+	forCase,
+	termsOf,
+} from "./-terms.ts";
 
 export const Route = createFileRoute("/_app/financeiro/contratos/novo")({
 	head: () => ({ meta: [{ title: "Novo contrato de honorários · Rito" }] }),
-	component: NewAgreement,
+	validateSearch: z.object({
+		/** Contrato pedido na tela de um caso: cliente e caso já vêm escolhidos. */
+		caso: z.uuid().optional().catch(undefined),
+	}),
+	component: NewAgreementPage,
 });
 
 const KINDS = [
@@ -45,7 +63,31 @@ const EMPTY: AgreementValues = {
 	endsOn: "",
 };
 
-function NewAgreement() {
+function NewAgreementPage() {
+	const { caso } = Route.useSearch();
+	const origin = useOrigin({ to: "/financeiro/contratos", label: "Contratos" });
+	const legalCase = useQuery({
+		...caseSummaryQuery(caso ?? ""),
+		enabled: caso !== undefined,
+	});
+	return (
+		<>
+			<BackToOrigin {...origin} />
+			<PageHeader title="Novo contrato de honorários" />
+			{caso ? (
+				<QueryView query={legalCase}>
+					{(data) => <NewAgreement key={caso} legalCase={data} />}
+				</QueryView>
+			) : (
+				<NewAgreement legalCase={null} />
+			)}
+		</>
+	);
+}
+
+function NewAgreement({ legalCase }: { legalCase: CaseParties | null }) {
+	const [prefilled] = useState(() => legalCase && forCase(legalCase));
+	const idempotencyKey = useSubmissionKey();
 	const navigate = Route.useNavigate();
 	const queryClient = useQueryClient();
 	const create = useMutation({
@@ -55,6 +97,7 @@ function NewAgreement() {
 			return unwrap(
 				api.POST("/finance/agreements", {
 					body: {
+						idempotencyKey,
 						clientId: value.client.value,
 						caseId: value.legalCase?.value ?? null,
 						description: value.description.trim(),
@@ -67,7 +110,7 @@ function NewAgreement() {
 		onSettled: () => queryClient.invalidateQueries({ queryKey: financeKey }),
 	});
 	const form = useAppForm({
-		defaultValues: EMPTY,
+		defaultValues: { ...EMPTY, ...prefilled?.values },
 		validationLogic: revalidateLogic(),
 		validators: { onDynamic: agreementValues },
 		async onSubmit({ value }) {
@@ -87,19 +130,27 @@ function NewAgreement() {
 
 	return (
 		<>
-			<BackLink to="/financeiro/contratos">Contratos</BackLink>
-			<PageHeader title="Novo contrato de honorários" />
-			<UnsavedGuard hasChanges={() => form.state.isDirty} />
+			<UnsavedGuard hasChanges={() => !form.state.isDefaultValue} />
 			<form.AppForm>
 				<form.Form className="max-w-2xl space-y-6">
 					<Card>
 						<form.AppField
 							name="client"
 							listeners={{
-								onChange: () => form.setFieldValue("legalCase", null),
+								onChange: ({ value }) =>
+									form.setFieldValue(
+										"legalCase",
+										prefilled?.caseOf(value) ?? null,
+									),
 							}}
 						>
-							{(field) => <field.ComboboxField label="Cliente" {...clients} />}
+							{(field) => (
+								<field.ComboboxField
+									label="Cliente"
+									hint={prefilled?.clientHint}
+									{...clients}
+								/>
+							)}
 						</form.AppField>
 						{clientId && (
 							<form.AppField name="legalCase">

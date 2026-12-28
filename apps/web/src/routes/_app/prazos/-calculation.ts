@@ -1,6 +1,7 @@
 import { addDays, monthGrid } from "@rito/ui/lib/civil-date";
+import { formatCivilDate } from "@/lib/format.ts";
 import { daysBetween } from "@/lib/relative-date.ts";
-import type { Computation } from "./-queries.ts";
+import type { Computation, Deadline, DeadlineDetail } from "./-queries.ts";
 
 type Skipped = Computation["skipped"];
 
@@ -128,4 +129,42 @@ export function describeTerm(term: {
 				? "dia corrido"
 				: "dias corridos";
 	return `${total} ${unit}${term.doubled ? ` (${term.days} em dobro)` : ""}`;
+}
+
+/**
+ * A outra data possível, dita pela regra que levaria a ela. `chosen` é o vencimento do prazo. `used` é a
+ * contagem dele, se conhecida: quando é a mesma, o que muda é o recesso.
+ */
+export function describeAlternative(
+	{ dueOn, counting, recess }: NonNullable<Deadline["alternative"]>,
+	chosen: string,
+	used?: { counting: "business_days" | "calendar_days" } | undefined,
+): string {
+	const days = counting === "business_days" ? "dias úteis" : "dias corridos";
+	const usualRecess = counting === "business_days" ? "suspends" : "runs";
+	const aboutRecess = recess !== usualRecess || used?.counting === counting;
+	const rule = aboutRecess
+		? recess === "runs"
+			? "sem parar no recesso (20/12 a 20/01)"
+			: "parando no recesso (20/12 a 20/01)"
+		: `em ${days}`;
+	const when = dueOn < chosen ? "antes, em" : "em";
+	return `Se a contagem fosse ${rule}, venceria ${when} ${formatCivilDate(dueOn)}.`;
+}
+
+/** Por que não há conta para mostrar. Prazo em horas e data provisória chegam sem ela. */
+export function explainMissingCalculation({
+	officialCalendar,
+	computedDueOn,
+	dueOn,
+}: Pick<
+	DeadlineDetail,
+	"officialCalendar" | "computedDueOn" | "dueOn"
+>): string {
+	if (officialCalendar === null) {
+		return "A data deste prazo não veio de uma conta.";
+	}
+	return computedDueOn === dueOn
+		? "Não há conta de dias neste prazo. A data é a mais cedo possível a partir da publicação, só para nada passar em branco. O motivo está nos avisos. Leia a publicação e, se o prazo for outro, altere a data."
+		: "Esta data foi escolhida por uma pessoa. O Rito só tinha uma data provisória, a mais cedo possível a partir da publicação.";
 }

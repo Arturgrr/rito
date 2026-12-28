@@ -37,6 +37,13 @@ function Expenses() {
 	);
 	const summary = useQuery({ ...summaryQuery(month), enabled: !cliente });
 	const decide = useDecision(financeKey);
+	const changePage = (next: number) =>
+		void navigate({
+			search: (previous) => ({
+				...previous,
+				pagina: next > 1 ? next : undefined,
+			}),
+		});
 	return (
 		<>
 			<FinanceHeader action={<NewExpense />} />
@@ -45,7 +52,7 @@ function Expenses() {
 				clientId={cliente}
 				onChange={(search) => void navigate({ search })}
 			/>
-			<QueryView query={expenses}>
+			<QueryView query={expenses} onPageChange={changePage}>
 				{(data) =>
 					data.items.length === 0 ? (
 						<EmptyState
@@ -129,6 +136,8 @@ function Expenses() {
 														description="Ela deixa de contar nos totais, mas continua na lista com o motivo."
 														noteLabel="Motivo"
 														requiredMessage="Escreva o motivo."
+														minLength={3}
+														maxLength={500}
 														confirmLabel="Anular despesa"
 														destructive
 														onConfirm={(reason) =>
@@ -150,17 +159,7 @@ function Expenses() {
 									))}
 								</TableBody>
 							</Table>
-							<Pagination
-								{...data}
-								onPageChange={(next) =>
-									void navigate({
-										search: (previous) => ({
-											...previous,
-											pagina: next > 1 ? next : undefined,
-										}),
-									})
-								}
-							/>
+							<Pagination {...data} onPageChange={changePage} />
 						</>
 					)
 				}

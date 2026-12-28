@@ -46,7 +46,8 @@ export function EnrollPassword({
 				</p>
 				<p className="mt-3">
 					Tenha o celular em mãos, com um aplicativo de códigos instalado, como
-					Google Authenticator ou Microsoft Authenticator.
+					Google Authenticator ou Microsoft Authenticator. Ao terminar, os
+					outros aparelhos conectados saem da conta.
 				</p>
 			</AccessHeader>
 			<form.AppForm>

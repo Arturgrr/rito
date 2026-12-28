@@ -1,11 +1,27 @@
 import type { paths } from "@rito/api-client";
 import { addDays } from "@rito/ui/lib/civil-date";
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	type QueryClient,
+	queryOptions,
+} from "@tanstack/react-query";
 import { allPages } from "@/lib/all-pages.ts";
 import { ApiError, api, unwrap } from "@/lib/api.ts";
+import { deadlinesKey } from "../prazos/-queries.ts";
+import { courtsKey } from "../publicacoes/-queries.ts";
 
 /** Tudo de casos: lista, detalhe, linha do tempo e as buscas de outras telas. */
 export const casesKey = ["cases"] as const;
+
+/**
+ * Mudar um processo muda também o que se consulta nos tribunais, as publicações e os prazos ligados a ele. Só o
+ * caso segura a janela aberta: uma consulta de tribunal com falha não pode fazer parecer que não salvou.
+ */
+export function refreshProceedings(queryClient: QueryClient): Promise<void> {
+	void queryClient.invalidateQueries({ queryKey: courtsKey });
+	void queryClient.invalidateQueries({ queryKey: deadlinesKey });
+	return queryClient.invalidateQueries({ queryKey: casesKey });
+}
 
 const getCase = (id: string, signal: AbortSignal) =>
 	unwrap(api.GET("/cases/{id}", { params: { path: { id } }, signal }));
@@ -119,6 +135,8 @@ export const caseNoticesQuery = (
 				}),
 			),
 		placeholderData: keepPreviousData,
+		// A publicação de um processo recém-cadastrado é ligada ao caso alguns instantes depois.
+		refetchInterval: 60_000,
 	});
 
 export const caseDocumentsQuery = (caseId: string) =>

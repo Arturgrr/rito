@@ -3,6 +3,7 @@ import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
 import { cn } from "@rito/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
 import { Fact, Facts } from "@/components/facts.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { formatMoney } from "@/lib/format.ts";
@@ -16,19 +17,30 @@ export function CaseFees({ caseId }: { caseId: string }) {
 		<Card>
 			<CardHeader>
 				<CardTitle>Honorários</CardTitle>
-				{only ? (
+				<div className="flex flex-wrap gap-3">
+					{only && (
+						<Link
+							to="/financeiro/contratos/$id"
+							params={{ id: only.id }}
+							className={linkClass}
+						>
+							Ver contrato
+						</Link>
+					)}
+					{fees.data && fees.data.length > 1 && (
+						<Link to="/financeiro/contratos" className={linkClass}>
+							Ver contratos
+						</Link>
+					)}
 					<Link
-						to="/financeiro/contratos/$id"
-						params={{ id: only.id }}
+						to="/financeiro/contratos/novo"
+						search={{ caso: caseId }}
 						className={linkClass}
 					>
-						Ver contrato
+						<PlusIcon aria-hidden />
+						Novo contrato
 					</Link>
-				) : (
-					<Link to="/financeiro/contratos" className={linkClass}>
-						Ver contratos
-					</Link>
-				)}
+				</div>
 			</CardHeader>
 			<QueryView query={fees}>
 				{(items) => {

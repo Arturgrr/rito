@@ -16,11 +16,12 @@ const SECTIONS = [
 	{ to: "/configuracoes/avisos", label: "Avisos" },
 	{ to: "/configuracoes/agentes", label: "Agentes de IA" },
 	{ to: "/configuracoes/historico", label: "Histórico", restricted: true },
+	{ to: "/configuracoes/sistema", label: "Funcionamento", restricted: true },
 ] as const;
 
 function Settings() {
 	const { role } = useMe();
-	const canSeeHistory = role === "owner" || role === "admin";
+	const isAdmin = role === "owner" || role === "admin";
 	const tabs = useCurrentTab();
 	return (
 		<>
@@ -31,7 +32,7 @@ function Settings() {
 				className={cn(tabListClass, "mb-6")}
 			>
 				{SECTIONS.filter(
-					(section) => canSeeHistory || !("restricted" in section),
+					(section) => isAdmin || !("restricted" in section),
 				).map(({ to, label }) => (
 					<Link
 						key={to}

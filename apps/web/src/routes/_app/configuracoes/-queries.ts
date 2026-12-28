@@ -1,6 +1,7 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api.ts";
 import { authCall, authClient } from "@/lib/auth.ts";
+import { courtsKey } from "../publicacoes/-queries.ts";
 
 export const sessionsQuery = queryOptions({
 	queryKey: ["identity", "sessions"],
@@ -30,6 +31,14 @@ export const oabsQuery = queryOptions({
 	queryFn: ({ signal }) =>
 		unwrap(api.GET("/identity/oab-registrations", { signal })),
 });
+
+/** Mudar uma OAB muda também o que o Rito diz sobre as consultas ao tribunal, aqui, em Publicações e em Hoje. */
+export function refreshOabs(queryClient: QueryClient): Promise<unknown> {
+	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: oabsQuery.queryKey }),
+		queryClient.invalidateQueries({ queryKey: courtsKey }),
+	]);
+}
 
 export const agentsQuery = queryOptions({
 	queryKey: ["identity", "agent-connections"],

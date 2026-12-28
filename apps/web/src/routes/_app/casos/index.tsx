@@ -76,6 +76,8 @@ function Cases() {
 			replace: true,
 			search: (previous) => ({ ...previous, ...next, pagina: undefined }),
 		});
+	const goToPage = (next: number) =>
+		void navigate({ search: (previous) => ({ ...previous, pagina: next }) });
 	const filtered = Boolean(filter.busca || filter.situacao || filter.area);
 
 	return (
@@ -117,7 +119,7 @@ function Cases() {
 					/>
 				</div>
 			</div>
-			<QueryView query={cases}>
+			<QueryView query={cases} onPageChange={goToPage}>
 				{({ items, page, pageSize, total }) =>
 					items.length === 0 ? (
 						<EmptyState
@@ -190,11 +192,7 @@ function Cases() {
 								page={page}
 								pageSize={pageSize}
 								total={total}
-								onPageChange={(next) =>
-									void navigate({
-										search: (previous) => ({ ...previous, pagina: next }),
-									})
-								}
+								onPageChange={goToPage}
 							/>
 						</div>
 					)

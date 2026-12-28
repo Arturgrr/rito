@@ -1,7 +1,6 @@
 import { Button } from "@rito/ui/components/button";
 import type { ComboboxOption } from "@rito/ui/components/combobox";
 import { DialogClose, DialogFooter } from "@rito/ui/components/dialog";
-import { Notice } from "@rito/ui/components/notice";
 import { useStore } from "@tanstack/react-form";
 import { PlusIcon } from "lucide-react";
 import { z } from "zod";
@@ -12,6 +11,7 @@ import { todayInOffice } from "@/lib/format.ts";
 import { FormDialog } from "./-form-dialog.tsx";
 import { centsOf, moneyHint, moneyText } from "./-money.ts";
 import { useFormAction } from "./-use-form-action.ts";
+import { useSubmissionKey } from "./-use-submission-key.ts";
 
 export function NewExpense() {
 	return (
@@ -39,7 +39,8 @@ interface Values {
 }
 
 function ExpenseForm({ onDone }: { onDone: () => void }) {
-	const { error, submit } = useFormAction(onDone);
+	const submit = useFormAction(onDone);
+	const idempotencyKey = useSubmissionKey();
 	const today = todayInOffice();
 	const defaultValues: Values = {
 		description: "",
@@ -81,6 +82,7 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
 					unwrap(
 						api.POST("/finance/expenses", {
 							body: {
+								idempotencyKey,
 								description: value.description.trim(),
 								amountCents: centsOf(value.amount),
 								spentOn: value.spentOn,
@@ -99,11 +101,6 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
 	return (
 		<form.AppForm>
 			<form.Form>
-				{error && (
-					<Notice tone="danger" title="A despesa não foi confirmada">
-						{error}
-					</Notice>
-				)}
 				<form.AppField name="description">
 					{(field) => (
 						<field.TextField label="Despesa" placeholder="Custas iniciais" />

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+	changedFields,
 	type DeadlineFields,
 	deadlineFields,
 	EMPTY_CALCULATION,
@@ -108,4 +109,23 @@ describe("o que impede de salvar", () => {
 	test("mantendo a data, a conta não é conferida", () => {
 		expect(problems({ mode: "keep", days: "" })).toBeUndefined();
 	});
+});
+
+test("ao salvar, manda só o que a pessoa mudou, para não desfazer mudança de outra", () => {
+	const initial: DeadlineFields = {
+		...values,
+		mode: "keep",
+		notes: "Antigas",
+		case: { value: "caso", label: "Silva" },
+	};
+	const same = {
+		title: "Contestação",
+		notes: "Antigas",
+		caseId: "caso",
+		reason: null,
+	};
+	expect(changedFields(initial, same)).toEqual({});
+	expect(
+		changedFields(initial, { ...same, notes: null, dueOn: "2027-03-10" }),
+	).toEqual({ notes: null, dueOn: "2027-03-10" });
 });

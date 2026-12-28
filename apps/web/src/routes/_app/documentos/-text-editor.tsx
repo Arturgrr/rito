@@ -1,4 +1,5 @@
 import { Button } from "@rito/ui/components/button";
+import { CheckboxLabel } from "@rito/ui/components/checkbox";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -20,7 +21,13 @@ import {
 	QuoteIcon,
 	TextAlignCenterIcon,
 } from "lucide-react";
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useDeferredValue,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { errorMessage } from "@/lib/api.ts";
 import {
 	continueList,
@@ -80,13 +87,17 @@ export function TextEditor({
 	value,
 	onChange,
 	missingFields,
+	filledPreview,
 }: {
 	value: string;
 	onChange: (value: string) => void;
 	missingFields?: ReadonlySet<string>;
+	/** O mesmo texto com os dados de verdade no lugar dos campos. Só é montado quando a pessoa pede. */
+	filledPreview?: ReactNode;
 }) {
 	const area = useRef<HTMLTextAreaElement>(null);
 	const [showPreview, setShowPreview] = useState(false);
+	const [filled, setFilled] = useState(false);
 	const fields = useQuery(fieldsQuery);
 	const labels = useMemo(
 		() =>
@@ -225,12 +236,21 @@ export function TextEditor({
 						!showPreview && "max-lg:hidden",
 					)}
 				>
-					<DraftPaper
-						blocks={blocks}
-						fieldLabel={(field) => labels?.get(field) ?? field}
-						missing={missingFields ?? NONE}
-						empty="Conforme você escreve, o documento aparece aqui."
-					/>
+					{filledPreview && (
+						<CheckboxLabel checked={filled} onCheckedChange={setFilled}>
+							Mostrar com os dados preenchidos
+						</CheckboxLabel>
+					)}
+					{filled ? (
+						filledPreview
+					) : (
+						<DraftPaper
+							blocks={blocks}
+							fieldLabel={(field) => labels?.get(field) ?? field}
+							missing={missingFields ?? NONE}
+							empty="Conforme você escreve, o documento aparece aqui."
+						/>
+					)}
 				</section>
 			</div>
 			{problems.length > 0 && (

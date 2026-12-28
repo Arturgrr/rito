@@ -14,16 +14,21 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@rito/ui/components/dropdown-menu";
-import { Notice } from "@rito/ui/components/notice";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { z } from "zod";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { useCaseOptions } from "@/lib/case-client.ts";
 import { formatCnj } from "@/lib/format.ts";
 import { useDecision } from "@/lib/use-decision.ts";
-import { type CaseDetail, casesKey, type Proceeding } from "../-queries.ts";
+import {
+	type CaseDetail,
+	casesKey,
+	type Proceeding,
+	refreshProceedings,
+} from "../-queries.ts";
+import { MonitoringSummary } from "./monitoring-summary.tsx";
 
 type Action = "stop" | "resume" | "move" | "remove";
 
@@ -36,8 +41,12 @@ export function ProceedingMenu({
 	data: CaseDetail;
 }) {
 	const [action, setAction] = useState<Action | null>(null);
-	const decide = useDecision(casesKey);
+	const decideOnCase = useDecision(casesKey);
 	const queryClient = useQueryClient();
+	const decide = async (work: () => Promise<unknown>, success: string) => {
+		await decideOnCase(work, success);
+		await refreshProceedings(queryClient);
+	};
 	const close = () => setAction(null);
 	const path = { id: proceeding.id };
 	const number = formatCnj(proceeding.cnjNumber);
@@ -95,7 +104,7 @@ export function ProceedingMenu({
 				open={action === "resume"}
 				onClose={close}
 				title="Voltar a acompanhar este processo?"
-				description="O Rito volta a buscar andamentos e publicações todos os dias."
+				description={<MonitoringSummary />}
 				confirmLabel="Voltar a acompanhar"
 				onConfirm={() => setMonitored(true)}
 			/>
@@ -135,7 +144,6 @@ export function ProceedingMenu({
 									),
 								`Processo movido para “${target.label}”.`,
 							);
-							void queryClient.invalidateQueries({ queryKey: ["courts"] });
 						}}
 					/>
 				</DialogContent>
@@ -163,6 +171,7 @@ function Confirm({
 	onConfirm: () => Promise<unknown>;
 }) {
 	const run = useMutation({
+		// Quem avisa do erro é `useDecision`.
 		meta: { inlineError: true },
 		mutationFn: onConfirm,
 		onSuccess: onClose,
@@ -173,9 +182,6 @@ function Confirm({
 			onOpenChange={(next) => next || run.isPending || onClose()}
 		>
 			<AlertDialogContent title={title} description={description}>
-				{run.isError && (
-					<Notice tone="danger">{errorMessage(run.error)}</Notice>
-				)}
 				<DialogFooter>
 					<Button variant="outline" disabled={run.isPending} onClick={onClose}>
 						Cancelar
@@ -227,9 +233,6 @@ function MoveForm({
 	return (
 		<form.AppForm>
 			<form.Form>
-				{move.isError && (
-					<Notice tone="danger">{errorMessage(move.error)}</Notice>
-				)}
 				<form.AppField name="target">
 					{(field) => (
 						<field.ComboboxField

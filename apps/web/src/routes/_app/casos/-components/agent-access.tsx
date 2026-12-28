@@ -37,10 +37,8 @@ export function AgentAccess({ data }: { data: CaseDetail }) {
 							: "O agente de IA não vê este caso"}
 					</span>
 				</CardTitle>
-				{/* A `key` separa as duas perguntas: sem ela, a janela que se fecha vira a pergunta oposta. */}
 				{visible ? (
 					<ConfirmAction
-						key="hide"
 						trigger={<Button variant="outline">Esconder do agente</Button>}
 						title="Esconder este caso do agente de IA?"
 						description="O ChatGPT, ou outro agente conectado, deixa de encontrar o caso, os prazos e os documentos dele. O que ele já leu em conversas anteriores continua nessas conversas."
@@ -49,7 +47,6 @@ export function AgentAccess({ data }: { data: CaseDetail }) {
 					/>
 				) : (
 					<ConfirmAction
-						key="show"
 						trigger={<Button variant="outline">Deixar o agente ver</Button>}
 						title="Deixar o agente de IA ver este caso?"
 						description={

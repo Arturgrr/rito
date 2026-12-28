@@ -1,4 +1,3 @@
-import { Badge } from "@rito/ui/components/badge";
 import { Button } from "@rito/ui/components/button";
 import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
 import { useQuery } from "@tanstack/react-query";
@@ -6,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { QueryView } from "@/components/query-view.tsx";
 import { todayInOffice } from "@/lib/format.ts";
+import { StatusBadge } from "../../agenda/-components/appointment-row.tsx";
 import { NewAppointment } from "../../agenda/-components/new-appointment.tsx";
 import { KIND } from "../../agenda/-labels.ts";
 import { describeWhen } from "../../agenda/-time.ts";
@@ -24,7 +24,7 @@ export function CaseAppointments({ data }: { data: CaseDetail }) {
 					trigger={
 						<Button variant="outline" size="sm">
 							<PlusIcon aria-hidden />
-							Agendar
+							Novo compromisso
 						</Button>
 					}
 				/>
@@ -47,12 +47,7 @@ export function CaseAppointments({ data }: { data: CaseDetail }) {
 										>
 											{item.title}
 										</Link>
-										{item.status === "proposed" && (
-											<Badge tone="warning">Falta confirmar</Badge>
-										)}
-										{item.status === "done" && (
-											<Badge tone="success">Realizado</Badge>
-										)}
+										<StatusBadge item={item} />
 									</div>
 									<p>{describeWhen(item)}</p>
 									<p className="text-muted-foreground wrap-anywhere">

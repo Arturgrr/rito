@@ -18,6 +18,32 @@ export interface AgreementValues {
 	endsOn: string;
 }
 
+export interface CaseParties {
+	id: string;
+	title: string;
+	clients: readonly { id: string; name: string | null }[];
+}
+
+/** Contrato pedido na tela de um caso. Com mais de um cliente, quem paga é a pessoa que escolhe. */
+export function forCase({ id, title, clients }: CaseParties) {
+	const legalCase = { value: id, label: title };
+	const [only, ...others] = clients;
+	const client =
+		only && others.length === 0
+			? { value: only.id, label: only.name ?? "Nome indisponível agora" }
+			: null;
+	return {
+		values: { client, legalCase },
+		clientHint:
+			others.length > 0
+				? `O caso “${title}” tem mais de um cliente. Escolha quem vai pagar.`
+				: undefined,
+		/** Trocar o cliente solta o caso, a não ser que ele também seja parte. */
+		caseOf: (chosen: ComboboxOption | null) =>
+			clients.some((party) => party.id === chosen?.value) ? legalCase : null,
+	};
+}
+
 export function parseCount(text: string): number | null {
 	const count = /^\d{1,3}$/.test(text.trim()) ? Number(text) : 0;
 	return count >= 2 && count <= MAX_INSTALLMENTS ? count : null;

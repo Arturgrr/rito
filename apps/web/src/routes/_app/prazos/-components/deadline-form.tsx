@@ -5,11 +5,10 @@ import { Notice } from "@rito/ui/components/notice";
 import { RadioGroup } from "@rito/ui/components/radio-group";
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { UnsavedGuard } from "@/components/unsaved-guard.tsx";
-import { errorMessage } from "@/lib/api.ts";
 import { useCaseOptions } from "@/lib/case-client.ts";
 import { COURTS } from "@/lib/courts.ts";
 import { formatCivilDate, todayInOffice } from "@/lib/format.ts";
@@ -17,6 +16,7 @@ import { describeDue, formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts";
 import {
 	type DeadlineFields,
+	type DeadlinePayload,
 	deadlineFields,
 	toCalculationInput,
 } from "../-deadline-values.ts";
@@ -26,19 +26,8 @@ import {
 	calculateQuery,
 } from "../-queries.ts";
 import { CalculationMemory } from "./calculation-memory.tsx";
+import { OtherDate } from "./other-date.tsx";
 import { Warnings } from "./warnings.tsx";
-
-export interface DeadlinePayload {
-	title: string;
-	notes: string | null;
-	caseId: string | null;
-	reason: string | null;
-	/** Ausente se a data não muda. */
-	dueOn?: string;
-	calculation?: CalculationInput;
-}
-
-const NOT_READY = "Espere a conta aparecer antes de salvar.";
 
 /** Criação e alteração de prazo. Na conta, o que se salva é exatamente a data que está na tela. */
 export function DeadlineForm({
@@ -46,17 +35,20 @@ export function DeadlineForm({
 	currentDueOn,
 	onSubmit,
 	onCancel,
+	children,
 }: {
 	initial: DeadlineFields;
 	/** Só ao alterar: a data de agora, que pode ser mantida. */
 	currentDueOn?: string;
-	/** Se falhar, o formulário mostra o erro e fica como estava. */
+	/** Se falhar, quem fez o pedido avisa e o formulário fica como estava. */
 	onSubmit: (payload: DeadlinePayload) => Promise<unknown>;
 	onCancel: () => void;
+	/** Aviso junto do botão de salvar, onde a pessoa está olhando. */
+	children?: ReactNode;
 }) {
 	const queryClient = useQueryClient();
 	const cases = useCaseOptions();
-	const [error, setError] = useState<string>();
+	const [notReady, setNotReady] = useState(false);
 	const form = useAppForm({
 		defaultValues: initial,
 		validationLogic: revalidateLogic(),
@@ -75,15 +67,15 @@ export function DeadlineForm({
 				const result =
 					calculation &&
 					queryClient.getQueryData(calculateQuery(calculation).queryKey);
-				if (!result) return setError(NOT_READY);
+				if (!result) return setNotReady(true);
 				payload.calculation = calculation;
 				payload.dueOn = values.otherDate ? values.dueOn : result.dueOn;
 			}
-			setError(undefined);
+			setNotReady(false);
 			try {
 				await onSubmit(payload);
-			} catch (cause) {
-				setError(errorMessage(cause));
+			} catch {
+				// Já avisado por quem fez o pedido. O que foi digitado continua aqui.
 			}
 		},
 	});
@@ -169,7 +161,7 @@ export function DeadlineForm({
 											options={[
 												{
 													value: "availableOn",
-													label: "Disponibilização no DJEN",
+													label: "Disponibilização no diário",
 													description:
 														"O Rito acha a publicação: o primeiro dia com expediente depois dela.",
 												},
@@ -286,7 +278,12 @@ export function DeadlineForm({
 					</form.AppField>
 				</Card>
 
-				{error && <Notice tone="danger">{error}</Notice>}
+				{children}
+				{notReady && (
+					<Notice tone="danger">
+						Espere a conta aparecer antes de salvar.
+					</Notice>
+				)}
 				<div className="flex flex-col-reverse gap-3 sm:flex-row">
 					<Button variant="outline" onClick={onCancel}>
 						Cancelar
@@ -368,6 +365,7 @@ function ResultView({
 					{describeDue(result.dueOn, today)}
 				</p>
 			</div>
+			<OtherDate {...result} used={input} />
 			{result.warnings.length > 0 && (
 				<Notice tone="warning" title="Confira">
 					<Warnings items={result.warnings} />

@@ -8,13 +8,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { QueryView } from "@/components/query-view.tsx";
 import { ApiError, errorMessage } from "@/lib/api.ts";
-import { useMe } from "@/lib/session.ts";
 import {
 	disablePush,
 	enablePush,
 	type PushState,
 	pushStateQuery,
-} from "../-push.ts";
+} from "@/lib/push.ts";
+import { useMe } from "@/lib/session.ts";
 
 export function PushDevice() {
 	const { user } = useMe();

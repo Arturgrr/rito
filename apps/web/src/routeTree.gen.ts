@@ -31,6 +31,7 @@ import { Route as AppConfiguracoesAvisosRouteImport } from './routes/_app/config
 import { Route as AppConfiguracoesContaRouteImport } from './routes/_app/configuracoes/conta'
 import { Route as AppConfiguracoesHistoricoRouteImport } from './routes/_app/configuracoes/historico'
 import { Route as AppConfiguracoesOabsRouteImport } from './routes/_app/configuracoes/oabs'
+import { Route as AppConfiguracoesSistemaRouteImport } from './routes/_app/configuracoes/sistema'
 import { Route as AppDocumentosIndexRouteImport } from './routes/_app/documentos/index'
 import { Route as AppDocumentosIdRouteImport } from './routes/_app/documentos/$id'
 import { Route as AppDocumentosArquivosRouteImport } from './routes/_app/documentos/arquivos'
@@ -165,6 +166,11 @@ const AppConfiguracoesHistoricoRoute =
 const AppConfiguracoesOabsRoute = AppConfiguracoesOabsRouteImport.update({
   id: '/oabs',
   path: '/oabs',
+  getParentRoute: () => AppConfiguracoesRouteRoute,
+} as any)
+const AppConfiguracoesSistemaRoute = AppConfiguracoesSistemaRouteImport.update({
+  id: '/sistema',
+  path: '/sistema',
   getParentRoute: () => AppConfiguracoesRouteRoute,
 } as any)
 const AppDocumentosIndexRoute = AppDocumentosIndexRouteImport.update({
@@ -310,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/configuracoes/conta': typeof AppConfiguracoesContaRoute
   '/configuracoes/historico': typeof AppConfiguracoesHistoricoRoute
   '/configuracoes/oabs': typeof AppConfiguracoesOabsRoute
+  '/configuracoes/sistema': typeof AppConfiguracoesSistemaRoute
   '/documentos/$id': typeof AppDocumentosIdRoute
   '/documentos/arquivos': typeof AppDocumentosArquivosRoute
   '/financeiro/despesas': typeof AppFinanceiroDespesasRoute
@@ -354,6 +361,7 @@ export interface FileRoutesByTo {
   '/configuracoes/conta': typeof AppConfiguracoesContaRoute
   '/configuracoes/historico': typeof AppConfiguracoesHistoricoRoute
   '/configuracoes/oabs': typeof AppConfiguracoesOabsRoute
+  '/configuracoes/sistema': typeof AppConfiguracoesSistemaRoute
   '/documentos/$id': typeof AppDocumentosIdRoute
   '/documentos/arquivos': typeof AppDocumentosArquivosRoute
   '/financeiro/despesas': typeof AppFinanceiroDespesasRoute
@@ -403,6 +411,7 @@ export interface FileRoutesById {
   '/_app/configuracoes/conta': typeof AppConfiguracoesContaRoute
   '/_app/configuracoes/historico': typeof AppConfiguracoesHistoricoRoute
   '/_app/configuracoes/oabs': typeof AppConfiguracoesOabsRoute
+  '/_app/configuracoes/sistema': typeof AppConfiguracoesSistemaRoute
   '/_app/documentos/$id': typeof AppDocumentosIdRoute
   '/_app/documentos/arquivos': typeof AppDocumentosArquivosRoute
   '/_app/financeiro/despesas': typeof AppFinanceiroDespesasRoute
@@ -451,6 +460,7 @@ export interface FileRouteTypes {
     | '/configuracoes/conta'
     | '/configuracoes/historico'
     | '/configuracoes/oabs'
+    | '/configuracoes/sistema'
     | '/documentos/$id'
     | '/documentos/arquivos'
     | '/financeiro/despesas'
@@ -495,6 +505,7 @@ export interface FileRouteTypes {
     | '/configuracoes/conta'
     | '/configuracoes/historico'
     | '/configuracoes/oabs'
+    | '/configuracoes/sistema'
     | '/documentos/$id'
     | '/documentos/arquivos'
     | '/financeiro/despesas'
@@ -543,6 +554,7 @@ export interface FileRouteTypes {
     | '/_app/configuracoes/conta'
     | '/_app/configuracoes/historico'
     | '/_app/configuracoes/oabs'
+    | '/_app/configuracoes/sistema'
     | '/_app/documentos/$id'
     | '/_app/documentos/arquivos'
     | '/_app/financeiro/despesas'
@@ -733,6 +745,13 @@ declare module '@tanstack/react-router' {
       path: '/oabs'
       fullPath: '/configuracoes/oabs'
       preLoaderRoute: typeof AppConfiguracoesOabsRouteImport
+      parentRoute: typeof AppConfiguracoesRouteRoute
+    }
+    '/_app/configuracoes/sistema': {
+      id: '/_app/configuracoes/sistema'
+      path: '/sistema'
+      fullPath: '/configuracoes/sistema'
+      preLoaderRoute: typeof AppConfiguracoesSistemaRouteImport
       parentRoute: typeof AppConfiguracoesRouteRoute
     }
     '/_app/documentos/': {
@@ -934,6 +953,7 @@ interface AppConfiguracoesRouteRouteChildren {
   AppConfiguracoesContaRoute: typeof AppConfiguracoesContaRoute
   AppConfiguracoesHistoricoRoute: typeof AppConfiguracoesHistoricoRoute
   AppConfiguracoesOabsRoute: typeof AppConfiguracoesOabsRoute
+  AppConfiguracoesSistemaRoute: typeof AppConfiguracoesSistemaRoute
   AppConfiguracoesIndexRoute: typeof AppConfiguracoesIndexRoute
 }
 
@@ -943,6 +963,7 @@ const AppConfiguracoesRouteRouteChildren: AppConfiguracoesRouteRouteChildren = {
   AppConfiguracoesContaRoute: AppConfiguracoesContaRoute,
   AppConfiguracoesHistoricoRoute: AppConfiguracoesHistoricoRoute,
   AppConfiguracoesOabsRoute: AppConfiguracoesOabsRoute,
+  AppConfiguracoesSistemaRoute: AppConfiguracoesSistemaRoute,
   AppConfiguracoesIndexRoute: AppConfiguracoesIndexRoute,
 }
 

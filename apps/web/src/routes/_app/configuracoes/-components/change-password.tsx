@@ -15,7 +15,7 @@ import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { errorMessage } from "@/lib/api.ts";
 import { authCall, authClient } from "@/lib/auth.ts";
 import { newPassword } from "@/lib/credentials.ts";
-import { sessionsQuery } from "../-queries.ts";
+import { agentsQuery, sessionsQuery } from "../-queries.ts";
 
 const schema = z
 	.object({
@@ -53,8 +53,11 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
 				}),
 			),
 		onSuccess() {
-			toast.success("Senha trocada.");
+			toast.success(
+				"Senha trocada. Os outros aparelhos e os agentes de IA foram desconectados.",
+			);
 			void queryClient.invalidateQueries({ queryKey: sessionsQuery.queryKey });
+			void queryClient.invalidateQueries({ queryKey: agentsQuery.queryKey });
 			onDone();
 		},
 	});

@@ -6,10 +6,8 @@ import {
 	DialogFooter,
 	DialogTrigger,
 } from "@rito/ui/components/dialog";
-import { Notice } from "@rito/ui/components/notice";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { z } from "zod";
-import { errorMessage } from "@/lib/api.ts";
 import { revalidateLogic, useAppForm } from "./form.tsx";
 
 interface NoteDialogProps {
@@ -21,15 +19,26 @@ interface NoteDialogProps {
 	noteHint?: string;
 	/** Mensagem se faltar a anotação. Sem ela, a anotação é opcional. */
 	requiredMessage?: string;
+	/** Os limites do campo na API. */
+	minLength?: number;
+	maxLength?: number;
 	/** O verbo da ação ("Dispensar prazo"). */
 	confirmLabel: string;
 	destructive?: boolean;
-	/** Recebe `null` se nada foi escrito. Se falhar, a janela continua aberta com o erro. */
+	/** Recebe `null` se nada foi escrito. Se falhar, avise o erro (`useDecision` já faz isso): a janela fica aberta. */
 	onConfirm: (note: string | null) => Promise<unknown>;
 }
 
-/** Confirmação com espaço para anotar o motivo. Sem anotação, use `ConfirmAction`. */
-export function NoteDialog({
+/**
+ * Confirmação com espaço para anotar o motivo. Sem anotação, use `ConfirmAction`.
+ *
+ * Como lá, trocar a ação no mesmo lugar fecha a janela: o motivo escrito para uma não vai parar na outra.
+ */
+export function NoteDialog(props: NoteDialogProps & { trigger: ReactElement }) {
+	return <Question key={props.confirmLabel} {...props} />;
+}
+
+function Question({
 	trigger,
 	title,
 	description,
@@ -51,18 +60,22 @@ function NoteForm({
 	noteLabel,
 	noteHint,
 	requiredMessage,
+	minLength = 2,
+	maxLength = 1000,
 	confirmLabel,
 	destructive = false,
 	onConfirm,
 	onDone,
 }: Omit<NoteDialogProps, "title" | "description"> & { onDone: () => void }) {
-	const [error, setError] = useState<string>();
 	const note = z
 		.string()
 		.trim()
-		.max(1000, "Escreva no máximo 1.000 letras.")
+		.max(
+			maxLength,
+			`Escreva no máximo ${maxLength.toLocaleString("pt-BR")} letras.`,
+		)
 		.refine(
-			(text) => text.length >= 2 || (text === "" && !requiredMessage),
+			(text) => text.length >= minLength || (text === "" && !requiredMessage),
 			requiredMessage ?? "Escreva um pouco mais ou deixe em branco.",
 		);
 	const form = useAppForm({
@@ -70,19 +83,13 @@ function NoteForm({
 		validationLogic: revalidateLogic(),
 		validators: { onDynamic: z.object({ note }) },
 		async onSubmit({ value }) {
-			setError(undefined);
-			try {
-				await onConfirm(value.note.trim() || null);
-				onDone();
-			} catch (cause) {
-				setError(errorMessage(cause));
-			}
+			await onConfirm(value.note.trim() || null);
+			onDone();
 		},
 	});
 	return (
 		<form.AppForm>
 			<form.Form>
-				{error && <Notice tone="danger">{error}</Notice>}
 				{children}
 				<form.AppField name="note">
 					{(field) => (

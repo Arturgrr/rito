@@ -1,5 +1,6 @@
 import type { paths } from "@rito/api-client";
 import { queryOptions } from "@tanstack/react-query";
+import { allPages } from "@/lib/all-pages.ts";
 import { api, unwrap } from "@/lib/api.ts";
 
 type Json<Responses> = Responses extends {
@@ -39,6 +40,21 @@ export const noticesQuery = (filter: NoticeFilter) =>
 			unwrap(api.GET("/courts/notices", { params: { query: filter }, signal })),
 		refetchInterval: 5 * 60_000,
 	});
+
+/** Todas as que esperam decisão, para nenhuma ficar de fora da tela Hoje. */
+export const waitingNoticesQuery = queryOptions({
+	queryKey: [...noticesKey, "waiting"],
+	queryFn: ({ signal }) =>
+		allPages((page) =>
+			unwrap(
+				api.GET("/courts/notices", {
+					params: { query: { handled: "false", ...page } },
+					signal,
+				}),
+			),
+		),
+	refetchInterval: 5 * 60_000,
+});
 
 export const noticeQuery = (id: string) =>
 	queryOptions({

@@ -3,7 +3,9 @@ import { Field } from "@rito/ui/components/field";
 import { Notice } from "@rito/ui/components/notice";
 import { RadioGroup } from "@rito/ui/components/radio-group";
 import { toast } from "@rito/ui/components/toast";
+import { isCivilDate } from "@rito/ui/lib/civil-date";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { MaskedField } from "@/components/masked-field.tsx";
 import { api, errorMessage, unwrap } from "@/lib/api.ts";
@@ -13,8 +15,9 @@ import {
 	type AppointmentValues,
 	appointmentSchema,
 	detailsBody,
+	endFollowing,
 	type FormMode,
-	oneHourLater,
+	lastDateFollowing,
 	whenBody,
 } from "../-appointment-values.ts";
 import { KIND_OPTIONS } from "../-labels.ts";
@@ -68,6 +71,9 @@ export function AppointmentForm({
 		validators: { onDynamic: appointmentSchema(mode) },
 		onSubmit: ({ value }) => save.mutateAsync(value),
 	});
+	// O último começo completo: é dele que se tira a duração quando a pessoa muda o horário.
+	const lastStart = useRef(initial.start);
+	const lastDay = useRef(initial.date);
 	const withDetails = mode !== "reschedule";
 	const withWhen = mode !== "edit";
 
@@ -103,7 +109,22 @@ export function AppointmentForm({
 					<form.Subscribe selector={({ values }) => values.allDay}>
 						{(allDay) => (
 							<>
-								<form.AppField name="date">
+								<form.AppField
+									name="date"
+									listeners={{
+										onChange({ value }) {
+											if (!isCivilDate(value)) return;
+											const { lastDate } = form.state.values;
+											if (lastDate) {
+												form.setFieldValue(
+													"lastDate",
+													lastDateFollowing(lastDay.current, value, lastDate),
+												);
+											}
+											lastDay.current = value;
+										},
+									}}
+								>
 									{(field) => (
 										<field.DateField label={allDay ? "Primeiro dia" : "Dia"} />
 									)}
@@ -114,11 +135,17 @@ export function AppointmentForm({
 											name="start"
 											listeners={{
 												onBlur({ value }) {
-													const guess = oneHourLater(value);
 													const { end, lastDate } = form.state.values;
-													if (guess && !end && !lastDate) {
-														form.setFieldValue("end", guess);
+													const next = endFollowing(
+														lastStart.current,
+														value,
+														end,
+													);
+													// Terminando em outro dia, a hora do fim não depende da do começo.
+													if (!lastDate && next !== end) {
+														form.setFieldValue("end", next);
 													}
+													if (/\d/.test(value)) lastStart.current = value;
 												},
 											}}
 										>

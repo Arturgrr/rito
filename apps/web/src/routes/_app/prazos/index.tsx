@@ -133,8 +133,10 @@ function Closed({ status }: { status: "done" | "dismissed" }) {
 	const { pagina = 1 } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const closed = useQuery(closedQuery(status, pagina));
+	const goTo = (next: number) =>
+		navigate({ search: (prev) => ({ ...prev, pagina: next }) });
 	return (
-		<QueryView query={closed}>
+		<QueryView query={closed} onPageChange={goTo}>
 			{({ items, total, page, pageSize }) =>
 				total === 0 ? (
 					<EmptyState
@@ -161,9 +163,7 @@ function Closed({ status }: { status: "done" | "dismissed" }) {
 							page={page}
 							pageSize={pageSize}
 							total={total}
-							onPageChange={(next) =>
-								navigate({ search: (prev) => ({ ...prev, pagina: next }) })
-							}
+							onPageChange={goTo}
 						/>
 					</>
 				)
