@@ -16,6 +16,20 @@ const JANUARY_2027 = {
 	}),
 };
 
+/** Vale para o TST e todos os TRTs. */
+const NOVEMBER_2026 = {
+	source: {
+		title: "Ato Conjunto TST.CSJT.GP 68/2026, na página do TST",
+		url: "https://www.tst.jus.br/-/jt-suspende-contagem-de-prazos-processuais-por-dois-dias-apos-instabilidade-no-microsoft-365",
+	},
+	days: days(2026, "suspended", {
+		"11-12":
+			"prazos suspensos na Justiça do Trabalho (Ato TST.CSJT.GP 68/2026)",
+		"11-13":
+			"prazos suspensos na Justiça do Trabalho (Ato TST.CSJT.GP 68/2026)",
+	}),
+};
+
 export const trt3: CourtYear[] = [
 	{
 		courtCode: "TRT3",
@@ -27,9 +41,11 @@ export const trt3: CourtYear[] = [
 				title: "Resolução Administrativa TRT3 109/2025",
 				url: `${PORTAL}/conheca-o-trt/comunicacao/noticias-institucionais/downloads/resolucao-administrativa-n-109-de-12-de-agosto-de-2025.pdf`,
 			},
+			NOVEMBER_2026.source,
 		],
 		days: [
 			...recess(2026),
+			...NOVEMBER_2026.days,
 			...days(2026, "closed", {
 				"02-16": "Carnaval",
 				"02-17": "Carnaval",
@@ -108,9 +124,10 @@ export const tst: CourtYear[] = [
 		year: 2026,
 		coverage: "official",
 		capturedOn: "2026-12-27",
-		sources: [TST_CALENDAR],
+		sources: [TST_CALENDAR, NOVEMBER_2026.source],
 		days: [
 			...recess(2026),
+			...NOVEMBER_2026.days,
 			...days(2026, "closed", {
 				"02-16": "Carnaval",
 				"02-17": "Carnaval",

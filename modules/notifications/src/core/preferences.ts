@@ -19,12 +19,15 @@ export interface PreferenceView extends Channels {
 }
 
 const EVERYWHERE = { inApp: true, email: true, push: true };
+const ONLY_IN_APP = { inApp: true, email: false, push: false };
 const DEFAULTS: Record<PreferenceCategory, Channels> = {
 	deadline: EVERYWHERE,
 	notice: EVERYWHERE,
 	court_sync: EVERYWHERE,
 	appointment: EVERYWHERE,
-	document: { inApp: true, email: false, push: false },
+	document: ONLY_IN_APP,
+	movement: ONLY_IN_APP,
+	system: ONLY_IN_APP,
 	digest: { inApp: false, email: true, push: false },
 };
 const LOCKED: ReadonlySet<PreferenceCategory> = new Set([
@@ -32,6 +35,7 @@ const LOCKED: ReadonlySet<PreferenceCategory> = new Set([
 	"notice",
 	"court_sync",
 	"appointment",
+	"system",
 ]);
 
 export type ChannelLookup = (

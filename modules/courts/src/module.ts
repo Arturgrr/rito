@@ -22,7 +22,6 @@ import { createDjenClient } from "./core/djen-client.ts";
 import { createDjenSync } from "./core/djen-sync.ts";
 import {
 	createMonitor,
-	DATAJUD_OFF,
 	datajudSnapshotReader,
 	jobNames,
 } from "./core/monitor.ts";
@@ -149,8 +148,8 @@ export function defineCourtsModule(external: {
 								ctx,
 								event,
 								"link-and-sync-proceeding",
-								async ({ tx }) => {
-									if (proceeding) await store.linkByCnj(tx, proceeding);
+								async (uow) => {
+									if (proceeding) await store.linkByCnj(ctx, uow, proceeding);
 								},
 							);
 							await secrecy.reportPending(ctx);
@@ -162,7 +161,12 @@ export function defineCourtsModule(external: {
 					if (!djen.available) {
 						return { status: "degraded", detail: "O DJEN está fora do ar." };
 					}
-					if (!datajud) return { status: "ok", detail: DATAJUD_OFF };
+					if (!datajud) {
+						return {
+							status: "ok",
+							detail: "DataJud desligado: falta DATAJUD_API_KEY.",
+						};
+					}
 					return datajud.available
 						? { status: "ok" }
 						: { status: "degraded", detail: "O DataJud está fora do ar." };

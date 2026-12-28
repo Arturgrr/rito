@@ -17,6 +17,8 @@ const serverEnv = z
 		PUBLIC_URL: z
 			.url({ protocol: /^https?$/ })
 			.transform((value) => new URL(value).origin),
+		/** Redes de proxies públicos à frente do Rito (por exemplo, as da Cloudflare), separadas por vírgula. */
+		TRUSTED_PROXIES: z.string().optional(),
 		/** Papel `rito_app`, sem privilégio de dono. */
 		DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 	})

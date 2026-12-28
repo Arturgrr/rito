@@ -2,6 +2,7 @@ import {
 	type AgendaApi,
 	type AppointmentSummary,
 	appointmentCancelled,
+	appointmentProposed,
 	appointmentScheduled,
 	type CasesApi,
 } from "@rito/contracts";
@@ -60,6 +61,8 @@ export interface AppointmentDetails {
 export type AppointmentInput = AppointmentDetails & { when: When };
 
 const MAX_DAYS = 366;
+/** Mais apertado que `plausibleDate`, que aceita 2062: compromisso não se marca com 10 anos de distância. */
+const MAX_DISTANCE_DAYS = 10 * 366;
 const kindLabel = {
 	hearing: "Audiência",
 	meeting: "Reunião",
@@ -215,6 +218,7 @@ export function createAgendaService(input: {
 				.returning();
 			if (!row) throw new Error("appointment insert returned nothing");
 			if (status === "scheduled") await announce(uow, row);
+			else await uow.publish(appointmentProposed, eventOf(row));
 			await uow.audit({
 				action: `appointment.${status}`,
 				entityType: "appointment",
@@ -472,6 +476,10 @@ function resolveWhen(when: When): Period {
 	const period = when.allDay
 		? periodBetween({ from: when.startsOn, to: when.endsOn })
 		: periodBetween({ from: when.startsAt, to: when.endsAt });
+	const distance = Math.abs(period.startsAt.getTime() - Date.now());
+	if (distance > MAX_DISTANCE_DAYS * 86_400_000) {
+		throw new AppError("invalid_input", "Confira o ano do compromisso.");
+	}
 	const days =
 		(period.endsAt.getTime() - period.startsAt.getTime()) / 86_400_000;
 	if (days > MAX_DAYS) {

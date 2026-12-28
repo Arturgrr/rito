@@ -778,7 +778,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Diz que uma pessoa conferiu um registro ilegível */
+        /** Diz que uma pessoa conferiu uma pendência das consultas */
         post: operations["resolveCourtSyncProblem"];
         delete?: never;
         options?: never;
@@ -1068,6 +1068,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/documents/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prévia de um texto que ainda não foi salvo */
+        post: operations["previewDocumentText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/documents/fields": {
         parameters: {
             query?: never;
@@ -1250,6 +1267,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/finance/agreements/{id}/closing-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mostra o que seria cancelado ao encerrar o contrato */
+        get: operations["previewFeeAgreementClosing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/finance/agreements/{id}/close": {
         parameters: {
             query?: never;
@@ -1261,7 +1295,7 @@ export interface paths {
         put?: never;
         /**
          * Encerra o contrato
-         * @description Cancela as parcelas em aberto que vencem depois de `endsOn`. As que vencem até esse dia continuam devidas.
+         * @description Cancela as parcelas em aberto previstas para depois de `endsOn`, pelo vencimento original. As anteriores continuam devidas, mesmo adiadas, e êxito já lançado nunca é cancelado. Se o contrato já tinha um fim anterior, ele é mantido. Confira antes em `closing-preview`.
          */
         post: operations["closeFeeAgreement"];
         delete?: never;
@@ -1333,10 +1367,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Registra um pagamento, inteiro ou parcial
-         * @description Repetir o envio com a mesma `idempotencyKey` devolve o pagamento original, sem registrar outro. A mesma chave com dados diferentes é recusada.
-         */
+        /** Registra um pagamento, inteiro ou parcial */
         post: operations["registerPayment"];
         delete?: never;
         options?: never;
@@ -1573,12 +1604,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Aparelhos da pessoa conectada que recebem push */
+        get: operations["listPushSubscriptions"];
         put?: never;
         /** Ativa o push neste navegador */
         post: operations["addPushSubscription"];
         /** Desativa o push neste navegador */
         delete: operations["removePushSubscription"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/push/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Desativa o push em outro aparelho */
+        delete: operations["removePushDevice"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1604,7 +1653,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/health": {
+    "/system/health": {
         parameters: {
             query?: never;
             header?: never;
@@ -1615,6 +1664,40 @@ export interface paths {
         get: operations["getModulesHealth"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/failed-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trabalhos internos que esgotaram as tentativas */
+        get: operations["listFailedTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/failed-tasks/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tenta de novo os trabalhos internos que falharam */
+        post: operations["retryFailedTasks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3757,6 +3840,7 @@ export interface operations {
                 pageSize?: number;
                 status?: ("proposed" | "open" | "done" | "dismissed")[];
                 caseId?: string;
+                noticeId?: string;
                 from?: string;
                 to?: string;
                 overdue?: "true" | "false";
@@ -3787,6 +3871,15 @@ export interface operations {
                             overdue: boolean;
                             warnings: string[];
                             officialCalendar: boolean | null;
+                            /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                            alternative: {
+                                /** Format: date */
+                                dueOn: string;
+                                /** @enum {string} */
+                                counting: "business_days" | "calendar_days";
+                                /** @enum {string} */
+                                recess: "suspends" | "runs";
+                            } | null;
                             excerpt: string | null;
                             caseId: string | null;
                             caseTitle: string | null;
@@ -3843,6 +3936,11 @@ export interface operations {
                     /** @default null */
                     caseId?: string | null;
                     /**
+                     * @description Publicação que deu origem ao prazo.
+                     * @default null
+                     */
+                    noticeId?: string | null;
+                    /**
                      * Format: date
                      * @description Sem ela, vale a data calculada.
                      */
@@ -3895,6 +3993,15 @@ export interface operations {
                         overdue: boolean;
                         warnings: string[];
                         officialCalendar: boolean | null;
+                        /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                        alternative: {
+                            /** Format: date */
+                            dueOn: string;
+                            /** @enum {string} */
+                            counting: "business_days" | "calendar_days";
+                            /** @enum {string} */
+                            recess: "suspends" | "runs";
+                        } | null;
                         excerpt: string | null;
                         caseId: string | null;
                         caseTitle: string | null;
@@ -3964,6 +4071,15 @@ export interface operations {
                                 overdue: boolean;
                                 warnings: string[];
                                 officialCalendar: boolean | null;
+                                /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                                alternative: {
+                                    /** Format: date */
+                                    dueOn: string;
+                                    /** @enum {string} */
+                                    counting: "business_days" | "calendar_days";
+                                    /** @enum {string} */
+                                    recess: "suspends" | "runs";
+                                } | null;
                                 excerpt: string | null;
                                 caseId: string | null;
                                 caseTitle: string | null;
@@ -3994,6 +4110,15 @@ export interface operations {
                                 overdue: boolean;
                                 warnings: string[];
                                 officialCalendar: boolean | null;
+                                /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                                alternative: {
+                                    /** Format: date */
+                                    dueOn: string;
+                                    /** @enum {string} */
+                                    counting: "business_days" | "calendar_days";
+                                    /** @enum {string} */
+                                    recess: "suspends" | "runs";
+                                } | null;
                                 excerpt: string | null;
                                 caseId: string | null;
                                 caseTitle: string | null;
@@ -4024,6 +4149,15 @@ export interface operations {
                                 overdue: boolean;
                                 warnings: string[];
                                 officialCalendar: boolean | null;
+                                /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                                alternative: {
+                                    /** Format: date */
+                                    dueOn: string;
+                                    /** @enum {string} */
+                                    counting: "business_days" | "calendar_days";
+                                    /** @enum {string} */
+                                    recess: "suspends" | "runs";
+                                } | null;
                                 excerpt: string | null;
                                 caseId: string | null;
                                 caseTitle: string | null;
@@ -4054,6 +4188,15 @@ export interface operations {
                                 overdue: boolean;
                                 warnings: string[];
                                 officialCalendar: boolean | null;
+                                /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                                alternative: {
+                                    /** Format: date */
+                                    dueOn: string;
+                                    /** @enum {string} */
+                                    counting: "business_days" | "calendar_days";
+                                    /** @enum {string} */
+                                    recess: "suspends" | "runs";
+                                } | null;
                                 excerpt: string | null;
                                 caseId: string | null;
                                 caseTitle: string | null;
@@ -4149,6 +4292,15 @@ export interface operations {
                         }[];
                         warnings: string[];
                         officialCalendar: boolean;
+                        /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                        alternative: {
+                            /** Format: date */
+                            dueOn: string;
+                            /** @enum {string} */
+                            counting: "business_days" | "calendar_days";
+                            /** @enum {string} */
+                            recess: "suspends" | "runs";
+                        } | null;
                     };
                 };
             };
@@ -4202,6 +4354,15 @@ export interface operations {
                         overdue: boolean;
                         warnings: string[];
                         officialCalendar: boolean | null;
+                        /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                        alternative: {
+                            /** Format: date */
+                            dueOn: string;
+                            /** @enum {string} */
+                            counting: "business_days" | "calendar_days";
+                            /** @enum {string} */
+                            recess: "suspends" | "runs";
+                        } | null;
                         excerpt: string | null;
                         caseId: string | null;
                         caseTitle: string | null;
@@ -4241,9 +4402,20 @@ export interface operations {
                                 }[];
                                 warnings: string[];
                                 officialCalendar: boolean;
+                                /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                                alternative: {
+                                    /** Format: date */
+                                    dueOn: string;
+                                    /** @enum {string} */
+                                    counting: "business_days" | "calendar_days";
+                                    /** @enum {string} */
+                                    recess: "suspends" | "runs";
+                                } | null;
                             };
                         } | null;
                         related: {
+                            /** @enum {string} */
+                            relation: "same_notice" | "republication";
                             /** Format: uuid */
                             id: string;
                             title: string;
@@ -4357,6 +4529,15 @@ export interface operations {
                         overdue: boolean;
                         warnings: string[];
                         officialCalendar: boolean | null;
+                        /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                        alternative: {
+                            /** Format: date */
+                            dueOn: string;
+                            /** @enum {string} */
+                            counting: "business_days" | "calendar_days";
+                            /** @enum {string} */
+                            recess: "suspends" | "runs";
+                        } | null;
                         excerpt: string | null;
                         caseId: string | null;
                         caseTitle: string | null;
@@ -4434,6 +4615,15 @@ export interface operations {
                         overdue: boolean;
                         warnings: string[];
                         officialCalendar: boolean | null;
+                        /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                        alternative: {
+                            /** Format: date */
+                            dueOn: string;
+                            /** @enum {string} */
+                            counting: "business_days" | "calendar_days";
+                            /** @enum {string} */
+                            recess: "suspends" | "runs";
+                        } | null;
                         excerpt: string | null;
                         caseId: string | null;
                         caseTitle: string | null;
@@ -4507,6 +4697,15 @@ export interface operations {
                         overdue: boolean;
                         warnings: string[];
                         officialCalendar: boolean | null;
+                        /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                        alternative: {
+                            /** Format: date */
+                            dueOn: string;
+                            /** @enum {string} */
+                            counting: "business_days" | "calendar_days";
+                            /** @enum {string} */
+                            recess: "suspends" | "runs";
+                        } | null;
                         excerpt: string | null;
                         caseId: string | null;
                         caseTitle: string | null;
@@ -4580,6 +4779,15 @@ export interface operations {
                         overdue: boolean;
                         warnings: string[];
                         officialCalendar: boolean | null;
+                        /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                        alternative: {
+                            /** Format: date */
+                            dueOn: string;
+                            /** @enum {string} */
+                            counting: "business_days" | "calendar_days";
+                            /** @enum {string} */
+                            recess: "suspends" | "runs";
+                        } | null;
                         excerpt: string | null;
                         caseId: string | null;
                         caseTitle: string | null;
@@ -4653,6 +4861,15 @@ export interface operations {
                         overdue: boolean;
                         warnings: string[];
                         officialCalendar: boolean | null;
+                        /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                        alternative: {
+                            /** Format: date */
+                            dueOn: string;
+                            /** @enum {string} */
+                            counting: "business_days" | "calendar_days";
+                            /** @enum {string} */
+                            recess: "suspends" | "runs";
+                        } | null;
                         excerpt: string | null;
                         caseId: string | null;
                         caseTitle: string | null;
@@ -5334,6 +5551,7 @@ export interface operations {
                             cnjNumber: string | null;
                             proceedingId: string | null;
                             caseId: string | null;
+                            caseTitle: string | null;
                             /** Format: date */
                             availableOn: string;
                             /** Format: date */
@@ -5413,6 +5631,7 @@ export interface operations {
                         cnjNumber: string | null;
                         proceedingId: string | null;
                         caseId: string | null;
+                        caseTitle: string | null;
                         /** Format: date */
                         availableOn: string;
                         /** Format: date */
@@ -5453,7 +5672,7 @@ export interface operations {
                         }[];
                         history: {
                             /** @enum {string} */
-                            action: "handled" | "unhandled" | "linked" | "rectified" | "cancelled" | "reactivated";
+                            action: "handled" | "unhandled" | "linked" | "unlinked" | "copy_received" | "rectified" | "cancelled" | "reactivated";
                             /** Format: date-time */
                             at: string;
                             userId: string | null;
@@ -5519,6 +5738,7 @@ export interface operations {
                         cnjNumber: string | null;
                         proceedingId: string | null;
                         caseId: string | null;
+                        caseTitle: string | null;
                         /** Format: date */
                         availableOn: string;
                         /** Format: date */
@@ -5559,7 +5779,7 @@ export interface operations {
                         }[];
                         history: {
                             /** @enum {string} */
-                            action: "handled" | "unhandled" | "linked" | "rectified" | "cancelled" | "reactivated";
+                            action: "handled" | "unhandled" | "linked" | "unlinked" | "copy_received" | "rectified" | "cancelled" | "reactivated";
                             /** Format: date-time */
                             at: string;
                             userId: string | null;
@@ -5750,6 +5970,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @enum {string} */
+                        coverage: "oab" | "proceedings_only" | "none";
                         sources: {
                             /** @enum {string} */
                             source: "djen" | "datajud" | "eproc" | "pje";
@@ -5768,6 +5990,7 @@ export interface operations {
                             key: string;
                             /** @enum {string} */
                             status: "ok" | "late" | "failing" | "never_ran";
+                            coveredFrom: string | null;
                             coveredThrough: string | null;
                             lastAttemptAt: string | null;
                             lastSuccessAt: string | null;
@@ -5781,6 +6004,8 @@ export interface operations {
                             id: string;
                             /** @enum {string} */
                             source: "djen" | "datajud" | "eproc" | "pje";
+                            /** @enum {string} */
+                            kind: "unreadable" | "missing";
                             externalKey: string;
                             reason: string;
                             raw: string;
@@ -6966,6 +7191,8 @@ export interface operations {
                             } | null;
                             createdAt: string;
                             updatedAt: string;
+                            caseTitle: string | null;
+                            clientName: string | null;
                         }[];
                         total: number;
                         page: number;
@@ -7604,8 +7831,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        version: number;
-                        approved: boolean;
                         html: string;
                         missingFields: {
                             /** @enum {string} */
@@ -7613,6 +7838,8 @@ export interface operations {
                             label: string;
                             reason: string;
                         }[];
+                        version: number;
+                        approved: boolean;
                     };
                 };
             };
@@ -7656,6 +7883,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewDocumentText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    content: string;
+                    caseId?: string | null;
+                    clientId?: string | null;
+                    proceedingId?: string | null;
+                    oabRegistrationId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        html: string;
+                        missingFields: {
+                            /** @enum {string} */
+                            field: "cliente.nome" | "cliente.documento" | "cliente.rg" | "cliente.nacionalidade" | "cliente.estado_civil" | "cliente.profissao" | "cliente.endereco" | "cliente.email" | "cliente.telefone" | "cliente.qualificacao" | "caso.titulo" | "processo.numero" | "processo.tribunal" | "advogado.nome" | "advogado.oab" | "escritorio.nome" | "data.hoje" | "data.extenso";
+                            label: string;
+                            reason: string;
+                        }[];
+                    };
                 };
             };
             /** @description Default Response */
@@ -7971,6 +8254,7 @@ export interface operations {
             query?: {
                 page?: number;
                 pageSize?: number;
+                query?: string;
                 caseId?: string;
                 clientId?: string;
             };
@@ -7999,6 +8283,8 @@ export interface operations {
                             /** Format: uuid */
                             uploadedByUserId: string;
                             createdAt: string;
+                            caseTitle: string | null;
+                            clientName: string | null;
                         }[];
                         total: number;
                         page: number;
@@ -8294,6 +8580,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Gere uma por formulário e mantenha ao reenviar: a repetição devolve o registro original. A mesma chave com dados diferentes é recusada
+                     */
+                    idempotencyKey: string;
                     /** Format: uuid */
                     clientId: string;
                     /** @default null */
@@ -8616,6 +8907,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Gere uma por formulário e mantenha ao reenviar: a repetição devolve o registro original. A mesma chave com dados diferentes é recusada
+                     */
+                    idempotencyKey: string;
                     /** @description Valor inteiro em centavos: R$ 10,50 é 1050 */
                     baseCents: number;
                     /** Format: date */
@@ -8680,6 +8976,64 @@ export interface operations {
                                 reversedAt: string | null;
                                 reversalReason: string | null;
                             }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewFeeAgreementClosing: {
+        parameters: {
+            query: {
+                endsOn: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date
+                         * @description Fim que vai valer: o do contrato, se for antes do pedido
+                         */
+                        endsOn: string;
+                        cancelledCents: number;
+                        installments: {
+                            /** Format: uuid */
+                            id: string;
+                            description: string;
+                            /** Format: date */
+                            dueOn: string;
+                            /** @description Quanto falta receber */
+                            openCents: number;
                         }[];
                     };
                 };
@@ -9028,7 +9382,7 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Gere uma por formulário e mantenha ao reenviar
+                     * @description Gere uma por formulário e mantenha ao reenviar: a repetição devolve o registro original. A mesma chave com dados diferentes é recusada
                      */
                     idempotencyKey: string;
                     /** @description Valor inteiro em centavos: R$ 10,50 é 1050 */
@@ -9321,6 +9675,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Gere uma por formulário e mantenha ao reenviar: a repetição devolve o registro original. A mesma chave com dados diferentes é recusada
+                     */
+                    idempotencyKey: string;
                     description: string;
                     /** @description Valor inteiro em centavos: R$ 10,50 é 1050 */
                     amountCents: number;
@@ -9463,7 +9822,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            category: "deadline" | "notice" | "court_sync" | "appointment" | "document";
+                            category: "deadline" | "notice" | "court_sync" | "appointment" | "document" | "movement" | "system";
                             title: string;
                             body: string | null;
                             path: string;
@@ -9738,7 +10097,7 @@ export interface operations {
                         email: boolean;
                         push: boolean;
                         /** @enum {string} */
-                        category: "deadline" | "notice" | "court_sync" | "appointment" | "document" | "digest";
+                        category: "deadline" | "notice" | "court_sync" | "appointment" | "document" | "movement" | "system" | "digest";
                         inAppLocked: boolean;
                     }[];
                 };
@@ -9768,7 +10127,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                category: "deadline" | "notice" | "court_sync" | "appointment" | "document" | "digest";
+                category: "deadline" | "notice" | "court_sync" | "appointment" | "document" | "movement" | "system" | "digest";
             };
             cookie?: never;
         };
@@ -9849,6 +10208,51 @@ export interface operations {
             };
         };
     };
+    listPushSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @description SHA-256 do `endpoint` da inscrição, em hexadecimal, para a tela achar este aparelho. */
+                        endpointHash: string;
+                        service: string | null;
+                        createdAt: string;
+                    }[];
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     addPushSubscription: {
         parameters: {
             query?: never;
@@ -9901,6 +10305,44 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removePushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -10026,6 +10468,107 @@ export interface operations {
                         status: "ok" | "degraded";
                         detail?: string;
                     }[];
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listFailedTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        module: string;
+                        task: string;
+                        failedAt: string;
+                    }[];
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retryFailedTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        retried: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

@@ -11,7 +11,7 @@ afterAll(() => database?.close());
 
 test("no banco, agente de IA só insere nas tabelas desta lista", () => {
 	const insertable = moduleDatabases.flatMap(({ name, agentInsertable }) =>
-		(agentInsertable ?? []).map((table) => `${name}.${table}`),
+		Object.keys(agentInsertable ?? {}).map((table) => `${name}.${table}`),
 	);
 	expect(insertable.sort()).toEqual([
 		"agenda.appointments",

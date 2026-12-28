@@ -31,6 +31,7 @@ import {
 import { formatCents } from "./money.ts";
 import { assertPastOrToday, assertPlausible, formatDate } from "./months.ts";
 import { assertFinanceAccess, type Shared, textFor } from "./shared.ts";
+import { type Submission, submitOnce } from "./submissions.ts";
 
 type Installment = typeof installments.$inferSelect;
 type Payment = typeof payments.$inferSelect;
@@ -48,9 +49,7 @@ export const overdueWhere = (today: CivilDate) =>
 
 export type InstallmentFilter = "receivable" | "overdue" | "paid" | "cancelled";
 
-export interface NewPayment {
-	/** Gerado pela tela a cada formulário: reenviar o mesmo não recebe duas vezes. */
-	idempotencyKey: string;
+export interface NewPayment extends Submission {
 	amountCents: number;
 	receivedOn: CivilDate;
 	method: (typeof paymentMethods)[number];
@@ -293,47 +292,47 @@ export function createInstallments(shared: Shared) {
 			assertFinanceAccess(ctx);
 			const { userId } = ctx.actor;
 			assertPastOrToday(data.receivedOn, shared.today());
-			const payment = await db.run(ctx, async ({ tx, audit }) => {
-				const before = await lock(tx, id);
-				const [earlier] = await tx
+			const { idempotencyKey: _, ...details } = data;
+			const payment = await db.run(ctx, async (uow) => {
+				const { tx, audit } = uow;
+				const paymentId = await submitOnce(
+					uow,
+					ctx,
+					`payment:${id}`,
+					data,
+					async (newId) => {
+						const before = await lock(tx, id);
+						assertOpen(before);
+						const open = before.amountCents - before.paidCents;
+						if (data.amountCents > open) {
+							throw new AppError(
+								"unprocessable",
+								`O valor passa do que falta nesta parcela (${formatCents(open)}).`,
+								{ openCents: open },
+							);
+						}
+						await tx.insert(payments).values({
+							...details,
+							id: newId,
+							tenantId: ctx.tenantId,
+							installmentId: id,
+							createdByUserId: userId,
+						});
+						await savePaid(tx, before, before.paidCents + data.amountCents);
+						await audit({
+							action: "payment.registered",
+							entityType: "payment",
+							entityId: newId,
+							summary: `Pagamento de ${formatCents(data.amountCents)} recebido em ${formatDate(data.receivedOn)}.`,
+						});
+					},
+				);
+				const [row] = await tx
 					.select()
 					.from(payments)
-					.where(eq(payments.idempotencyKey, data.idempotencyKey));
-				if (earlier) {
-					if (isSamePayment(earlier, id, data)) return earlier;
-					throw keyReused();
-				}
-				assertOpen(before);
-				const open = before.amountCents - before.paidCents;
-				if (data.amountCents > open) {
-					throw new AppError(
-						"unprocessable",
-						`O valor passa do que falta nesta parcela (${formatCents(open)}).`,
-						{ openCents: open },
-					);
-				}
-				const [created] = await tx
-					.insert(payments)
-					.values({
-						...data,
-						tenantId: ctx.tenantId,
-						installmentId: id,
-						createdByUserId: userId,
-					})
-					// A trava é por parcela: a mesma chave em outra parcela, ao mesmo tempo, só para aqui.
-					.onConflictDoNothing({
-						target: [payments.tenantId, payments.idempotencyKey],
-					})
-					.returning();
-				if (!created) throw keyReused();
-				await savePaid(tx, before, before.paidCents + data.amountCents);
-				await audit({
-					action: "payment.registered",
-					entityType: "payment",
-					entityId: created.id,
-					summary: `Pagamento de ${formatCents(data.amountCents)} recebido em ${formatDate(data.receivedOn)}.`,
-				});
-				return created;
+					.where(eq(payments.id, paymentId));
+				if (!row) throw notFound("Pagamento");
+				return row;
 			});
 			return {
 				payment: paymentView(payment),
@@ -430,27 +429,6 @@ export function createInstallments(shared: Shared) {
 			return { items, total, page, pageSize };
 		},
 	};
-}
-
-function isSamePayment(
-	earlier: Payment,
-	installmentId: string,
-	data: NewPayment,
-): boolean {
-	return (
-		earlier.installmentId === installmentId &&
-		earlier.amountCents === data.amountCents &&
-		earlier.receivedOn === data.receivedOn &&
-		earlier.method === data.method &&
-		earlier.notes === data.notes
-	);
-}
-
-function keyReused(): AppError {
-	return new AppError(
-		"conflict",
-		"Este envio já registrou outro pagamento. Atualize a tela antes de lançar de novo.",
-	);
 }
 
 export function paymentView(payment: Payment) {

@@ -10,9 +10,21 @@ import { z } from "zod";
 import type { Monitor } from "./core/monitor.ts";
 import {
 	type NoticeService,
+	type NoticeView,
 	textFor,
 	toSummary,
 } from "./core/notice-service.ts";
+
+/** Publicação sem caso: o agente só sabe que ela existe. */
+const existenceOf = ({ notice }: NoticeView) => ({
+	id: notice.id,
+	courtCode: notice.courtCode,
+	availableOn: notice.availableOn,
+	publishedOn: notice.publishedOn,
+	handled: notice.handledAt !== null,
+	status: notice.status,
+	withheld: notice.text,
+});
 
 const MAX_ITEMS = 20;
 const MAX_TEXT = 12_000;
@@ -49,7 +61,7 @@ export function courtTools(input: {
 			name: "list_court_notices",
 			title: "Listar publicações dos tribunais",
 			description:
-				"Lista publicações e intimações do DJEN, das mais novas para as mais antigas. Use para saber o que chegou ou o que falta tratar (handled=false). Traz só um trecho; o texto está em get_court_notice. Não marca como tratada nem dá ciência. Se `freshness.reliable` for falso, avise a pessoa que a lista pode estar incompleta.",
+				"Lista publicações e intimações do DJEN, das mais novas para as mais antigas. Use para saber o que chegou ou o que falta tratar (handled=false). Traz só um trecho; o texto está em get_court_notice. Não marca como tratada nem dá ciência. Publicação ainda sem caso vem só com datas e tribunal (`withheld` diz por quê) e fica fora da busca por texto: se `unlinkedNotSearched` for verdadeiro, conte isso à pessoa. Se `freshness.reliable` for falso, avise a pessoa que a lista pode estar incompleta.",
 			effect: "read",
 			input: z.object({
 				handled: z
@@ -71,18 +83,23 @@ export function courtTools(input: {
 			}),
 			async run(ctx, { limit, court, caseId, ...filter }) {
 				if (caseId) await cases.require(ctx, caseId);
-				const { rows, more } = await notices.list(
+				const { items, more, unsearched } = await notices.list(
 					ctx,
 					{ ...filter, caseId, courtCode: court },
 					limit,
 				);
 				return {
-					notices: rows.map((row) => ({
-						...toSummary(ctx, row),
-						status: row.status,
-						republication: row.republicationOf !== null,
-					})),
+					notices: items.map((item) =>
+						item.withheld
+							? existenceOf(item)
+							: {
+									...toSummary(ctx, item.notice),
+									status: item.notice.status,
+									republication: item.notice.republicationOf !== null,
+								},
+					),
 					more,
+					unlinkedNotSearched: unsearched,
 					freshness: await currentFreshness(ctx),
 				};
 			},
@@ -103,7 +120,9 @@ export function courtTools(input: {
 					.describe("Para continuar um texto longo, use `nextOffset`"),
 			}),
 			async run(ctx, { id, offset }) {
-				const { notice, history } = await notices.get(ctx, id);
+				const detail = await notices.get(ctx, id);
+				if (detail.withheld) return existenceOf(detail);
+				const { notice, history } = detail;
 				const text = textFor(ctx, notice.text);
 				const end = offset + MAX_TEXT;
 				const { excerpt: _, ...summary } = toSummary(ctx, notice);
@@ -117,7 +136,12 @@ export function courtTools(input: {
 					dateWarnings: notice.dateWarnings,
 					changedByCourt: history
 						.filter(({ action }) =>
-							["rectified", "cancelled", "reactivated"].includes(action),
+							[
+								"rectified",
+								"cancelled",
+								"reactivated",
+								"copy_received",
+							].includes(action),
 						)
 						.map(({ action, createdAt }) => ({
 							action,
@@ -132,12 +156,12 @@ export function courtTools(input: {
 			name: "get_sync_status",
 			title: "Situação das consultas aos tribunais",
 			description:
-				"Diz se as consultas automáticas ao DJEN e ao DataJud estão em dia. Use antes de afirmar que não há publicação ou andamento novo. Sempre conte à pessoa quando uma fonte estiver atrasada, com falha ou nunca consultada, e que o DataJud costuma estar semanas atrás. Não faz a consulta.",
+				"Diz se as consultas automáticas ao DJEN e ao DataJud estão em dia, e o que elas cobrem: `coverage` `oab` pega qualquer processo da advogada; `proceedings_only` quer dizer que não há OAB cadastrada, e publicação de processo não cadastrado não aparece; `none`, que nada é consultado. Use antes de afirmar que não há publicação ou andamento novo. Sempre conte à pessoa quando uma fonte estiver atrasada, com falha ou nunca consultada, e que o DataJud costuma estar semanas atrás. Não faz a consulta.",
 			effect: "read",
 			input: z.object({}),
 			async run(ctx) {
-				const sources = await monitor.status(ctx);
-				return { sources, freshness: freshness(sources) };
+				const { sources, coverage } = await monitor.summary(ctx);
+				return { coverage, sources, freshness: freshness(sources) };
 			},
 		}),
 	];

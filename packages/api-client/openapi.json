@@ -5966,6 +5966,16 @@
 					{
 						"schema": {
 							"type": "string",
+							"format": "uuid",
+							"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+						},
+						"in": "query",
+						"name": "noticeId",
+						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
 							"format": "date",
 							"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 						},
@@ -6063,6 +6073,44 @@
 															"boolean",
 															"null"
 														]
+													},
+													"alternative": {
+														"anyOf": [
+															{
+																"type": "object",
+																"properties": {
+																	"dueOn": {
+																		"type": "string",
+																		"format": "date",
+																		"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+																	},
+																	"counting": {
+																		"type": "string",
+																		"enum": [
+																			"business_days",
+																			"calendar_days"
+																		]
+																	},
+																	"recess": {
+																		"type": "string",
+																		"enum": [
+																			"suspends",
+																			"runs"
+																		]
+																	}
+																},
+																"required": [
+																	"dueOn",
+																	"counting",
+																	"recess"
+																],
+																"additionalProperties": false
+															},
+															{
+																"type": "null"
+															}
+														],
+														"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
 													},
 													"excerpt": {
 														"type": [
@@ -6171,6 +6219,7 @@
 													"overdue",
 													"warnings",
 													"officialCalendar",
+													"alternative",
 													"excerpt",
 													"caseId",
 													"caseTitle",
@@ -6267,6 +6316,20 @@
 									},
 									"caseId": {
 										"default": null,
+										"anyOf": [
+											{
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"noticeId": {
+										"default": null,
+										"description": "Publicação que deu origem ao prazo.",
 										"anyOf": [
 											{
 												"type": "string",
@@ -6411,6 +6474,44 @@
 												"null"
 											]
 										},
+										"alternative": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"dueOn": {
+															"type": "string",
+															"format": "date",
+															"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+														},
+														"counting": {
+															"type": "string",
+															"enum": [
+																"business_days",
+																"calendar_days"
+															]
+														},
+														"recess": {
+															"type": "string",
+															"enum": [
+																"suspends",
+																"runs"
+															]
+														}
+													},
+													"required": [
+														"dueOn",
+														"counting",
+														"recess"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											],
+											"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+										},
 										"excerpt": {
 											"type": [
 												"string",
@@ -6518,6 +6619,7 @@
 										"overdue",
 										"warnings",
 										"officialCalendar",
+										"alternative",
 										"excerpt",
 										"caseId",
 										"caseTitle",
@@ -6646,6 +6748,44 @@
 																	"null"
 																]
 															},
+															"alternative": {
+																"anyOf": [
+																	{
+																		"type": "object",
+																		"properties": {
+																			"dueOn": {
+																				"type": "string",
+																				"format": "date",
+																				"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+																			},
+																			"counting": {
+																				"type": "string",
+																				"enum": [
+																					"business_days",
+																					"calendar_days"
+																				]
+																			},
+																			"recess": {
+																				"type": "string",
+																				"enum": [
+																					"suspends",
+																					"runs"
+																				]
+																			}
+																		},
+																		"required": [
+																			"dueOn",
+																			"counting",
+																			"recess"
+																		],
+																		"additionalProperties": false
+																	},
+																	{
+																		"type": "null"
+																	}
+																],
+																"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+															},
 															"excerpt": {
 																"type": [
 																	"string",
@@ -6753,6 +6893,7 @@
 															"overdue",
 															"warnings",
 															"officialCalendar",
+															"alternative",
 															"excerpt",
 															"caseId",
 															"caseTitle",
@@ -6843,6 +6984,44 @@
 																	"null"
 																]
 															},
+															"alternative": {
+																"anyOf": [
+																	{
+																		"type": "object",
+																		"properties": {
+																			"dueOn": {
+																				"type": "string",
+																				"format": "date",
+																				"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+																			},
+																			"counting": {
+																				"type": "string",
+																				"enum": [
+																					"business_days",
+																					"calendar_days"
+																				]
+																			},
+																			"recess": {
+																				"type": "string",
+																				"enum": [
+																					"suspends",
+																					"runs"
+																				]
+																			}
+																		},
+																		"required": [
+																			"dueOn",
+																			"counting",
+																			"recess"
+																		],
+																		"additionalProperties": false
+																	},
+																	{
+																		"type": "null"
+																	}
+																],
+																"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+															},
 															"excerpt": {
 																"type": [
 																	"string",
@@ -6950,6 +7129,7 @@
 															"overdue",
 															"warnings",
 															"officialCalendar",
+															"alternative",
 															"excerpt",
 															"caseId",
 															"caseTitle",
@@ -7040,6 +7220,44 @@
 																	"null"
 																]
 															},
+															"alternative": {
+																"anyOf": [
+																	{
+																		"type": "object",
+																		"properties": {
+																			"dueOn": {
+																				"type": "string",
+																				"format": "date",
+																				"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+																			},
+																			"counting": {
+																				"type": "string",
+																				"enum": [
+																					"business_days",
+																					"calendar_days"
+																				]
+																			},
+																			"recess": {
+																				"type": "string",
+																				"enum": [
+																					"suspends",
+																					"runs"
+																				]
+																			}
+																		},
+																		"required": [
+																			"dueOn",
+																			"counting",
+																			"recess"
+																		],
+																		"additionalProperties": false
+																	},
+																	{
+																		"type": "null"
+																	}
+																],
+																"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+															},
 															"excerpt": {
 																"type": [
 																	"string",
@@ -7147,6 +7365,7 @@
 															"overdue",
 															"warnings",
 															"officialCalendar",
+															"alternative",
 															"excerpt",
 															"caseId",
 															"caseTitle",
@@ -7237,6 +7456,44 @@
 																	"null"
 																]
 															},
+															"alternative": {
+																"anyOf": [
+																	{
+																		"type": "object",
+																		"properties": {
+																			"dueOn": {
+																				"type": "string",
+																				"format": "date",
+																				"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+																			},
+																			"counting": {
+																				"type": "string",
+																				"enum": [
+																					"business_days",
+																					"calendar_days"
+																				]
+																			},
+																			"recess": {
+																				"type": "string",
+																				"enum": [
+																					"suspends",
+																					"runs"
+																				]
+																			}
+																		},
+																		"required": [
+																			"dueOn",
+																			"counting",
+																			"recess"
+																		],
+																		"additionalProperties": false
+																	},
+																	{
+																		"type": "null"
+																	}
+																],
+																"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+															},
 															"excerpt": {
 																"type": [
 																	"string",
@@ -7344,6 +7601,7 @@
 															"overdue",
 															"warnings",
 															"officialCalendar",
+															"alternative",
 															"excerpt",
 															"caseId",
 															"caseTitle",
@@ -7524,6 +7782,44 @@
 										},
 										"officialCalendar": {
 											"type": "boolean"
+										},
+										"alternative": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"dueOn": {
+															"type": "string",
+															"format": "date",
+															"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+														},
+														"counting": {
+															"type": "string",
+															"enum": [
+																"business_days",
+																"calendar_days"
+															]
+														},
+														"recess": {
+															"type": "string",
+															"enum": [
+																"suspends",
+																"runs"
+															]
+														}
+													},
+													"required": [
+														"dueOn",
+														"counting",
+														"recess"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											],
+											"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
 										}
 									},
 									"required": [
@@ -7532,7 +7828,8 @@
 										"dueOn",
 										"skipped",
 										"warnings",
-										"officialCalendar"
+										"officialCalendar",
+										"alternative"
 									],
 									"additionalProperties": false
 								}
@@ -7643,6 +7940,44 @@
 												"boolean",
 												"null"
 											]
+										},
+										"alternative": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"dueOn": {
+															"type": "string",
+															"format": "date",
+															"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+														},
+														"counting": {
+															"type": "string",
+															"enum": [
+																"business_days",
+																"calendar_days"
+															]
+														},
+														"recess": {
+															"type": "string",
+															"enum": [
+																"suspends",
+																"runs"
+															]
+														}
+													},
+													"required": [
+														"dueOn",
+														"counting",
+														"recess"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											],
+											"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
 										},
 										"excerpt": {
 											"type": [
@@ -7871,6 +8206,44 @@
 																},
 																"officialCalendar": {
 																	"type": "boolean"
+																},
+																"alternative": {
+																	"anyOf": [
+																		{
+																			"type": "object",
+																			"properties": {
+																				"dueOn": {
+																					"type": "string",
+																					"format": "date",
+																					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+																				},
+																				"counting": {
+																					"type": "string",
+																					"enum": [
+																						"business_days",
+																						"calendar_days"
+																					]
+																				},
+																				"recess": {
+																					"type": "string",
+																					"enum": [
+																						"suspends",
+																						"runs"
+																					]
+																				}
+																			},
+																			"required": [
+																				"dueOn",
+																				"counting",
+																				"recess"
+																			],
+																			"additionalProperties": false
+																		},
+																		{
+																			"type": "null"
+																		}
+																	],
+																	"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
 																}
 															},
 															"required": [
@@ -7879,7 +8252,8 @@
 																"dueOn",
 																"skipped",
 																"warnings",
-																"officialCalendar"
+																"officialCalendar",
+																"alternative"
 															],
 															"additionalProperties": false
 														}
@@ -7900,6 +8274,13 @@
 											"items": {
 												"type": "object",
 												"properties": {
+													"relation": {
+														"type": "string",
+														"enum": [
+															"same_notice",
+															"republication"
+														]
+													},
 													"id": {
 														"type": "string",
 														"format": "uuid",
@@ -7924,6 +8305,7 @@
 													}
 												},
 												"required": [
+													"relation",
 													"id",
 													"title",
 													"status",
@@ -8022,6 +8404,7 @@
 										"overdue",
 										"warnings",
 										"officialCalendar",
+										"alternative",
 										"excerpt",
 										"caseId",
 										"caseTitle",
@@ -8259,6 +8642,44 @@
 												"null"
 											]
 										},
+										"alternative": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"dueOn": {
+															"type": "string",
+															"format": "date",
+															"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+														},
+														"counting": {
+															"type": "string",
+															"enum": [
+																"business_days",
+																"calendar_days"
+															]
+														},
+														"recess": {
+															"type": "string",
+															"enum": [
+																"suspends",
+																"runs"
+															]
+														}
+													},
+													"required": [
+														"dueOn",
+														"counting",
+														"recess"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											],
+											"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+										},
 										"excerpt": {
 											"type": [
 												"string",
@@ -8366,6 +8787,7 @@
 										"overdue",
 										"warnings",
 										"officialCalendar",
+										"alternative",
 										"excerpt",
 										"caseId",
 										"caseTitle",
@@ -8515,6 +8937,44 @@
 												"null"
 											]
 										},
+										"alternative": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"dueOn": {
+															"type": "string",
+															"format": "date",
+															"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+														},
+														"counting": {
+															"type": "string",
+															"enum": [
+																"business_days",
+																"calendar_days"
+															]
+														},
+														"recess": {
+															"type": "string",
+															"enum": [
+																"suspends",
+																"runs"
+															]
+														}
+													},
+													"required": [
+														"dueOn",
+														"counting",
+														"recess"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											],
+											"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+										},
 										"excerpt": {
 											"type": [
 												"string",
@@ -8622,6 +9082,7 @@
 										"overdue",
 										"warnings",
 										"officialCalendar",
+										"alternative",
 										"excerpt",
 										"caseId",
 										"caseTitle",
@@ -8769,6 +9230,44 @@
 												"null"
 											]
 										},
+										"alternative": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"dueOn": {
+															"type": "string",
+															"format": "date",
+															"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+														},
+														"counting": {
+															"type": "string",
+															"enum": [
+																"business_days",
+																"calendar_days"
+															]
+														},
+														"recess": {
+															"type": "string",
+															"enum": [
+																"suspends",
+																"runs"
+															]
+														}
+													},
+													"required": [
+														"dueOn",
+														"counting",
+														"recess"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											],
+											"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+										},
 										"excerpt": {
 											"type": [
 												"string",
@@ -8876,6 +9375,7 @@
 										"overdue",
 										"warnings",
 										"officialCalendar",
+										"alternative",
 										"excerpt",
 										"caseId",
 										"caseTitle",
@@ -9024,6 +9524,44 @@
 												"null"
 											]
 										},
+										"alternative": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"dueOn": {
+															"type": "string",
+															"format": "date",
+															"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+														},
+														"counting": {
+															"type": "string",
+															"enum": [
+																"business_days",
+																"calendar_days"
+															]
+														},
+														"recess": {
+															"type": "string",
+															"enum": [
+																"suspends",
+																"runs"
+															]
+														}
+													},
+													"required": [
+														"dueOn",
+														"counting",
+														"recess"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											],
+											"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+										},
 										"excerpt": {
 											"type": [
 												"string",
@@ -9131,6 +9669,7 @@
 										"overdue",
 										"warnings",
 										"officialCalendar",
+										"alternative",
 										"excerpt",
 										"caseId",
 										"caseTitle",
@@ -9278,6 +9817,44 @@
 												"null"
 											]
 										},
+										"alternative": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"dueOn": {
+															"type": "string",
+															"format": "date",
+															"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+														},
+														"counting": {
+															"type": "string",
+															"enum": [
+																"business_days",
+																"calendar_days"
+															]
+														},
+														"recess": {
+															"type": "string",
+															"enum": [
+																"suspends",
+																"runs"
+															]
+														}
+													},
+													"required": [
+														"dueOn",
+														"counting",
+														"recess"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											],
+											"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+										},
 										"excerpt": {
 											"type": [
 												"string",
@@ -9385,6 +9962,7 @@
 										"overdue",
 										"warnings",
 										"officialCalendar",
+										"alternative",
 										"excerpt",
 										"caseId",
 										"caseTitle",
@@ -11296,6 +11874,12 @@
 															}
 														]
 													},
+													"caseTitle": {
+														"type": [
+															"string",
+															"null"
+														]
+													},
 													"availableOn": {
 														"type": "string",
 														"format": "date",
@@ -11345,6 +11929,7 @@
 													"cnjNumber",
 													"proceedingId",
 													"caseId",
+													"caseTitle",
 													"availableOn",
 													"publishedOn",
 													"kind",
@@ -11546,6 +12131,12 @@
 												}
 											]
 										},
+										"caseTitle": {
+											"type": [
+												"string",
+												"null"
+											]
+										},
 										"availableOn": {
 											"type": "string",
 											"format": "date",
@@ -11787,6 +12378,8 @@
 															"handled",
 															"unhandled",
 															"linked",
+															"unlinked",
+															"copy_received",
 															"rectified",
 															"cancelled",
 															"reactivated"
@@ -11877,6 +12470,7 @@
 										"cnjNumber",
 										"proceedingId",
 										"caseId",
+										"caseTitle",
 										"availableOn",
 										"publishedOn",
 										"kind",
@@ -12005,6 +12599,12 @@
 												}
 											]
 										},
+										"caseTitle": {
+											"type": [
+												"string",
+												"null"
+											]
+										},
 										"availableOn": {
 											"type": "string",
 											"format": "date",
@@ -12246,6 +12846,8 @@
 															"handled",
 															"unhandled",
 															"linked",
+															"unlinked",
+															"copy_received",
 															"rectified",
 															"cancelled",
 															"reactivated"
@@ -12336,6 +12938,7 @@
 										"cnjNumber",
 										"proceedingId",
 										"caseId",
+										"caseTitle",
 										"availableOn",
 										"publishedOn",
 										"kind",
@@ -12634,6 +13237,14 @@
 								"schema": {
 									"type": "object",
 									"properties": {
+										"coverage": {
+											"type": "string",
+											"enum": [
+												"oab",
+												"proceedings_only",
+												"none"
+											]
+										},
 										"sources": {
 											"type": "array",
 											"items": {
@@ -12723,6 +13334,18 @@
 															"never_ran"
 														]
 													},
+													"coveredFrom": {
+														"anyOf": [
+															{
+																"type": "string",
+																"format": "date",
+																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+															},
+															{
+																"type": "null"
+															}
+														]
+													},
 													"coveredThrough": {
 														"anyOf": [
 															{
@@ -12789,6 +13412,7 @@
 													"kind",
 													"key",
 													"status",
+													"coveredFrom",
 													"coveredThrough",
 													"lastAttemptAt",
 													"lastSuccessAt",
@@ -12818,6 +13442,13 @@
 															"pje"
 														]
 													},
+													"kind": {
+														"type": "string",
+														"enum": [
+															"unreadable",
+															"missing"
+														]
+													},
 													"externalKey": {
 														"type": "string"
 													},
@@ -12836,6 +13467,7 @@
 												"required": [
 													"id",
 													"source",
+													"kind",
 													"externalKey",
 													"reason",
 													"raw",
@@ -12846,6 +13478,7 @@
 										}
 									},
 									"required": [
+										"coverage",
 										"sources",
 										"targets",
 										"problems"
@@ -12932,7 +13565,7 @@
 		"/courts/sync/problems/{id}/resolve": {
 			"post": {
 				"operationId": "resolveCourtSyncProblem",
-				"summary": "Diz que uma pessoa conferiu um registro ilegível",
+				"summary": "Diz que uma pessoa conferiu uma pendência das consultas",
 				"tags": [
 					"courts"
 				],
@@ -16366,6 +16999,18 @@
 													},
 													"updatedAt": {
 														"type": "string"
+													},
+													"caseTitle": {
+														"type": [
+															"string",
+															"null"
+														]
+													},
+													"clientName": {
+														"type": [
+															"string",
+															"null"
+														]
 													}
 												},
 												"required": [
@@ -16383,7 +17028,9 @@
 													"approval",
 													"filing",
 													"createdAt",
-													"updatedAt"
+													"updatedAt",
+													"caseTitle",
+													"clientName"
 												],
 												"additionalProperties": false
 											}
@@ -17893,14 +18540,6 @@
 								"schema": {
 									"type": "object",
 									"properties": {
-										"version": {
-											"type": "integer",
-											"minimum": -9007199254740991,
-											"maximum": 9007199254740991
-										},
-										"approved": {
-											"type": "boolean"
-										},
 										"html": {
 											"type": "string"
 										},
@@ -17946,13 +18585,21 @@
 												],
 												"additionalProperties": false
 											}
+										},
+										"version": {
+											"type": "integer",
+											"minimum": -9007199254740991,
+											"maximum": 9007199254740991
+										},
+										"approved": {
+											"type": "boolean"
 										}
 									},
 									"required": [
-										"version",
-										"approved",
 										"html",
-										"missingFields"
+										"missingFields",
+										"version",
+										"approved"
 									],
 									"additionalProperties": false
 								}
@@ -18020,6 +18667,167 @@
 									"type": "string",
 									"format": "binary",
 									"description": "Conteúdo do arquivo"
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/documents/preview": {
+			"post": {
+				"operationId": "previewDocumentText",
+				"summary": "Prévia de um texto que ainda não foi salvo",
+				"tags": [
+					"documents"
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string",
+										"maxLength": 300000
+									},
+									"caseId": {
+										"anyOf": [
+											{
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"clientId": {
+										"anyOf": [
+											{
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"proceedingId": {
+										"anyOf": [
+											{
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"oabRegistrationId": {
+										"anyOf": [
+											{
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"content"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"html": {
+											"type": "string"
+										},
+										"missingFields": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"field": {
+														"type": "string",
+														"enum": [
+															"cliente.nome",
+															"cliente.documento",
+															"cliente.rg",
+															"cliente.nacionalidade",
+															"cliente.estado_civil",
+															"cliente.profissao",
+															"cliente.endereco",
+															"cliente.email",
+															"cliente.telefone",
+															"cliente.qualificacao",
+															"caso.titulo",
+															"processo.numero",
+															"processo.tribunal",
+															"advogado.nome",
+															"advogado.oab",
+															"escritorio.nome",
+															"data.hoje",
+															"data.extenso"
+														]
+													},
+													"label": {
+														"type": "string"
+													},
+													"reason": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"field",
+													"label",
+													"reason"
+												],
+												"additionalProperties": false
+											}
+										}
+									},
+									"required": [
+										"html",
+										"missingFields"
+									],
+									"additionalProperties": false
 								}
 							}
 						}
@@ -18642,6 +19450,16 @@
 					{
 						"schema": {
 							"type": "string",
+							"minLength": 1,
+							"maxLength": 100
+						},
+						"in": "query",
+						"name": "query",
+						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
 							"format": "uuid",
 							"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
 						},
@@ -18723,6 +19541,18 @@
 													},
 													"createdAt": {
 														"type": "string"
+													},
+													"caseTitle": {
+														"type": [
+															"string",
+															"null"
+														]
+													},
+													"clientName": {
+														"type": [
+															"string",
+															"null"
+														]
 													}
 												},
 												"required": [
@@ -18734,7 +19564,9 @@
 													"sizeBytes",
 													"sha256",
 													"uploadedByUserId",
-													"createdAt"
+													"createdAt",
+													"caseTitle",
+													"clientName"
 												],
 												"additionalProperties": false
 											}
@@ -19412,6 +20244,12 @@
 							"schema": {
 								"type": "object",
 								"properties": {
+									"idempotencyKey": {
+										"type": "string",
+										"format": "uuid",
+										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+										"description": "Gere uma por formulário e mantenha ao reenviar: a repetição devolve o registro original. A mesma chave com dados diferentes é recusada"
+									},
 									"clientId": {
 										"type": "string",
 										"format": "uuid",
@@ -19575,6 +20413,7 @@
 									}
 								},
 								"required": [
+									"idempotencyKey",
 									"clientId",
 									"description",
 									"terms"
@@ -20671,6 +21510,12 @@
 							"schema": {
 								"type": "object",
 								"properties": {
+									"idempotencyKey": {
+										"type": "string",
+										"format": "uuid",
+										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+										"description": "Gere uma por formulário e mantenha ao reenviar: a repetição devolve o registro original. A mesma chave com dados diferentes é recusada"
+									},
 									"baseCents": {
 										"type": "integer",
 										"minimum": 1,
@@ -20684,6 +21529,7 @@
 									}
 								},
 								"required": [
+									"idempotencyKey",
 									"baseCents",
 									"dueOn"
 								]
@@ -21039,6 +21885,122 @@
 				}
 			}
 		},
+		"/finance/agreements/{id}/closing-preview": {
+			"get": {
+				"operationId": "previewFeeAgreementClosing",
+				"summary": "Mostra o que seria cancelado ao encerrar o contrato",
+				"tags": [
+					"finance"
+				],
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "date",
+							"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+						},
+						"in": "query",
+						"name": "endsOn",
+						"required": true
+					},
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+						},
+						"in": "path",
+						"name": "id",
+						"required": true
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"endsOn": {
+											"type": "string",
+											"format": "date",
+											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+											"description": "Fim que vai valer: o do contrato, se for antes do pedido"
+										},
+										"cancelledCents": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 9007199254740991
+										},
+										"installments": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"format": "uuid",
+														"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+													},
+													"description": {
+														"type": "string"
+													},
+													"dueOn": {
+														"type": "string",
+														"format": "date",
+														"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+													},
+													"openCents": {
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 9007199254740991,
+														"description": "Quanto falta receber"
+													}
+												},
+												"required": [
+													"id",
+													"description",
+													"dueOn",
+													"openCents"
+												],
+												"additionalProperties": false
+											}
+										}
+									},
+									"required": [
+										"endsOn",
+										"cancelledCents",
+										"installments"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/finance/agreements/{id}/close": {
 			"post": {
 				"operationId": "closeFeeAgreement",
@@ -21046,7 +22008,7 @@
 				"tags": [
 					"finance"
 				],
-				"description": "Cancela as parcelas em aberto que vencem depois de `endsOn`. As que vencem até esse dia continuam devidas.",
+				"description": "Cancela as parcelas em aberto previstas para depois de `endsOn`, pelo vencimento original. As anteriores continuam devidas, mesmo adiadas, e êxito já lançado nunca é cancelado. Se o contrato já tinha um fim anterior, ele é mantido. Confira antes em `closing-preview`.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -22076,7 +23038,6 @@
 				"tags": [
 					"finance"
 				],
-				"description": "Repetir o envio com a mesma `idempotencyKey` devolve o pagamento original, sem registrar outro. A mesma chave com dados diferentes é recusada.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -22088,7 +23049,7 @@
 										"type": "string",
 										"format": "uuid",
 										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-										"description": "Gere uma por formulário e mantenha ao reenviar"
+										"description": "Gere uma por formulário e mantenha ao reenviar: a repetição devolve o registro original. A mesma chave com dados diferentes é recusada"
 									},
 									"amountCents": {
 										"type": "integer",
@@ -23042,6 +24003,12 @@
 							"schema": {
 								"type": "object",
 								"properties": {
+									"idempotencyKey": {
+										"type": "string",
+										"format": "uuid",
+										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+										"description": "Gere uma por formulário e mantenha ao reenviar: a repetição devolve o registro original. A mesma chave com dados diferentes é recusada"
+									},
 									"description": {
 										"type": "string",
 										"minLength": 2,
@@ -23090,6 +24057,7 @@
 									}
 								},
 								"required": [
+									"idempotencyKey",
 									"description",
 									"amountCents",
 									"spentOn"
@@ -23456,7 +24424,9 @@
 															"notice",
 															"court_sync",
 															"appointment",
-															"document"
+															"document",
+															"movement",
+															"system"
 														]
 													},
 													"title": {
@@ -23953,6 +24923,8 @@
 													"court_sync",
 													"appointment",
 													"document",
+													"movement",
+													"system",
 													"digest"
 												]
 											},
@@ -24039,6 +25011,8 @@
 								"court_sync",
 								"appointment",
 								"document",
+								"movement",
+								"system",
 								"digest"
 							]
 						},
@@ -24190,6 +25164,75 @@
 					}
 				}
 			},
+			"get": {
+				"operationId": "listPushSubscriptions",
+				"summary": "Aparelhos da pessoa conectada que recebem push",
+				"tags": [
+					"notifications"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											"endpointHash": {
+												"type": "string",
+												"description": "SHA-256 do `endpoint` da inscrição, em hexadecimal, para a tela achar este aparelho."
+											},
+											"service": {
+												"type": [
+													"string",
+													"null"
+												]
+											},
+											"createdAt": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"id",
+											"endpointHash",
+											"service",
+											"createdAt"
+										],
+										"additionalProperties": false
+									}
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
 			"delete": {
 				"operationId": "removePushSubscription",
 				"summary": "Desativa o push neste navegador",
@@ -24205,6 +25248,52 @@
 						},
 						"in": "query",
 						"name": "endpoint",
+						"required": true
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Default Response"
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/notifications/push/subscriptions/{id}": {
+			"delete": {
+				"operationId": "removePushDevice",
+				"summary": "Desativa o push em outro aparelho",
+				"tags": [
+					"notifications"
+				],
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+						},
+						"in": "path",
+						"name": "id",
 						"required": true
 					}
 				],
@@ -24486,12 +25575,12 @@
 				}
 			}
 		},
-		"/health": {
+		"/system/health": {
 			"get": {
 				"operationId": "getModulesHealth",
 				"summary": "Situação de cada módulo",
 				"tags": [
-					"health"
+					"system"
 				],
 				"responses": {
 					"200": {
@@ -24523,6 +25612,143 @@
 										],
 										"additionalProperties": false
 									}
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/system/failed-tasks": {
+			"get": {
+				"operationId": "listFailedTasks",
+				"summary": "Trabalhos internos que esgotaram as tentativas",
+				"tags": [
+					"system"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"module": {
+												"type": "string"
+											},
+											"task": {
+												"type": "string"
+											},
+											"failedAt": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"id",
+											"module",
+											"task",
+											"failedAt"
+										],
+										"additionalProperties": false
+									}
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/system/failed-tasks/retry": {
+			"post": {
+				"operationId": "retryFailedTasks",
+				"summary": "Tenta de novo os trabalhos internos que falharam",
+				"tags": [
+					"system"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"retried": {
+											"type": "integer",
+											"minimum": -9007199254740991,
+											"maximum": 9007199254740991
+										}
+									},
+									"required": [
+										"retried"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
 								}
 							}
 						}

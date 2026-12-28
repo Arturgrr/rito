@@ -30,16 +30,20 @@ export class CircuitBreaker {
 	readonly #threshold: number;
 	readonly #cooldownMs: number;
 	readonly #now: () => number;
+	readonly #isOutage: (error: unknown) => boolean;
 
 	constructor(options: {
 		service: string;
 		threshold?: number;
 		cooldownMs?: number;
+		/** Só estes erros contam como serviço fora do ar. Recusa a um pedido específico não conta. */
+		isOutage?: (error: unknown) => boolean;
 		now?: () => number;
 	}) {
 		this.#service = options.service;
 		this.#threshold = options.threshold ?? 5;
 		this.#cooldownMs = options.cooldownMs ?? 60_000;
+		this.#isOutage = options.isOutage ?? (() => true);
 		this.#now = options.now ?? Date.now;
 	}
 
@@ -60,6 +64,7 @@ export class CircuitBreaker {
 			this.#failures = 0;
 			return result;
 		} catch (error) {
+			if (!this.#isOutage(error)) throw error;
 			this.#failures += 1;
 			if (this.#failures >= this.#threshold) {
 				this.#openUntil = this.#now() + this.#cooldownMs;

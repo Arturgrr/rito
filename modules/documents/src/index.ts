@@ -69,13 +69,21 @@ function createStorage(env: z.output<typeof documentsEnv>): FileStorage | null {
 export const documentsModule = {
 	database: {
 		name: "documents",
-		agentInsertable: ["documents", "document_versions"],
+		agentInsertable: {
+			documents: "created_by_kind = 'agent'",
+			document_versions: "author_kind = 'agent'",
+		},
 	},
 	env: documentsEnv,
 	create({ db, deps, env, logger }) {
 		const storage = createStorage(env);
 		const templates = createTemplateService({ db });
-		const documents = createDocumentService({ db, deps, templates });
+		const documents = createDocumentService({
+			db,
+			deps,
+			templates,
+			logger,
+		});
 		const files = createFileService({ db, deps, logger, storage });
 		return {
 			api: documents.api,

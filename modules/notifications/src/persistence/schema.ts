@@ -25,6 +25,10 @@ export const ALERT_CATEGORIES = [
 	"court_sync",
 	"appointment",
 	"document",
+	/** Andamento novo de processo. */
+	"movement",
+	/** Falha dentro do próprio Rito. */
+	"system",
 ] as const;
 export type AlertCategory = (typeof ALERT_CATEGORIES)[number];
 /** `digest` é o e-mail da manhã; não gera aviso na tela. */
@@ -37,6 +41,8 @@ export const SUBJECT_TYPES = [
 	"notice",
 	"court_source",
 	"document",
+	"proceeding",
+	"system",
 ] as const;
 
 export const DELIVERY_STATUS = [
@@ -68,7 +74,10 @@ export const notifications = notificationsSchema.table(
 		path: text("path").notNull(),
 		subjectType: text("subject_type", { enum: SUBJECT_TYPES }).notNull(),
 		subjectId: text("subject_id").notNull(),
-		/** Vencimento ou início de que o aviso fala. Se mudou, o aviso não vale mais. */
+		/**
+		 * Vencimento ou início de que o aviso fala; se mudou, o aviso não vale mais. Em publicação e documento,
+		 * a hora do fato avisado.
+		 */
 		subjectState: text("subject_state"),
 		/** O aviso é sobre algo que ainda vai acontecer: antes de enviar, confere se continua valendo. */
 		needsRecheck: boolean("needs_recheck").notNull().default(false),
@@ -88,6 +97,26 @@ export const notifications = notificationsSchema.table(
 			.on(table.tenantId, table.userId, table.id)
 			.where(sql`${table.readAt} is null and ${table.inApp}`),
 		index("notifications_subject_idx").on(
+			table.tenantId,
+			table.subjectType,
+			table.subjectId,
+		),
+	],
+);
+
+/** Publicação tratada ou rascunho revisto por uma pessoa. O aviso que chegar atrasado não aparece mais. */
+export const closures = notificationsSchema.table(
+	"closures",
+	{
+		id: idColumn(),
+		tenantId: tenantIdColumn(),
+		subjectType: text("subject_type", { enum: SUBJECT_TYPES }).notNull(),
+		subjectId: text("subject_id").notNull(),
+		closedAt: instant("closed_at").notNull(),
+		...timestamps(),
+	},
+	(table) => [
+		unique("closures_subject_uq").on(
 			table.tenantId,
 			table.subjectType,
 			table.subjectId,

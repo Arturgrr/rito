@@ -86,20 +86,29 @@ async function list(ctx: RequestContext, query = "") {
 
 test("a ação auditada em um módulo chega à trilha com o autor real", async () => {
 	const ctx = asAgent(testContext());
-	await database.forModule("audit").run(ctx, ({ audit }) =>
-		audit({
-			action: "note.created",
-			entityType: "note",
-			entityId: null,
-			summary: "Nota criada.",
-		}),
+	// Quem publica é outro módulo; aqui o evento entra direto na caixa de saída que o teste tem.
+	await database.asOwner(
+		"insert into audit.outbox (tenant_id, name, payload, actor) values ($1, $2, $3, $4)",
+		[
+			ctx.tenantId,
+			auditEntryRecorded.name,
+			{
+				module: "documents",
+				action: "note.created",
+				entityType: "note",
+				entityId: null,
+				summary: "Nota criada.",
+				requestId: ctx.requestId,
+			},
+			ctx.actor,
+		],
 	);
 	await deliverEvents(database, "audit", instance.subscriptions);
 
 	const { body } = await list(testContext({ tenantId: ctx.tenantId }));
 	expect(body.items).toMatchObject([
 		{
-			module: "audit",
+			module: "documents",
 			action: "note.created",
 			entityId: null,
 			actorKind: "agent",

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type {
-	CaseSummary,
-	CasesApi,
-	NoticeSummary,
-	ProceedingSummary,
+import {
+	type CaseSummary,
+	type CasesApi,
+	type NoticeSummary,
+	noticeHandled,
+	type ProceedingSummary,
 } from "@rito/contracts";
 import type { ModuleDb, Transaction } from "@rito/db";
 import {
@@ -11,6 +12,7 @@ import {
 	assertHuman,
 	type CivilDate,
 	hideTaxIds,
+	type Logger,
 	notFound,
 	type RequestContext,
 	systemContext,
@@ -37,8 +39,12 @@ import {
 import type { Clock } from "./clock.ts";
 import type { CourtSecrecy } from "./court-secrecy.ts";
 import { contentHashOf, isSecret, safeLink } from "./djen-client.ts";
-import type { NoticeRow, NoticeStore } from "./notice-store.ts";
-import { toPlainText } from "./plain-text.ts";
+import {
+	type NoticeRow,
+	type NoticeStore,
+	recordLink,
+} from "./notice-store.ts";
+import { normalized, toPlainText } from "./plain-text.ts";
 import { hashOf } from "./unreadable.ts";
 
 export interface NoticeFilter {
@@ -61,11 +67,21 @@ export interface ManualNotice {
 	link: string | null;
 }
 
-export interface NoticeDetail {
+/** `withheld`: o autor só pode saber que a publicação existe, e o resto da linha já vem apagado. */
+export interface NoticeView {
 	notice: NoticeRow;
+	withheld: boolean;
+}
+
+export interface NoticeDetail extends NoticeView {
+	caseTitle: string | null;
 	communications: (typeof noticeCommunications.$inferSelect)[];
 	history: (typeof noticeHistory.$inferSelect)[];
 }
+
+/** O que o agente recebe no lugar do conteúdo de publicação sem caso. */
+export const WITHHELD =
+	"Publicação ainda sem caso, então ninguém disse se o assunto é sigiloso. Peça à pessoa para vincular a publicação a um caso na tela do Rito; depois disso o conteúdo aparece aqui.";
 
 const AGENT_BATCH = 50;
 const AGENT_MAX_SCAN = 1_000;
@@ -78,11 +94,13 @@ export function createNoticeService(input: {
 	store: NoticeStore;
 	secrecy: CourtSecrecy;
 	clock: Clock;
+	logger: Logger;
 }) {
-	const { db, cases, store, secrecy, clock } = input;
+	const { db, cases, store, secrecy, clock, logger } = input;
 
 	/**
-	 * O que este agente de IA pode ver. Se `cases` falhar, o erro sobe e nada aparece: na dúvida, oculta.
+	 * O que este agente de IA pode ver; `null` é nem saber que existe. Se `cases` falhar, o erro sobe e nada
+	 * aparece: na dúvida, oculta.
 	 */
 	function agentVisibility(ctx: RequestContext) {
 		const system = systemContext(ctx.tenantId, "courts.visibility");
@@ -102,52 +120,92 @@ export function createNoticeService(input: {
 					: "unknown";
 			});
 
-		return async (notice: NoticeRow): Promise<boolean> => {
-			if (notice.caseId && !(await caseVisible(notice.caseId))) return false;
+		return async (notice: NoticeRow): Promise<NoticeView | null> => {
+			if (notice.caseId && !(await caseVisible(notice.caseId))) return null;
 			const proceeding = notice.cnjNumber
 				? await cnjVisibility(notice.cnjNumber)
 				: "unknown";
-			if (proceeding === "hidden") return false;
+			if (proceeding === "hidden") return null;
 			// Segredo só aparece depois que o caso foi fechado: se está visível, uma pessoa liberou.
-			return (
-				!notice.secret ||
-				(notice.proceedingId !== null && notice.sealReportedAt !== null)
-			);
+			const released =
+				notice.proceedingId !== null && notice.sealReportedAt !== null;
+			if (notice.secret && !released) return null;
+			return notice.caseId
+				? { notice, withheld: false }
+				: { notice: withhold(notice), withheld: true };
 		};
 	}
 
-	/** Lista só o que o agente pode ver, sem revelar quantas foram ocultadas. */
+	/**
+	 * Lista só o que o agente pode ver, sem revelar quantas foram ocultadas. A busca por texto compara com o que
+	 * ele recebe, já sem CPF: comparar com o original deixaria descobrir o CPF por tentativas.
+	 */
 	async function listForAgent(
 		ctx: RequestContext,
-		filter: NoticeFilter,
+		{ text, ...filter }: NoticeFilter,
 		limit: number,
-	): Promise<{ rows: NoticeRow[]; more: boolean }> {
-		const canSee = agentVisibility(ctx);
-		const rows: NoticeRow[] = [];
+	): Promise<{ items: NoticeView[]; more: boolean; unsearched: boolean }> {
+		const view = agentVisibility(ctx);
+		const items: NoticeView[] = [];
+		let unsearched = false;
 		for (let offset = 0; offset < AGENT_MAX_SCAN; offset += AGENT_BATCH) {
 			const batch = await db.run(ctx, ({ tx }) =>
 				select(tx, filter, AGENT_BATCH, offset),
 			);
 			for (const row of batch) {
-				if (!(await canSee(row))) continue;
-				if (rows.length === limit) return { rows, more: true };
-				rows.push(row);
+				const visible = await view(row);
+				if (!visible) continue;
+				if (text !== undefined) {
+					if (visible.withheld) unsearched = true;
+					if (visible.withheld || !mentions(ctx, visible.notice, text)) {
+						continue;
+					}
+				}
+				if (items.length === limit) return { items, more: true, unsearched };
+				items.push(visible);
 			}
-			if (batch.length < AGENT_BATCH) return { rows, more: false };
+			if (batch.length < AGENT_BATCH) {
+				return { items, more: false, unsearched };
+			}
 		}
-		return { rows, more: true };
+		return { items, more: true, unsearched };
 	}
 
+	/** `unsearched`: há publicação sem caso que a busca por texto não olhou. */
 	async function list(
 		ctx: RequestContext,
 		filter: NoticeFilter,
 		limit: number,
-	) {
+	): Promise<{ items: NoticeView[]; more: boolean; unsearched: boolean }> {
 		if (ctx.actor.kind === "agent") return listForAgent(ctx, filter, limit);
 		const rows = await db.run(ctx, ({ tx }) =>
 			select(tx, filter, limit + 1, 0),
 		);
-		return { rows: rows.slice(0, limit), more: rows.length > limit };
+		return {
+			items: rows
+				.slice(0, limit)
+				.map((notice) => ({ notice, withheld: false })),
+			more: rows.length > limit,
+			unsearched: false,
+		};
+	}
+
+	/** Só enfeita a lista: se `cases` falhar, as publicações aparecem sem o título. */
+	async function caseTitles(
+		ctx: RequestContext,
+		rows: readonly NoticeRow[],
+	): Promise<Map<string, string>> {
+		const ids = new Set(
+			rows.flatMap((row) => (row.caseId ? [row.caseId] : [])),
+		);
+		if (ids.size === 0) return new Map();
+		try {
+			const found = await cases.getByIds(ctx, [...ids]);
+			return new Map(found.map(({ id, title }) => [id, title]));
+		} catch (error) {
+			logger.error({ err: error }, "case titles unavailable");
+			return new Map();
+		}
 	}
 
 	async function requireNotice(tx: Transaction, id: string) {
@@ -163,8 +221,8 @@ export function createNoticeService(input: {
 			ctx: RequestContext,
 			limit: number,
 		): Promise<NoticeSummary[]> {
-			const { rows } = await list(ctx, { handled: false }, limit);
-			return rows.map((row) => toSummary(ctx, row));
+			const { items } = await list(ctx, { handled: false }, limit);
+			return items.map(({ notice }) => toSummary(ctx, notice));
 		},
 
 		async page(
@@ -174,7 +232,7 @@ export function createNoticeService(input: {
 		) {
 			// O total contaria publicação oculta; agente usa `list`.
 			assertHuman(ctx, "notice.page");
-			return db.run(ctx, async ({ tx }) => {
+			const { rows, total } = await db.run(ctx, async ({ tx }) => {
 				const [counted] = await tx
 					.select({ total: count() })
 					.from(notices)
@@ -187,6 +245,13 @@ export function createNoticeService(input: {
 				);
 				return { rows, total: counted?.total ?? 0 };
 			});
+			const titles = await caseTitles(ctx, rows);
+			const titleOf = ({ caseId }: NoticeRow) =>
+				caseId ? (titles.get(caseId) ?? null) : null;
+			return {
+				rows: rows.map((notice) => ({ notice, caseTitle: titleOf(notice) })),
+				total,
+			};
 		},
 
 		async get(ctx: RequestContext, id: string): Promise<NoticeDetail> {
@@ -203,13 +268,20 @@ export function createNoticeService(input: {
 					.where(eq(noticeHistory.noticeId, id))
 					.orderBy(asc(noticeHistory.id)),
 			}));
-			if (
-				ctx.actor.kind === "agent" &&
-				!(await agentVisibility(ctx)(detail.notice))
-			) {
-				throw notFound("Publicação");
+			const { notice } = detail;
+			const view =
+				ctx.actor.kind === "agent"
+					? await agentVisibility(ctx)(notice)
+					: { notice, withheld: false };
+			if (!view) throw notFound("Publicação");
+			if (view.withheld) {
+				return { ...view, caseTitle: null, communications: [], history: [] };
 			}
-			return detail;
+			const titles = await caseTitles(ctx, [notice]);
+			const caseTitle = notice.caseId
+				? (titles.get(notice.caseId) ?? null)
+				: null;
+			return { ...detail, ...view, caseTitle };
 		},
 
 		/** `version` é a que a pessoa leu: se o tribunal mudou nesse meio-tempo, ela precisa ler de novo. */
@@ -220,7 +292,7 @@ export function createNoticeService(input: {
 		): Promise<void> {
 			assertHuman(ctx, "notice.handle");
 			const { userId } = ctx.actor;
-			await db.run(ctx, async ({ tx, audit }) => {
+			await db.run(ctx, async ({ tx, publish, audit }) => {
 				const [row] = await tx
 					.update(notices)
 					.set({
@@ -252,6 +324,7 @@ export function createNoticeService(input: {
 					userId,
 					note: data.note,
 				});
+				await publish(noticeHandled, { noticeId: id });
 				await audit({
 					action: "notice.handled",
 					entityType: "notice",
@@ -313,21 +386,28 @@ export function createNoticeService(input: {
 			} else if (target.caseId) {
 				await cases.require(ctx, target.caseId);
 			}
-			await db.run(ctx, async ({ tx, audit }) => {
-				const [row] = await tx
-					.update(notices)
-					.set({ ...target, linkedBy: userId, sealReportedAt: null })
+			await db.run(ctx, async (uow) => {
+				const [before] = await uow.tx
+					.select()
+					.from(notices)
 					.where(eq(notices.id, id))
-					.returning();
-				if (!row) throw notFound("Publicação");
-				await tx.insert(noticeHistory).values({
-					tenantId: ctx.tenantId,
-					noticeId: id,
-					action: "linked",
-					userId,
-				});
-				await audit({
-					action: "notice.linked",
+					.for("update");
+				if (!before) throw notFound("Publicação");
+				const changed =
+					before.caseId !== target.caseId ||
+					before.proceedingId !== target.proceedingId;
+				await uow.tx
+					.update(notices)
+					.set({
+						...target,
+						linkedBy: userId,
+						...(changed ? { sealReportedAt: null } : {}),
+					})
+					.where(eq(notices.id, id));
+				if (!changed) return;
+				await recordLink(ctx, uow, id, target, userId);
+				await uow.audit({
+					action: target.caseId ? "notice.linked" : "notice.unlinked",
 					entityType: "notice",
 					entityId: id,
 					summary: target.caseId
@@ -467,6 +547,32 @@ function excerptOf(text: string): string {
 	return line.length > EXCERPT_LENGTH
 		? `${line.slice(0, EXCERPT_LENGTH).trimEnd()}…`
 		: line;
+}
+
+/** Apaga tudo o que diz de que se trata: ficam datas, tribunal e situação. */
+const withhold = (notice: NoticeRow): NoticeRow => ({
+	...notice,
+	cnjNumber: null,
+	rawNumber: null,
+	kind: "Publicação",
+	documentType: null,
+	className: null,
+	medium: null,
+	court: null,
+	link: null,
+	dateWarnings: [],
+	text: WITHHELD,
+});
+
+function mentions(ctx: RequestContext, notice: NoticeRow, text: string) {
+	const wanted = normalized(text);
+	const digits = text.replace(/[.\-\s]/g, "");
+	return (
+		[notice.text, notice.court ?? "", notice.kind].some((field) =>
+			normalized(textFor(ctx, field)).includes(wanted),
+		) ||
+		(/^\d{4,20}$/.test(digits) && notice.cnjNumber?.includes(digits) === true)
+	);
 }
 
 /** Texto como este autor pode ver: agente de IA não recebe CPF nem CNPJ. */

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { storable } from "./plain-text.ts";
 
-/** Registro do tribunal que não deu para ler. Guardado como veio, para conferência. */
-export interface UnreadableItem {
+/** O que uma pessoa precisa conferir. `raw` é o registro como veio do tribunal. */
+export interface ItemToCheck {
 	externalKey: string;
 	reason: string;
 	raw: string;
@@ -15,7 +15,7 @@ export function unreadableItem(
 	raw: unknown,
 	reason: string,
 	key: string | null,
-): UnreadableItem {
+): ItemToCheck {
 	const text = storable(JSON.stringify(raw) ?? "null");
 	return {
 		externalKey: key ? storable(key) : hashOf(text),

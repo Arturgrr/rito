@@ -261,6 +261,79 @@ test("se o banco falha, o arquivo enviado não fica órfão", async () => {
 	expect(await stored()).toHaveLength(0);
 });
 
+test("queda entre o envio e a gravação: a limpeza apaga os bytes e o registro pendente", async () => {
+	const db = database.forModule("documents");
+	let now = new Date();
+	let runs = 0;
+	const local = createLocalStorage(directory);
+	const service = build({
+		now: () => now,
+		// O processo morre depois de enviar: nem a gravação final nem a limpeza imediata acontecem.
+		storage: {
+			...local,
+			delete: async () => {
+				throw new Error("processo morto");
+			},
+		},
+		db: {
+			...db,
+			run: async (context, work) => {
+				runs += 1;
+				if (runs > 1) throw new Error("processo morto");
+				return db.run(context, work);
+			},
+		},
+	});
+	await expect(service.upload(ctx, input("a.pdf", PDF))).rejects.toThrow(
+		"processo morto",
+	);
+	expect(await stored()).toHaveLength(1);
+	const healthy = build({ now: () => now });
+	expect((await healthy.list(ctx, { page: 1, pageSize: 10 })).total).toBe(0);
+	const [pending] = await purgeState();
+	expect(pending).toBeDefined();
+	const notFound = { code: "not_found" };
+	const id = String(pending?.id);
+	await expect(healthy.download(ctx, id)).rejects.toMatchObject(notFound);
+	await expect(healthy.remove(ctx, id)).rejects.toMatchObject(notFound);
+
+	const system = systemContext(ctx.tenantId, "purge-deleted-files");
+	const kept = await healthy.upload(ctx, input("b.pdf", PDF));
+	await healthy.purgeDeleted(system);
+	expect(await stored()).toHaveLength(2);
+	now = new Date(now.getTime() + 2 * DAY);
+	await healthy.purgeDeleted(system);
+	expect(await stored()).toHaveLength(1);
+	expect(await purgeState()).toEqual([{ id: kept.id, purged: false }]);
+});
+
+test("busca de arquivo por nome ignora acento, e a lista traz caso e cliente", async () => {
+	const service = build();
+	const legalCase = office.addCase([clientId]);
+	await service.upload(ctx, {
+		...input("Procuração Maria.pdf", PDF),
+		caseId: legalCase.id,
+	});
+	await service.upload(ctx, input("contrato.pdf", PDF));
+	const page = { page: 1, pageSize: 10 };
+	const found = await service.list(ctx, { ...page, query: "maria procuracao" });
+	expect(found).toMatchObject({
+		total: 1,
+		items: [
+			{
+				name: "Procuração Maria.pdf",
+				caseTitle: "Ação de cobrança",
+				clientName: "Maria Exemplo",
+			},
+		],
+	});
+	const all = await service.list(ctx, page);
+	expect(all.items.map(({ caseTitle }) => caseTitle)).toEqual([
+		null,
+		"Ação de cobrança",
+	]);
+});
+
 test("armazenamento local não sai da pasta nem com chave adulterada", async () => {
 	const outside = join(directory, "..", `fora-${crypto.randomUUID()}`);
 	await writeFile(outside, "segredo");
@@ -405,7 +478,12 @@ test("rotas: arquivo acima do limite é recusado e envio interrompido não deixa
 	const files = build({ maxFileBytes: 100_000 });
 	const db = database.forModule("documents");
 	const templates = createTemplateService({ db });
-	const documents = createDocumentService({ db, deps: office.deps, templates });
+	const documents = createDocumentService({
+		db,
+		deps: office.deps,
+		templates,
+		logger: silentLogger,
+	});
 	const app = await createModuleTestApp(
 		{ api: {}, routes: documentsRoutes({ documents, templates, files }) },
 		() => ctx,

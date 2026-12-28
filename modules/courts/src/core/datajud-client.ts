@@ -4,8 +4,8 @@ import { z } from "zod";
 import type { Clock } from "./clock.ts";
 import { storable } from "./plain-text.ts";
 import { RequestSpacer, retryAfterMs } from "./request-spacer.ts";
-import { SourceError } from "./source-error.ts";
-import { hashOf, type UnreadableItem, unreadableItem } from "./unreadable.ts";
+import { isOutage, SourceError, SourcePaused } from "./source-error.ts";
+import { hashOf, type ItemToCheck, unreadableItem } from "./unreadable.ts";
 
 const HOST = "https://api-publica.datajud.cnj.jus.br";
 const INTERVAL_MS = 1_500;
@@ -56,7 +56,7 @@ export interface DatajudResult {
 	secrecyLevel: number | null;
 	sourceUpdatedAt: Date | null;
 	movements: Movement[];
-	unreadable: UnreadableItem[];
+	unreadable: ItemToCheck[];
 }
 
 /**
@@ -98,6 +98,7 @@ export function createDatajudClient(input: {
 	const breaker = new CircuitBreaker({
 		service: "O DataJud",
 		cooldownMs: 10 * 60_000,
+		isOutage,
 		now: () => clock.now().getTime(),
 	});
 
@@ -121,12 +122,15 @@ export function createDatajudClient(input: {
 		} catch {
 			// Sem `cause`: o erro do cliente HTTP pode carregar o pedido, e nele vai a chave.
 			spacer.pause(5_000);
-			throw new SourceError("O DataJud não respondeu.", true);
+			throw new SourceError("O DataJud não respondeu.", {
+				retryable: true,
+				outage: true,
+			});
 		}
 		if (response.status === 401 || response.status === 403) {
 			throw new SourceError(
-				"O DataJud recusou a chave. Atualize DATAJUD_API_KEY com a chave pública vigente.",
-				false,
+				"O DataJud recusou a chave de acesso. Peça a quem cuida do servidor para trocar a chave.",
+				{ cause: new Error("DATAJUD_API_KEY refused") },
 			);
 		}
 		if (response.status === 429) {
@@ -136,14 +140,15 @@ export function createDatajudClient(input: {
 			spacer.pause(pause);
 			throw new SourceError(
 				"O DataJud pediu para esperar (limite de consultas).",
-				pause <= MAX_PAUSE_MS,
+				{ retryable: pause <= MAX_PAUSE_MS, outage: true },
 			);
 		}
 		if (!response.ok) {
-			spacer.pause(5_000);
+			const serverFault = response.status >= 500;
+			if (serverFault) spacer.pause(5_000);
 			throw new SourceError(
 				`O DataJud respondeu com erro (HTTP ${response.status}).`,
-				response.status >= 500,
+				{ retryable: serverFault, outage: serverFault },
 			);
 		}
 		return readResult(body, cnj);
@@ -154,6 +159,11 @@ export function createDatajudClient(input: {
 			return !breaker.isOpen;
 		},
 		find(index: string, cnj: string): Promise<DatajudResult> {
+			if (breaker.isOpen) {
+				return Promise.reject(
+					new SourcePaused("O DataJud está fora do ar no momento."),
+				);
+			}
 			return breaker.run(() =>
 				retry(() => spacer.run(() => request(index, cnj)), {
 					attempts: 3,
@@ -172,16 +182,16 @@ function readResult(body: string, cnj: string): DatajudResult {
 	try {
 		json = JSON.parse(body);
 	} catch {
-		throw new SourceError(changed, true);
+		throw new SourceError(changed, { retryable: true });
 	}
 	const parsed = searchResponse.safeParse(json);
-	if (!parsed.success) throw new SourceError(changed, false);
+	if (!parsed.success) throw new SourceError(changed);
 	const partial = parsed.data.timed_out || parsed.data._shards.failed > 0;
 	const { hits } = parsed.data.hits;
 	if (hits.length === 0 && partial) {
 		throw new SourceError(
 			"O DataJud respondeu incompleto: não dá para saber se há dados.",
-			true,
+			{ retryable: true },
 		);
 	}
 	const records = hits.map(({ _source }) => degreeRecord.safeParse(_source));
@@ -191,7 +201,7 @@ function readResult(body: string, cnj: string): DatajudResult {
 			: [],
 	);
 	if (records.some((record) => !record.success)) {
-		throw new SourceError(changed, false);
+		throw new SourceError(changed);
 	}
 	const byUpdate = readable
 		.map((record) => ({
@@ -203,7 +213,7 @@ function readResult(body: string, cnj: string): DatajudResult {
 	const latest = byUpdate[0];
 
 	const movements = new Map<string, Movement>();
-	const unreadable: UnreadableItem[] = [];
+	const unreadable: ItemToCheck[] = [];
 	for (const record of readable) {
 		for (const raw of record.movimentos) {
 			const movement = readMovement(raw, record.grau);

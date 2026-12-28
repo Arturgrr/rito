@@ -18,8 +18,21 @@ export function createHttpApp(options: FastifyServerOptions = {}) {
 	app.setValidatorCompiler(validatorCompiler);
 	app.setSerializerCompiler(serializerCompiler);
 	app.decorateRequest("ritoContext", null);
+	// O PostgreSQL não guarda o caractere nulo; sem isto o erro sairia como falha interna.
+	app.addHook("preValidation", async (request) => {
+		const sent = [request.body, request.query, request.params];
+		if (!Buffer.isBuffer(request.body) && hasNullCharacter(sent)) {
+			throw new AppError("invalid_input", "O texto tem um caractere inválido.");
+		}
+	});
 	installErrorHandler(app as unknown as FastifyInstance);
 	return app;
+}
+
+function hasNullCharacter(value: unknown): boolean {
+	if (typeof value === "string") return value.includes("\0");
+	if (typeof value !== "object" || value === null) return false;
+	return Object.values(value).some(hasNullCharacter);
 }
 
 function installErrorHandler(app: FastifyInstance) {

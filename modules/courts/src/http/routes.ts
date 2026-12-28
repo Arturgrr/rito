@@ -37,6 +37,8 @@ const noticeItem = z.object({
 	cnjNumber: z.string().nullable(),
 	proceedingId: z.uuid().nullable(),
 	caseId: z.uuid().nullable(),
+	/** Nulo também quando não deu para consultar os casos agora. */
+	caseTitle: z.string().nullable(),
 	availableOn: civilDate,
 	publishedOn: civilDate,
 	kind: z.string(),
@@ -89,6 +91,9 @@ const noticeDetail = noticeItem.omit({ excerpt: true }).extend({
 				"handled",
 				"unhandled",
 				"linked",
+				"unlinked",
+				/** Chegou outra cópia depois de tratada: voltou para não tratada. */
+				"copy_received",
 				"rectified",
 				"cancelled",
 				"reactivated",
@@ -114,6 +119,8 @@ const queryBoolean = z
 	.transform((value) => value === "true");
 
 const syncOverview = z.object({
+	/** `proceedings_only`: sem OAB cadastrada, publicação de processo não cadastrado não aparece. */
+	coverage: z.enum(["oab", "proceedings_only", "none"]),
 	sources: z.array(
 		z.object({
 			source: courtSource,
@@ -130,6 +137,8 @@ const syncOverview = z.object({
 			/** `MG:12345` ou o número CNJ. */
 			key: z.string(),
 			status: syncState,
+			/** Lido desde este dia. Nulo: ainda não foi lido. */
+			coveredFrom: civilDate.nullable(),
 			/** Último dia lido por inteiro. */
 			coveredThrough: civilDate.nullable(),
 			lastAttemptAt: instant.nullable(),
@@ -143,6 +152,8 @@ const syncOverview = z.object({
 		z.object({
 			id: z.uuid(),
 			source: courtSource,
+			/** `missing`: publicação conhecida que o tribunal deixou de mostrar. */
+			kind: z.enum(["unreadable", "missing"]),
 			externalKey: z.string(),
 			reason: z.string(),
 			raw: z.string(),
@@ -322,6 +333,7 @@ export function courtsRoutes(input: {
 			async (request) => {
 				const details = await monitor.details(ctxOf(request));
 				return {
+					coverage: details.coverage,
 					sources: details.sources.map(
 						({ source, status, lastSuccessAt, detail }) => ({
 							source,
@@ -336,6 +348,7 @@ export function courtsRoutes(input: {
 						kind: target.targetKind,
 						key: target.targetKey,
 						status: target.status,
+						coveredFrom: target.coveredFrom,
 						coveredThrough: target.coveredThrough,
 						lastAttemptAt: iso(target.lastAttemptAt),
 						lastSuccessAt: iso(target.lastSuccessAt),
@@ -346,6 +359,7 @@ export function courtsRoutes(input: {
 					problems: details.problems.map((problem) => ({
 						id: problem.id,
 						source: problem.source,
+						kind: problem.kind,
 						externalKey: problem.externalKey,
 						reason: problem.reason,
 						raw: problem.raw,
@@ -378,7 +392,7 @@ export function courtsRoutes(input: {
 			{
 				schema: {
 					operationId: "resolveCourtSyncProblem",
-					summary: "Diz que uma pessoa conferiu um registro ilegível",
+					summary: "Diz que uma pessoa conferiu uma pendência das consultas",
 					params: idParams,
 					response: { 204: z.null(), ...errorResponses },
 				},
@@ -415,9 +429,13 @@ export function courtsRoutes(input: {
 
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 
-function toItem(ctx: RequestContext, row: NoticeRow) {
+function toItem(
+	ctx: RequestContext,
+	{ notice: row, caseTitle }: { notice: NoticeRow; caseTitle: string | null },
+) {
 	return {
 		...toSummary(ctx, row),
+		caseTitle,
 		origin: row.origin,
 		status: row.status,
 		proceedingId: row.proceedingId,
@@ -429,10 +447,10 @@ function toItem(ctx: RequestContext, row: NoticeRow) {
 
 function toDetail(
 	ctx: RequestContext,
-	{ notice, communications, history }: NoticeDetail,
+	{ notice, caseTitle, communications, history }: NoticeDetail,
 ): z.input<typeof noticeDetail> {
 	return {
-		...toItem(ctx, notice),
+		...toItem(ctx, { notice, caseTitle }),
 		rawNumber: notice.rawNumber,
 		version: notice.version,
 		dateWarnings: notice.dateWarnings,

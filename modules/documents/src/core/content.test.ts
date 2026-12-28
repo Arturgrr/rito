@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { readZip } from "../test-support.ts";
 import { normalizeContent, parseContent } from "./content.ts";
-import { hidePersonalData, restorePersonalData } from "./personal-data.ts";
+import { hidePersonalData, revealPersonalData } from "./personal-data.ts";
 import { renderDocx } from "./render-docx.ts";
 import { renderHtml } from "./render-html.ts";
 
@@ -62,24 +62,49 @@ test("texto hostil com muitos sinais soltos é lido rápido", () => {
 	expect(performance.now() - started).toBeLessThan(2_000);
 });
 
-test("CPF, CNPJ e RG do texto ficam ocultos e voltam quando o agente devolve o texto", () => {
+const hide = (text: string) => {
+	const { content, added } = hidePersonalData(text, new Map());
+	const order = [...new Set(content.match(/oculto\.\w+/g))];
+	return {
+		content: content.replace(
+			/\{\{(oculto\.\w+)\}\}/g,
+			(_marker, id: string) => `#${order.indexOf(id) + 1}`,
+		),
+		revealed: revealPersonalData(content, added),
+		values: [...added.values()],
+	};
+};
+
+test("CPF, CNPJ e RG do texto ficam ocultos e a pessoa vê o texto igual", () => {
 	const source =
 		"CPF 111.444.777-35, 11144477735, CNPJ 12.ABC.345/01DE-35, RG nº MG-12.345.678. " +
 		"Processo 0000001-23.2024.8.13.0024, R$ 1.234.567,89, CPF 111.444.777-35.";
-	const { content } = hidePersonalData(source);
+	const { content, revealed } = hide(source);
 	expect(content).toBe(
-		"CPF {{oculto.1}}, {{oculto.2}}, CNPJ {{oculto.3}}, RG nº {{oculto.4}}. " +
-			"Processo 0000001-23.2024.8.13.0024, R$ 1.234.567,89, CPF {{oculto.1}}.",
+		"CPF #1, #2, CNPJ #3, RG nº #4. " +
+			"Processo 0000001-23.2024.8.13.0024, R$ 1.234.567,89, CPF #1.",
 	);
-	expect(restorePersonalData(`Novo: ${content}`, source)).toBe(
-		`Novo: ${source}`,
-	);
-	expect(() =>
-		normalizeContent(restorePersonalData("{{oculto.9}}", source)),
-	).toThrow(/não existe/);
+	expect(revealed).toBe(source);
 });
 
-test("telefone e e-mail do texto ficam ocultos do agente e voltam iguais", () => {
+test("trechos sobrepostos viram um só, sem sobrar pedaço de número", () => {
+	const known = new Map([
+		["a", "1212121"],
+		["b", "12345"],
+	]);
+	const { content, added } = hidePersonalData(
+		"121212121 e 123.456.789-09, 12345678909",
+		known,
+	);
+	expect(content.replace(/\{\{oculto\.\w+\}\}/g, "#")).toBe("# e #, #");
+	expect([...added.values()]).toEqual([
+		"121212121",
+		"123.456.789-09",
+		"12345678909",
+	]);
+});
+
+test("telefone e e-mail do texto ficam ocultos do agente", () => {
 	for (const value of [
 		"(31) 99999-8888",
 		"(31)3333-4444",
@@ -93,19 +118,17 @@ test("telefone e e-mail do texto ficam ocultos do agente e voltam iguais", () =>
 		"maria\\_exemplo@example.com",
 	]) {
 		const source = `Contato: ${value}, conforme fls. 10.`;
-		const { content, hidden } = hidePersonalData(source);
-		expect(content).toBe("Contato: {{oculto.1}}, conforme fls. 10.");
-		expect(hidden).toEqual([value]);
-		expect(restorePersonalData(content, source)).toBe(source);
+		expect(hide(source)).toEqual({
+			content: "Contato: #1, conforme fls. 10.",
+			revealed: source,
+			values: [value],
+		});
 	}
 	const source =
 		"Tel.: 3333-4444, telefone 31 3333 4444, RG 1234567, e-mail a@example.com, CPF 111.444.777-35.";
-	const { content, hidden } = hidePersonalData(source);
-	expect(content.replaceAll(/\{\{oculto\.\d\}\}/g, "#")).toBe(
-		"Tel.: #, telefone #, RG #, e-mail #, CPF #.",
-	);
-	expect(hidden).toHaveLength(5);
-	expect(restorePersonalData(content, source)).toBe(source);
+	const { content, revealed } = hide(source);
+	expect(content).toBe("Tel.: #1, telefone #2, RG #3, e-mail #4, CPF #5.");
+	expect(revealed).toBe(source);
 });
 
 test("processo, data, dinheiro, lei, OAB, CEP e campo não são confundidos com dado pessoal", () => {
@@ -117,15 +140,28 @@ test("processo, data, dinheiro, lei, OAB, CEP e campo não são confundidos com 
 		"Lei 13.105/2015, art. 1.022, Súmula 297, OAB/MG 123.456, CEP 30130-000",
 		"{{cliente.email}} {{cliente.telefone}} @ {{cliente.nome}}",
 	].join("\n");
-	expect(hidePersonalData(source)).toEqual({ content: source, hidden: [] });
+	expect(hide(source)).toMatchObject({ content: source, values: [] });
 });
 
 test("texto hostil não trava a busca por dado pessoal", () => {
 	const started = performance.now();
-	for (const piece of ["a.", "a@a.", "9 ", "(31) 9", "RG ", "tel "]) {
-		hidePersonalData(piece.repeat(200_000 / piece.length));
+	for (const piece of [
+		"a.",
+		"a@a.",
+		"9 ",
+		"(31) 9",
+		"RG ",
+		"tel ",
+		"{{oculto.",
+	]) {
+		hidePersonalData(piece.repeat(200_000 / piece.length), new Map());
 	}
-	expect(performance.now() - started).toBeLessThan(2_000);
+	const many = Array.from({ length: 5_000 }, (_, index) =>
+		String(10_000_000_000 + index * 7_919),
+	);
+	const known = new Map(many.map((value, index) => [String(index), value]));
+	hidePersonalData(many.join(" e "), known);
+	expect(performance.now() - started).toBeLessThan(3_000);
 });
 
 test(".docx é um ZIP válido, em A4, com o texto e o aviso do que falta", async () => {

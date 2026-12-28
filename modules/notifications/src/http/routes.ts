@@ -222,6 +222,48 @@ export function notificationsRoutes(
 			},
 		);
 
+		app.get(
+			"/push/subscriptions",
+			{
+				schema: {
+					operationId: "listPushSubscriptions",
+					summary: "Aparelhos da pessoa conectada que recebem push",
+					response: {
+						200: z.array(
+							z.object({
+								id: z.uuid(),
+								endpointHash: z
+									.string()
+									.describe(
+										"SHA-256 do `endpoint` da inscrição, em hexadecimal, para a tela achar este aparelho.",
+									),
+								service: z.string().nullable(),
+								createdAt: z.string(),
+							}),
+						),
+						...errorResponses,
+					},
+				},
+			},
+			(request) => push.listDevices(ctxOf(request)),
+		);
+
+		app.delete(
+			"/push/subscriptions/:id",
+			{
+				schema: {
+					operationId: "removePushDevice",
+					summary: "Desativa o push em outro aparelho",
+					params: idParams,
+					response: noContent,
+				},
+			},
+			async (request, reply) => {
+				await push.removeDevice(ctxOf(request), request.params.id);
+				return reply.status(204).send(null);
+			},
+		);
+
 		app.delete(
 			"/push/subscriptions",
 			{

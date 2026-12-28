@@ -84,6 +84,12 @@ export const noticeLinked = defineEvent(
 	}),
 );
 
+/** Uma pessoa marcou a publicação como tratada. */
+export const noticeHandled = defineEvent(
+	"courts.notice_handled",
+	z.object({ noticeId: z.uuid() }),
+);
+
 export const syncFailing = defineEvent(
 	"courts.sync_failing",
 	z.object({

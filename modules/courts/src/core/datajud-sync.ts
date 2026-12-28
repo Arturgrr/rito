@@ -84,13 +84,11 @@ export function createDatajudSync(input: {
 					checkedAt: clock.now(),
 				};
 				await db.run(ctx, async (uow) => {
-					await cursors.recordProblems(
-						ctx,
-						uow,
-						"datajud",
-						result.unreadable,
-						[],
-					);
+					await cursors.recordProblems(ctx, uow, "datajud", {
+						kind: "unreadable",
+						items: result.unreadable,
+						readable: [],
+					});
 					// Resposta incompleta não substitui o que se sabia do processo.
 					if (result.partial) return;
 					await uow.tx
@@ -107,10 +105,9 @@ export function createDatajudSync(input: {
 				if (result.partial) {
 					throw new SourceError(
 						"O DataJud respondeu incompleto: podem faltar andamentos.",
-						true,
 					);
 				}
-				return added;
+				return { added, skipped: 0 };
 			});
 		},
 	};

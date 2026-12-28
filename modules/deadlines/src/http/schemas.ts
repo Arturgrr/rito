@@ -1,14 +1,20 @@
-import {
-	countingRule,
-	courtCode,
-	type DeadlineComputation,
-	deadlineStatus,
-} from "@rito/contracts";
-import { civilDate } from "@rito/module-kit";
+import { countingRule, courtCode, deadlineStatus } from "@rito/contracts";
+import { civilDate, plausibleDate } from "@rito/module-kit";
 import { z } from "zod";
-import { calculationInput } from "../core/calculate.ts";
+import { type Computation, calculationInput } from "../core/calculate.ts";
 
 const actorKind = z.enum(["user", "agent", "system"]);
+
+const alternative = z
+	.object({
+		dueOn: civilDate,
+		counting: countingRule,
+		recess: z.enum(["suspends", "runs"]),
+	})
+	.nullable()
+	.describe(
+		"A outra data possível, quando a regra depende do caso. Nulo se não há dúvida.",
+	);
 
 export const computation = z.object({
 	publishedOn: civilDate,
@@ -17,7 +23,8 @@ export const computation = z.object({
 	skipped: z.array(z.object({ date: civilDate, reason: z.string() })),
 	warnings: z.array(z.string()),
 	officialCalendar: z.boolean(),
-}) satisfies z.ZodType<DeadlineComputation>;
+	alternative,
+}) satisfies z.ZodType<Computation>;
 
 const storedCalculation = z.object({
 	input: z.object({
@@ -43,6 +50,7 @@ export const deadlineView = z.object({
 	overdue: z.boolean(),
 	warnings: z.array(z.string()),
 	officialCalendar: z.boolean().nullable(),
+	alternative,
 	excerpt: z.string().nullable(),
 	caseId: z.uuid().nullable(),
 	caseTitle: z.string().nullable(),
@@ -60,6 +68,8 @@ export const deadlineDetail = deadlineView.extend({
 	calculation: storedCalculation.nullable(),
 	related: z.array(
 		z.object({
+			/** `same_notice`: outro prazo da mesma publicação. `republication`: da original ou da repetida. */
+			relation: z.enum(["same_notice", "republication"]),
 			id: z.uuid(),
 			title: z.string(),
 			status: deadlineStatus,
@@ -102,7 +112,12 @@ export const newDeadline = z.object({
 	title,
 	notes: notes.default(null),
 	caseId: z.uuid().nullable().default(null),
-	dueOn: civilDate.optional().describe("Sem ela, vale a data calculada."),
+	noticeId: z
+		.uuid()
+		.nullable()
+		.default(null)
+		.describe("Publicação que deu origem ao prazo."),
+	dueOn: plausibleDate.optional().describe("Sem ela, vale a data calculada."),
 	calculation: calculationInput.optional(),
 });
 
@@ -111,7 +126,7 @@ export const deadlineEdit = z.object({
 	title: title.optional(),
 	notes: notes.optional(),
 	caseId: z.uuid().nullable().optional(),
-	dueOn: civilDate.optional(),
+	dueOn: plausibleDate.optional(),
 	calculation: calculationInput.optional(),
 	reason: reason.optional(),
 });
@@ -149,7 +164,7 @@ export const taskView = z.object({
 export const newTask = z.object({
 	title,
 	notes: notes.default(null),
-	dueOn: civilDate.nullable().default(null),
+	dueOn: plausibleDate.nullable().default(null),
 	caseId: z.uuid().nullable().default(null),
 	deadlineId: z.uuid().nullable().default(null),
 });
@@ -157,7 +172,7 @@ export const taskEdit = z.object({
 	version,
 	title: title.optional(),
 	notes: notes.optional(),
-	dueOn: civilDate.nullable().optional(),
+	dueOn: plausibleDate.nullable().optional(),
 	caseId: z.uuid().nullable().optional(),
 	deadlineId: z.uuid().nullable().optional(),
 });
@@ -199,8 +214,8 @@ export const newClosure = z.object({
 		.nullable()
 		.default(null)
 		.describe("Cidade da comarca. Sem ela, vale para o tribunal todo."),
-	startsOn: civilDate,
-	endsOn: civilDate,
+	startsOn: plausibleDate,
+	endsOn: plausibleDate,
 	kind: z
 		.enum(["closed", "suspended"])
 		.describe("`closed`: sem expediente. `suspended`: só os prazos param."),

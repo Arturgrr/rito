@@ -8,6 +8,7 @@ import {
 import { sql } from "drizzle-orm";
 import {
 	type AnyPgColumn,
+	bigint,
 	boolean,
 	date,
 	foreignKey,
@@ -110,7 +111,7 @@ export const noticeCommunications = courtsSchema.table(
 		externalId: text("external_id").notNull(),
 		/** Código da certidão no site do DJEN. */
 		certificateHash: text("certificate_hash"),
-		number: integer("number"),
+		number: bigint("number", { mode: "number" }),
 		link: text("link"),
 		recipients: jsonb("recipients").$type<Recipient[]>().notNull(),
 		lawyers: jsonb("lawyers").$type<NoticeLawyer[]>().notNull(),
@@ -143,6 +144,8 @@ export const noticeAction = [
 	"handled",
 	"unhandled",
 	"linked",
+	"unlinked",
+	"copy_received",
 	"rectified",
 	"cancelled",
 	"reactivated",
@@ -198,12 +201,18 @@ export const syncCursors = courtsSchema.table(
 		courtCode: text("court_code"),
 		active: boolean("active").notNull(),
 		activeSince: instant("active_since").notNull(),
+		/** Primeiro dia lido. Antes dele, o Rito não sabe o que saiu. */
+		coveredFrom: date("covered_from", { mode: "string" }),
 		/** Último dia lido por inteiro. Só avança depois de gravar a janela completa. */
 		coveredThrough: date("covered_through", { mode: "string" }),
 		lastAttemptAt: instant("last_attempt_at"),
 		lastSuccessAt: instant("last_success_at"),
 		failingSince: instant("failing_since"),
 		failures: integer("failures").notNull().default(0),
+		/** A falha atual é da fonte inteira (rede, 5xx, 429), e não só deste alvo. */
+		outage: boolean("outage").notNull().default(false),
+		/** Publicações da última leitura deixadas de fora por serem de OAB parecida, de outra pessoa. */
+		skipped: integer("skipped").notNull().default(0),
 		lastError: text("last_error"),
 		nextAttemptAt: instant("next_attempt_at").notNull(),
 		/** Impede duas consultas do mesmo alvo ao mesmo tempo; vence sozinho se o servidor cair. */
@@ -230,7 +239,7 @@ export const syncRuns = courtsSchema.table(
 		startedAt: instant("started_at").notNull(),
 		finishedAt: instant("finished_at"),
 		outcome: text("outcome", {
-			enum: ["running", "succeeded", "failed"],
+			enum: ["running", "succeeded", "failed", "postponed"],
 		}).notNull(),
 		added: integer("added").notNull().default(0),
 		error: text("error"),
@@ -250,13 +259,19 @@ export const syncRuns = courtsSchema.table(
 	],
 );
 
-/** Registro que o tribunal mandou e o Rito não conseguiu ler. Fica aberto até ser lido ou conferido. */
+export const problemKind = ["unreadable", "missing"] as const;
+
+/**
+ * O que uma pessoa precisa conferir no tribunal: registro que o Rito não conseguiu ler (`unreadable`) ou
+ * publicação conhecida que a consulta deixou de trazer (`missing`). Encerra sozinho se o registro voltar.
+ */
 export const syncProblems = courtsSchema.table(
 	"sync_problems",
 	{
 		id: idColumn(),
 		tenantId: tenantIdColumn(),
 		source: text("source", { enum: automaticSource }).notNull(),
+		kind: text("kind", { enum: problemKind }).notNull(),
 		externalKey: text("external_key").notNull(),
 		reason: text("reason").notNull(),
 		raw: text("raw").notNull(),
@@ -269,23 +284,44 @@ export const syncProblems = courtsSchema.table(
 		unique("sync_problems_key_uq").on(
 			table.tenantId,
 			table.source,
+			table.kind,
 			table.externalKey,
 		),
 	],
 );
 
-/** Existe enquanto há aviso de falha em aberto, para avisar uma vez só. */
+export const alertCause = [
+	"all",
+	"oab",
+	"unlisted",
+	"partial",
+	"to_check",
+] as const;
+export type AlertCause = (typeof alertCause)[number];
+
+/** Um motivo de falha por fonte, para um aviso aberto não calar outro mais grave. */
 export const sourceAlerts = courtsSchema.table(
 	"source_alerts",
 	{
 		id: idColumn(),
 		tenantId: tenantIdColumn(),
 		source: text("source", { enum: automaticSource }).notNull(),
+		cause: text("cause", { enum: alertCause }).notNull(),
 		since: instant("since").notNull(),
+		/** Quantos alvos ou registros havia no último aviso. */
+		affected: integer("affected").notNull(),
+		/** Vazio enquanto está dentro da tolerância. */
+		notifiedAt: instant("notified_at"),
+		/** O motivo passou, mas a fonte ainda não voltou por inteiro. */
+		endedAt: instant("ended_at"),
 		...timestamps(),
 	},
 	(table) => [
-		unique("source_alerts_source_uq").on(table.tenantId, table.source),
+		unique("source_alerts_cause_uq").on(
+			table.tenantId,
+			table.source,
+			table.cause,
+		),
 	],
 );
 

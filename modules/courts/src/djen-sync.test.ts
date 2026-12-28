@@ -1,3 +1,4 @@
+import { createModuleTestApp } from "@rito/module-kit/testing";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import {
 	CNJ,
@@ -28,6 +29,12 @@ const cursors = () => office.rows("sync_cursors");
 const djenStatus = async () =>
 	(await office.instance.api.syncStatus(office.ctx)).find(
 		({ source }) => source === "djen",
+	);
+
+/** Sem OAB cadastrada a fonte nunca fica "ok"; aqui interessa só se a consulta deu certo. */
+const allRead = async () =>
+	(await cursors()).every(
+		(row) => row.failures === 0 && row.last_success_at !== null,
 	);
 
 test("grava a publicação, com texto limpo e datas, e avisa uma vez", async () => {
@@ -82,7 +89,7 @@ test("se o DJEN diminuir o tamanho da página, nada se perde", async () => {
 	office.courts.items = Array.from({ length: 80 }, () => djenItem());
 	await office.sync();
 	expect(await office.rows("notices")).toHaveLength(80);
-	expect((await djenStatus())?.status).toBe("ok");
+	expect(await allRead()).toBe(true);
 });
 
 test("a página 2 só confirma o fim de uma primeira página curta", async () => {
@@ -94,9 +101,9 @@ test("a página 2 só confirma o fim de uma primeira página curta", async () =>
 			: null;
 	office.courts.intercept = refuseSecond;
 	await office.sync();
-	// Quatro períodos na primeira vez; só o que trouxe algo pede confirmação.
-	expect(office.courts.calls).toHaveLength(5);
-	expect((await djenStatus())?.status).toBe("ok");
+	// Dez períodos na primeira vez; só o que trouxe algo pede confirmação.
+	expect(office.courts.calls).toHaveLength(11);
+	expect(await allRead()).toBe(true);
 
 	// Depois de uma página cheia, a mesma recusa é falha.
 	office.courts.items = Array.from({ length: 120 }, () => djenItem());
@@ -129,8 +136,8 @@ test("uma vez por dia relê 30 dias e acha publicação e cancelamento tardios",
 	office.clock.advanceHours(7);
 	await office.sync();
 	expect(new Set(starts())).toEqual(new Set(["2026-05-17"]));
-	// Duas formas da OAB, num período só, mais uma confirmação.
-	expect(office.courts.calls).toHaveLength(3);
+	// Um período só, mais uma confirmação.
+	expect(office.courts.calls).toHaveLength(2);
 	const [cancelled, found] = await office.rows("notices");
 	expect(cancelled?.status).toBe("cancelled");
 	expect(found?.status).toBe("active");
@@ -146,7 +153,7 @@ test(
 		);
 		await office.sync();
 		expect(await office.rows("notices")).toHaveLength(1_010);
-		expect((await djenStatus())?.status).toBe("ok");
+		expect(await allRead()).toBe(true);
 	},
 	BULK_TIMEOUT_MS,
 );
@@ -270,7 +277,7 @@ test("um registro ilegível não esconde os outros e fica pendente até alguém 
 	office.clock.advanceHours(13);
 	await office.sync();
 	expect(await office.rows("notices")).toHaveLength(3);
-	expect((await djenStatus())?.status).toBe("ok");
+	expect(await allRead()).toBe(true);
 });
 
 test("falha no meio mantém o que foi gravado e retoma do último período completo", async () => {
@@ -299,7 +306,7 @@ test("falha no meio mantém o que foi gravado e retoma do último período compl
 	).toBe("2026-05-18");
 	expect(await office.rows("notices")).toHaveLength(2);
 	expect(await coveredThrough()).toBe(TODAY);
-	expect((await djenStatus())?.status).toBe("ok");
+	expect(await allRead()).toBe(true);
 });
 
 async function coveredThrough() {
@@ -555,4 +562,340 @@ test("um escritório não vê publicação nem consulta de outro", async () => {
 	await neighbour.sync();
 	expect(await neighbour.rows("notices")).toHaveLength(1);
 	expect(await office.rows("notices")).toHaveLength(1);
+});
+
+const oabOf = (call: { url: URL }) => call.url.searchParams.get("numeroOab");
+const stored = async () =>
+	(await office.rows("notice_communications")).map((row) =>
+		String(row.external_id),
+	);
+const idsOf = (...items: { id: number }[]) => items.map(({ id }) => String(id));
+
+test("OAB com menos de 6 dígitos: o DJEN ignora o zero à esquerda e a consulta funciona", async () => {
+	office.addOab("12345");
+	office.courts.items = Array.from({ length: 5 }, () => djenItem());
+	office.courts.items.push(
+		djenItem({
+			destinatarioadvogados: [djenLawyer("MARIA DE TESTE", "012345", "MG")],
+		}),
+	);
+	await office.sync();
+	expect(await office.rows("notices")).toHaveLength(6);
+	expect(await cursors()).toMatchObject([{ failures: 0 }]);
+	expect(new Set(office.courts.calls.map(oabOf))).toEqual(new Set(["12345"]));
+});
+
+test("OAB com letra: se o DJEN ignorar a letra, o nome separa e o que ficou de fora é contado", async () => {
+	office.addOab("1053B", "Maria de Teste");
+	office.courts.ignoresOabLetter = true;
+	const mine = djenItem({
+		destinatarioadvogados: [djenLawyer("MARIA DE TESTE", "1053-B", "MG")],
+	});
+	const others = Array.from({ length: 4 }, () =>
+		djenItem({
+			destinatarioadvogados: [djenLawyer("FULANO EXEMPLAR", "1053", "MG")],
+		}),
+	);
+	office.courts.items = [mine, ...others];
+	await office.sync();
+	expect(await stored()).toEqual(idsOf(mine));
+	expect((await cursors())[0]).toMatchObject({ failures: 0, skipped: 4 });
+	expect(await djenStatus()).toMatchObject({
+		status: "ok",
+		detail: expect.stringContaining("4 publicação(ões)"),
+	});
+});
+
+test("OAB com letra: forma que o DJEN não aceita não derruba as outras", async () => {
+	office.addOab("1053B", "Maria de Teste");
+	const mine = djenItem({
+		destinatarioadvogados: [djenLawyer("MARIA DE TESTE", "1053-B", "MG")],
+	});
+	office.courts.items = [mine];
+	office.courts.intercept = (call) =>
+		oabOf(call) === "1053B" ? new Response("", { status: 400 }) : null;
+	await office.sync();
+	expect(await stored()).toEqual(idsOf(mine));
+	expect((await djenStatus())?.status).toBe("ok");
+});
+
+test("uma consulta ou um período com falha não descarta o que os outros trouxeram", async () => {
+	office.addOab("1053B", "Maria de Teste");
+	const old = djenItem({
+		data_disponibilizacao: "2026-05-20",
+		destinatarioadvogados: [djenLawyer("MARIA DE TESTE", "1053-B", "MG")],
+	});
+	const recent = djenItem({
+		destinatarioadvogados: [djenLawyer("MARIA DE TESTE", "1053-B", "MG")],
+	});
+	office.courts.items = [old, recent];
+	office.courts.intercept = (call) =>
+		oabOf(call) === "1053" ? new Response("", { status: 400 }) : null;
+	await office.sync();
+	expect(await stored()).toEqual(idsOf(old, recent));
+	expect((await djenStatus())?.status).toBe("failing");
+	expect(await coveredThrough()).toBeNull();
+});
+
+test("primeira leitura cobre 90 dias e diz desde quando foi lido", async () => {
+	office.addCase();
+	const old = djenItem({ data_disponibilizacao: "2026-03-20" });
+	office.courts.items = [old];
+	await office.sync();
+	expect(await stored()).toEqual(idsOf(old));
+	const app = await createModuleTestApp(office.instance, () => office.ctx);
+	const target = () =>
+		app.inject("/sync").then((response) => response.json().targets[0]);
+	expect(await target()).toMatchObject({
+		coveredFrom: "2026-03-17",
+		coveredThrough: TODAY,
+	});
+	office.clock.advanceHours(25);
+	await office.sync();
+	expect((await target()).coveredFrom).toBe("2026-03-17");
+});
+
+test("processos que sempre recebem 400 não impedem a consulta dos outros", async () => {
+	const cnj = (n: number) => `${String(n).padStart(7, "0")}0020268130001`;
+	for (let n = 1; n <= 12; n++) office.addCase({ cnjNumber: cnj(n) });
+	const refused = new Set([1, 2, 3, 4, 5, 6].map(cnj));
+	office.courts.intercept = ({ url }) =>
+		refused.has(url.searchParams.get("numeroProcesso") ?? "")
+			? new Response("", { status: 400 })
+			: null;
+	await office.sync();
+	const read = (await cursors()).filter((row) => row.last_success_at);
+	expect(read).toHaveLength(6);
+});
+
+test("com o DJEN fora do ar, quem nem foi consultado é adiado, sem contar falha, e vai na frente depois", async () => {
+	const cnj = (n: number) => `${String(n).padStart(7, "0")}0020268130001`;
+	for (let n = 1; n <= 12; n++) office.addCase({ cnjNumber: cnj(n) });
+	office.courts.intercept = () => new Response("", { status: 503 });
+	await office.sync();
+	const after = await cursors();
+	const failed = after.filter((row) => row.failures === 1);
+	const postponed = after.filter((row) => row.failures === 0);
+	expect(failed).toHaveLength(5);
+	expect(postponed).toHaveLength(7);
+	for (const row of postponed) {
+		expect(row).toMatchObject({ failing_since: null, last_attempt_at: null });
+	}
+	office.courts.intercept = () => null;
+	office.courts.calls.length = 0;
+	office.clock.advanceHours(1);
+	await office.sync();
+	const order = office.courts.calls.map(({ url }) =>
+		url.searchParams.get("numeroProcesso"),
+	);
+	expect(new Set(order.slice(0, 7 * 10))).toEqual(
+		new Set(postponed.map((row) => row.target_key)),
+	);
+	expect((await djenStatus())?.detail).not.toContain("falha");
+});
+
+test(
+	"página que repete parte da anterior é relida; se persistir, não conta como completa",
+	async () => {
+		office.addCase();
+		const items = Array.from({ length: 150 }, () => djenItem());
+		office.courts.items = items;
+		const unstable = [...items.slice(80, 100), ...items.slice(100, 130)];
+		let broken = 1;
+		office.courts.intercept = ({ url }) => {
+			if (url.searchParams.get("pagina") !== "2" || broken === 0) return null;
+			broken -= 1;
+			return jsonResponse({
+				status: "success",
+				count: unstable.length,
+				items: unstable,
+			});
+		};
+		await office.sync();
+		expect(await office.rows("notices")).toHaveLength(150);
+		expect(await allRead()).toBe(true);
+
+		broken = Number.POSITIVE_INFINITY;
+		office.clock.advanceHours(13);
+		await office.sync();
+		expect((await djenStatus())?.status).toBe("failing");
+	},
+	BULK_TIMEOUT_MS,
+);
+
+test("resposta que esconde publicação já conhecida é suspeita, até voltar ou alguém conferir", async () => {
+	office.addCase();
+	const items = [djenItem(), djenItem()];
+	office.courts.items = [...items];
+	await office.sync();
+
+	office.courts.items = [];
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(await djenStatus()).toMatchObject({
+		status: "failing",
+		detail: expect.stringContaining("deixou de mostrar"),
+	});
+	expect(await office.rows("sync_problems")).toHaveLength(2);
+
+	office.courts.items = [items[0]];
+	office.clock.advanceHours(1);
+	await office.sync();
+	const [problem, ...rest] = await office.rows("sync_problems");
+	expect(rest).toEqual([]);
+	expect(problem).toMatchObject({
+		kind: "missing",
+		external_key: String(items[1]?.id),
+	});
+	expect((await djenStatus())?.status).toBe("failing");
+
+	// Uma pessoa conferiu no tribunal: a publicação foi mesmo retirada.
+	const app = await createModuleTestApp(office.instance, () => office.ctx);
+	await app.inject({
+		method: "POST",
+		url: `/sync/problems/${problem?.id}/resolve`,
+	});
+	office.clock.advanceHours(1);
+	await office.sync();
+	expect(await allRead()).toBe(true);
+});
+
+test("a falta de uma publicação achada pela OAB também é suspeita", async () => {
+	office.addOab();
+	office.courts.items = [djenItem()];
+	await office.sync();
+	office.courts.items = [];
+	office.clock.advanceHours(7);
+	await office.sync();
+	expect((await djenStatus())?.status).toBe("failing");
+});
+
+test("texto genérico igual no mesmo dia só é cópia se documento, órgão e link também forem", async () => {
+	office.addCase();
+	const act = { texto: "Vista às partes." };
+	office.courts.items = [
+		djenItem(act),
+		djenItem({ ...act, tipoDocumento: "Sentença" }),
+		djenItem({ ...act, nomeOrgao: "2ª Vara Cível da Comarca de Exemplo" }),
+		djenItem({ ...act, link: "https://tribunal.example/doc/1" }),
+		djenItem(act),
+	];
+	await office.sync();
+	expect(await office.rows("notices")).toHaveLength(4);
+	expect(await office.events("courts.notice_received")).toHaveLength(4);
+});
+
+test("cópia que chega depois de tratada devolve a publicação para não tratada", async () => {
+	office.addCase();
+	const act = { texto: "Vista às partes." };
+	office.courts.items = [djenItem(act)];
+	await office.sync();
+	await database.asOwner(
+		"update courts.notices set handled_at = now(), handled_by = $2 where tenant_id = $1",
+		[office.ctx.tenantId, crypto.randomUUID()],
+	);
+	office.courts.items.push(djenItem(act));
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(await office.rows("notices")).toMatchObject([
+		{ handled_at: null, version: 2 },
+	]);
+	expect(await office.rows("notice_history")).toMatchObject([
+		{ action: "copy_received" },
+	]);
+	expect(await office.events("courts.notice_received")).toHaveLength(1);
+	const changed = await office.events("courts.notice_changed");
+	expect(changed.map(({ payload }) => payload)).toEqual([
+		expect.objectContaining({
+			change: "rectified",
+			reason: expect.stringContaining("outra cópia"),
+		}),
+	]);
+});
+
+test("número de comunicação enorme não bloqueia o alvo", async () => {
+	office.addCase();
+	office.courts.items = [djenItem({ numeroComunicacao: 9_000_000_000 })];
+	await office.sync();
+	expect(await allRead()).toBe(true);
+	expect(await office.rows("notices")).toHaveLength(1);
+});
+
+test(
+	"`count` no teto não faz a consulta falhar",
+	async () => {
+		office.addOab();
+		office.courts.cappedCount = true;
+		office.courts.items = Array.from({ length: 130 }, () => djenItem());
+		await office.sync();
+		expect(await office.rows("notices")).toHaveLength(130);
+		expect((await djenStatus())?.status).toBe("ok");
+	},
+	BULK_TIMEOUT_MS,
+);
+
+test("tribunal que troca o número do processo desfaz o vínculo feito por pessoa", async () => {
+	const first = office.addCase();
+	const item = djenItem();
+	office.courts.items = [item];
+	await office.sync();
+	await database.asOwner(
+		"update courts.notices set linked_by = $2 where tenant_id = $1",
+		[office.ctx.tenantId, crypto.randomUUID()],
+	);
+	office.oabs.length = 0;
+	office.addOab();
+	item.numero_processo = OTHER_CNJ;
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect((await office.rows("notices"))[0]).toMatchObject({
+		cnj_number: OTHER_CNJ,
+		case_id: null,
+		proceeding_id: null,
+		linked_by: null,
+	});
+	const history = await office.rows("notice_history");
+	expect(history.map((row) => row.action)).toEqual(["rectified", "unlinked"]);
+	const [linked] = await office.events("courts.notice_linked");
+	expect(linked?.payload).toMatchObject({ caseId: null });
+	expect(first.id).toBeTruthy();
+});
+
+test("ligar tarde, sozinho, avisa os outros módulos uma vez", async () => {
+	office.addOab();
+	office.courts.items = [djenItem()];
+	await office.sync();
+	const created = office.addCase();
+	await office.announceProceeding(created.id, created.proceedings[0]);
+	await office.runJob("schedule-sync");
+	const [notice] = await office.rows("notices");
+	const events = await office.events("courts.notice_linked");
+	expect(events.map(({ payload }) => payload)).toEqual([
+		{
+			noticeId: notice?.id,
+			caseId: created.id,
+			proceedingId: created.proceedings[0].id,
+		},
+	]);
+});
+
+test("cancelada que alguém tratou e o tribunal alterou volta com aviso", async () => {
+	office.addCase();
+	const item = djenItem({ ativo: false });
+	office.courts.items = [item];
+	await office.sync();
+	expect(await office.events("courts.notice_received")).toEqual([]);
+	await database.asOwner(
+		"update courts.notices set handled_at = now(), handled_by = $2 where tenant_id = $1",
+		[office.ctx.tenantId, crypto.randomUUID()],
+	);
+	item.texto = "Texto alterado pelo tribunal.";
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(await office.rows("notices")).toMatchObject([
+		{ handled_at: null, status: "cancelled" },
+	]);
+	const [changed, ...rest] = await office.events("courts.notice_changed");
+	expect(rest).toEqual([]);
+	expect(changed?.payload).toMatchObject({ change: "cancelled" });
 });

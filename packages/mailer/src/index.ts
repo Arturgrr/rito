@@ -27,6 +27,12 @@ export interface Mailer {
 	send(mail: Mail): Promise<void>;
 }
 
+function describe(error: { name: string; statusCode: number | null }): string {
+	return error.statusCode === null || error.statusCode >= 500
+		? "O serviço de e-mail está fora do ar ou não respondeu."
+		: `O serviço de e-mail recusou o envio (${error.name}).`;
+}
+
 export function createMailer(
 	env: z.output<typeof mailerEnv>,
 	/** Chamado sem provedor (desenvolvimento). Não registre o corpo: pode ter link de acesso. */
@@ -49,7 +55,7 @@ export function createMailer(
 				{ from, to, subject, text, ...(html ? { html } : {}) },
 				idempotencyKey ? { idempotencyKey } : {},
 			);
-			if (error) throw new Error(`Resend recusou o envio: ${error.name}`);
+			if (error) throw new Error(describe(error));
 		},
 	};
 }

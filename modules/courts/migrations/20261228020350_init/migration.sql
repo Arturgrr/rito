@@ -34,7 +34,7 @@ CREATE TABLE "courts"."notice_communications" (
 	"source" text NOT NULL,
 	"external_id" text NOT NULL,
 	"certificate_hash" text,
-	"number" integer,
+	"number" bigint,
 	"link" text,
 	"recipients" jsonb NOT NULL,
 	"lawyers" jsonb NOT NULL,
@@ -82,6 +82,7 @@ CREATE TABLE "courts"."notices" (
 	"link" text,
 	"content_hash" text NOT NULL,
 	"secret" boolean NOT NULL,
+	"seal_reported_at" timestamp with time zone,
 	"republication_of" uuid,
 	"version" integer DEFAULT 1 NOT NULL,
 	"announced_at" timestamp with time zone,
@@ -107,10 +108,14 @@ CREATE TABLE "courts"."source_alerts" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7(),
 	"tenant_id" uuid NOT NULL,
 	"source" text NOT NULL,
+	"cause" text NOT NULL,
 	"since" timestamp with time zone NOT NULL,
+	"affected" integer NOT NULL,
+	"notified_at" timestamp with time zone,
+	"ended_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "source_alerts_source_uq" UNIQUE("tenant_id","source")
+	CONSTRAINT "source_alerts_cause_uq" UNIQUE("tenant_id","source","cause")
 );
 --> statement-breakpoint
 CREATE TABLE "courts"."sync_cursors" (
@@ -124,11 +129,14 @@ CREATE TABLE "courts"."sync_cursors" (
 	"court_code" text,
 	"active" boolean NOT NULL,
 	"active_since" timestamp with time zone NOT NULL,
+	"covered_from" date,
 	"covered_through" date,
 	"last_attempt_at" timestamp with time zone,
 	"last_success_at" timestamp with time zone,
 	"failing_since" timestamp with time zone,
 	"failures" integer DEFAULT 0 NOT NULL,
+	"outage" boolean DEFAULT false NOT NULL,
+	"skipped" integer DEFAULT 0 NOT NULL,
 	"last_error" text,
 	"next_attempt_at" timestamp with time zone NOT NULL,
 	"lease_until" timestamp with time zone,
@@ -142,6 +150,7 @@ CREATE TABLE "courts"."sync_problems" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7(),
 	"tenant_id" uuid NOT NULL,
 	"source" text NOT NULL,
+	"kind" text NOT NULL,
 	"external_key" text NOT NULL,
 	"reason" text NOT NULL,
 	"raw" text NOT NULL,
@@ -150,7 +159,7 @@ CREATE TABLE "courts"."sync_problems" (
 	"resolved_by" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "sync_problems_key_uq" UNIQUE("tenant_id","source","external_key")
+	CONSTRAINT "sync_problems_key_uq" UNIQUE("tenant_id","source","kind","external_key")
 );
 --> statement-breakpoint
 CREATE TABLE "courts"."sync_runs" (

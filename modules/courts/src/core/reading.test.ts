@@ -57,10 +57,7 @@ test("siglas ficam no mesmo formato do módulo de casos", () => {
 
 test("variações de OAB", () => {
 	expect(oabQueries("123456").map(({ number }) => number)).toEqual(["123456"]);
-	expect(oabQueries("1234").map(({ number }) => number)).toEqual([
-		"1234",
-		"001234",
-	]);
+	expect(oabQueries("001234").map(({ number }) => number)).toEqual(["1234"]);
 	expect(oabQueries("1234B").map(({ number }) => number)).toEqual([
 		"1234-B",
 		"1234B",

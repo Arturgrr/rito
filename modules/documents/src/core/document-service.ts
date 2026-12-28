@@ -2,6 +2,7 @@ import {
 	agentDraftCreated,
 	type DocumentSummary,
 	type DocumentsApi,
+	documentReviewed,
 	type documentStatus,
 } from "@rito/contracts";
 import type { ModuleDb, Transaction } from "@rito/db";
@@ -9,16 +10,17 @@ import {
 	AppError,
 	assertHuman,
 	type CivilDate,
+	type Logger,
 	notFound,
 	type RequestContext,
 	today,
 } from "@rito/module-kit";
 import {
 	and,
+	asc,
 	desc,
 	eq,
 	exists,
-	ilike,
 	inArray,
 	isNotNull,
 	isNull,
@@ -46,10 +48,18 @@ import {
 	type DocumentLinks,
 	type DocumentsDeps,
 	loadFieldSources,
+	withLinkNames,
 } from "./links.ts";
-import { restorePersonalData } from "./personal-data.ts";
+import {
+	type HiddenValues,
+	hideInOldVersion,
+	maskInline,
+	revealPersonalData,
+} from "./personal-data.ts";
 import { renderDocx } from "./render-docx.ts";
 import { renderHtml } from "./render-html.ts";
+import { matchesText } from "./search.ts";
+import { toStoredContent } from "./stored-content.ts";
 import type { TemplateService } from "./template-service.ts";
 
 type Status = z.output<typeof documentStatus>;
@@ -100,9 +110,10 @@ export function createDocumentService(input: {
 	db: ModuleDb;
 	deps: DocumentsDeps;
 	templates: Pick<TemplateService, "get">;
+	logger: Logger;
 	now?: () => Date;
 }) {
-	const { deps, templates } = input;
+	const { deps, templates, logger } = input;
 	const now = input.now ?? (() => new Date());
 	const { run } = input.db;
 
@@ -113,7 +124,7 @@ export function createDocumentService(input: {
 	}
 
 	async function load(ctx: RequestContext, id: string) {
-		const found = await run(ctx, ({ tx }) => requireDocument(tx, id));
+		const found = await run(ctx, ({ tx }) => requireDocument(ctx, tx, id));
 		if (!(await canSeeCase(ctx, found.caseId))) throw notFound("Documento");
 		return found;
 	}
@@ -154,20 +165,29 @@ export function createDocumentService(input: {
 		if (!version) throw notFound("Versão");
 		return {
 			document,
-			version: toVersionView(version),
-			content: version.content,
+			version: toVersionView(ctx, version, document.hidden),
+			content:
+				ctx.actor.kind !== "agent"
+					? revealPersonalData(version.content, document.hidden)
+					: // No que um agente escreveu, trocar mais alguma coisa confirmaria um número que ele chutou.
+						version.authorKind === "agent"
+						? version.content
+						: hideInOldVersion(version.content, document.hidden),
 		};
 	}
 
 	async function resolve(
 		ctx: RequestContext,
-		document: DocumentView & { createdByUserId: string },
+		document: DocumentLinks & { createdByUserId: string },
 		content: string,
 	): Promise<{ values: FieldValues; missing: MissingField[] }> {
 		const { fields } = parseContent(content);
 		return resolveFields(
 			fields,
-			await loadFieldSources(deps, ctx, document, fields, now()),
+			await loadFieldSources(deps, ctx, document, fields, {
+				now: now(),
+				logger,
+			}),
 		);
 	}
 
@@ -191,13 +211,15 @@ export function createDocumentService(input: {
 			const rows = await run(ctx, ({ tx }) =>
 				selectDocuments(tx, eq(documents.caseId, caseId)),
 			);
-			return rows.map(toView).map((view) => ({
-				id: view.id,
-				title: view.title,
-				status: view.status,
-				caseId: view.caseId,
-				updatedAt: view.updatedAt,
-			}));
+			return rows
+				.map((row) => toView(ctx, row))
+				.map((view) => ({
+					id: view.id,
+					title: view.title,
+					status: view.status,
+					caseId: view.caseId,
+					updatedAt: view.updatedAt,
+				}));
 		},
 	};
 
@@ -206,16 +228,11 @@ export function createDocumentService(input: {
 
 		async list(ctx: RequestContext, filter: DocumentFilter) {
 			const visible = await visibleTo(ctx);
-			return run(ctx, async ({ tx }) => {
+			const found = await run(ctx, async ({ tx }) => {
 				const where = and(
 					isNull(documents.deletedAt),
 					visible,
-					filter.query
-						? ilike(
-								documents.title,
-								`%${filter.query.replace(/[\\%_]/g, "\\$&")}%`,
-							)
-						: undefined,
+					filter.query ? matchesText(titleFor(ctx), filter.query) : undefined,
 					filter.caseId ? eq(documents.caseId, filter.caseId) : undefined,
 					filter.clientId ? eq(documents.clientId, filter.clientId) : undefined,
 					filter.status ? hasStatus(tx, filter.status) : undefined,
@@ -224,18 +241,22 @@ export function createDocumentService(input: {
 					.limit(filter.pageSize)
 					.offset((filter.page - 1) * filter.pageSize);
 				return {
-					items: rows.map(toView),
+					items: rows.map((row) => toView(ctx, row)),
 					total: await tx.$count(documents, where),
 					page: filter.page,
 					pageSize: filter.pageSize,
 				};
 			});
+			return {
+				...found,
+				items: await withLinkNames(deps, ctx, logger, found.items),
+			};
 		},
 
 		async get(ctx: RequestContext, id: string, version?: number) {
 			const found = await readVersion(ctx, id, version);
 			return {
-				document: found.document,
+				document: found.document.view,
 				version: found.version,
 				content: found.content,
 			};
@@ -245,7 +266,7 @@ export function createDocumentService(input: {
 			ctx: RequestContext,
 			id: string,
 		): Promise<VersionView[]> {
-			await load(ctx, id);
+			const { hidden } = await load(ctx, id);
 			const rows = await run(ctx, ({ tx }) =>
 				tx
 					.select()
@@ -253,7 +274,7 @@ export function createDocumentService(input: {
 					.where(eq(documentVersions.documentId, id))
 					.orderBy(desc(documentVersions.number)),
 			);
-			return rows.map(toVersionView);
+			return rows.map((row) => toVersionView(ctx, row, hidden));
 		},
 
 		async create(ctx: RequestContext, data: CreateDocumentInput) {
@@ -264,17 +285,15 @@ export function createDocumentService(input: {
 					"Informe o texto ou o modelo, não os dois.",
 				);
 			}
-			const links: DocumentLinks = {
-				caseId: data.caseId ?? null,
-				clientId: data.clientId ?? null,
-				proceedingId: data.proceedingId ?? null,
-				oabRegistrationId: data.oabRegistrationId ?? null,
-			};
+			const links = linksOf(data);
 			await assertLinks(deps, ctx, links);
 			const template = data.templateId
 				? await templates.get(ctx, data.templateId)
 				: null;
-			const content = normalizeContent(template?.content ?? data.content ?? "");
+			const stored = toStoredContent(
+				template?.content ?? data.content ?? "",
+				author.kind,
+			);
 			return run(ctx, async ({ tx, publish, audit }) => {
 				const [row] = await tx
 					.insert(documents)
@@ -282,6 +301,11 @@ export function createDocumentService(input: {
 						...links,
 						tenantId: ctx.tenantId,
 						title: data.title,
+						agentTitle: maskInline(
+							data.title,
+							// Se o título é do próprio agente, mascarar mais confirmaria um dado do modelo.
+							author.kind === "agent" ? undefined : valuesOf([stored]),
+						),
 						kind: data.kind,
 						templateId: data.templateId ?? null,
 						createdByKind: author.kind,
@@ -293,7 +317,7 @@ export function createDocumentService(input: {
 					tenantId: ctx.tenantId,
 					documentId: row.id,
 					number: 1,
-					content,
+					...stored,
 					...versionAuthor(author),
 				});
 				if (author.kind === "agent") {
@@ -329,20 +353,26 @@ export function createDocumentService(input: {
 			assertHuman(ctx, "document.update");
 			const { revision, ...changes } = data;
 			const current = await load(ctx, id);
-			await assertLinks(deps, ctx, {
-				caseId: current.caseId,
-				clientId: current.clientId,
-				proceedingId: current.proceedingId,
-				oabRegistrationId: current.oabRegistrationId,
-				...changes,
-			});
+			await assertLinks(
+				deps,
+				ctx,
+				{ ...linksOf(current), ...changes },
+				current,
+			);
 			await run(ctx, async ({ tx, audit }) => {
 				await lockDocument(tx, id);
-				assertDraft(await requireDocument(tx, id));
+				const document = await requireDocument(ctx, tx, id);
+				assertDraft(document);
 				// `current.revision` também: os vínculos foram conferidos contra aquela leitura.
 				const updated = await tx
 					.update(documents)
-					.set({ ...changes, revision: revision + 1 })
+					.set({
+						...changes,
+						...(changes.title
+							? { agentTitle: maskInline(changes.title, document.hidden) }
+							: {}),
+						revision: revision + 1,
+					})
 					.where(
 						and(
 							eq(documents.id, id),
@@ -374,7 +404,7 @@ export function createDocumentService(input: {
 			const seen = await load(ctx, id);
 			return run(ctx, async ({ tx, audit }) => {
 				await lockDocument(tx, id);
-				const document = await requireDocument(tx, id);
+				const document = await requireDocument(ctx, tx, id);
 				assertDraft(document);
 				if (document.caseId !== seen.caseId) throw staleDocument();
 				const { latestVersion } = document;
@@ -388,10 +418,10 @@ export function createDocumentService(input: {
 						},
 					);
 				}
-				const content = normalizeContent(
-					author.kind === "agent"
-						? restorePersonalData(data.content, document.latestContent)
-						: data.content,
+				const stored = toStoredContent(
+					data.content,
+					author.kind,
+					document.hidden,
 				);
 				const [row] = await tx
 					.insert(documentVersions)
@@ -399,19 +429,30 @@ export function createDocumentService(input: {
 						tenantId: ctx.tenantId,
 						documentId: id,
 						number: latestVersion.number + 1,
-						content,
+						...stored,
 						note: data.note ?? null,
 						...versionAuthor(author),
 					})
 					.returning();
 				if (!row) throw new Error("version insert failed");
+				const hidden = new Map([
+					...document.hidden,
+					...Object.entries(stored.hidden),
+				]);
+				const agentTitle = maskInline(document.title, hidden);
+				if (author.kind === "user" && agentTitle !== document.agentTitle) {
+					await tx
+						.update(documents)
+						.set({ agentTitle })
+						.where(eq(documents.id, id));
+				}
 				await audit({
 					action: "document.version_added",
 					entityType: "document",
 					entityId: id,
 					summary: `Versão ${row.number} ${author.kind === "agent" ? "escrita por agente de IA" : "salva"}.`,
 				});
-				return toVersionView(row);
+				return toVersionView(ctx, row, hidden);
 			});
 		},
 
@@ -420,10 +461,14 @@ export function createDocumentService(input: {
 			assertHuman(ctx, "document.approve");
 			const { userId } = ctx.actor;
 			const seen = await load(ctx, id);
-			const { values, missing } = await resolve(ctx, seen, seen.latestContent);
-			await run(ctx, async ({ tx, audit }) => {
+			const { values, missing } = await resolve(
+				ctx,
+				seen,
+				revealPersonalData(seen.latestContent, seen.hidden),
+			);
+			await run(ctx, async ({ tx, audit, publish }) => {
 				await lockDocument(tx, id);
-				const document = await requireDocument(tx, id);
+				const document = await requireDocument(ctx, tx, id);
 				assertDraft(document);
 				if (
 					document.latestVersion.number !== version ||
@@ -446,6 +491,10 @@ export function createDocumentService(input: {
 					fieldValues: values,
 					approvedByUserId: userId,
 				});
+				await publish(documentReviewed, {
+					documentId: id,
+					outcome: "approved",
+				});
 				await audit({
 					action: "document.approved",
 					entityType: "document",
@@ -461,7 +510,7 @@ export function createDocumentService(input: {
 			const { userId } = ctx.actor;
 			await run(ctx, async ({ tx, audit }) => {
 				await lockDocument(tx, id);
-				const document = await requireDocument(tx, id);
+				const document = await requireDocument(ctx, tx, id);
 				if (document.status !== "approved" || !document.approvalId) {
 					throw new AppError(
 						"conflict",
@@ -497,7 +546,7 @@ export function createDocumentService(input: {
 			}
 			await run(ctx, async ({ tx, audit }) => {
 				await lockDocument(tx, id);
-				const document = await requireDocument(tx, id);
+				const document = await requireDocument(ctx, tx, id);
 				if (!document.approvalId) {
 					throw new AppError(
 						"conflict",
@@ -532,13 +581,17 @@ export function createDocumentService(input: {
 
 		async remove(ctx: RequestContext, id: string) {
 			assertHuman(ctx, "document.delete");
-			await run(ctx, async ({ tx, audit }) => {
+			await run(ctx, async ({ tx, audit, publish }) => {
 				await lockDocument(tx, id);
-				assertDraft(await requireDocument(tx, id));
+				assertDraft(await requireDocument(ctx, tx, id));
 				await tx
 					.update(documents)
 					.set({ deletedAt: now() })
 					.where(eq(documents.id, id));
+				await publish(documentReviewed, {
+					documentId: id,
+					outcome: "deleted",
+				});
 				await audit({
 					action: "document.deleted",
 					entityType: "document",
@@ -559,11 +612,26 @@ export function createDocumentService(input: {
 			};
 		},
 
+		/** Para texto que ainda não foi salvo e para conferir um modelo. Não grava nada. */
+		async previewText(
+			ctx: RequestContext,
+			data: Partial<DocumentLinks> & { content: string },
+		) {
+			assertHuman(ctx, "document.preview");
+			const content = normalizeContent(data.content);
+			const { values, missing } = await resolve(
+				ctx,
+				{ ...linksOf(data), createdByUserId: ctx.actor.userId },
+				content,
+			);
+			return { html: renderHtml(content, values), missingFields: missing };
+		},
+
 		async exportDocx(ctx: RequestContext, id: string, version?: number) {
 			assertHuman(ctx, "document.export");
 			const ready = await prepare(ctx, id, version);
 			return {
-				fileName: `${ready.document.title}${ready.approved ? "" : " (rascunho)"}.docx`,
+				fileName: `${ready.document.title.replace(/[\\/]+/g, "-")}${ready.approved ? "" : " (rascunho)"}.docx`,
 				data: await renderDocx({
 					title: ready.document.title,
 					content: ready.content,
@@ -574,6 +642,13 @@ export function createDocumentService(input: {
 		},
 	};
 }
+
+const linksOf = (data: Partial<DocumentLinks>): DocumentLinks => ({
+	caseId: data.caseId ?? null,
+	clientId: data.clientId ?? null,
+	proceedingId: data.proceedingId ?? null,
+	oabRegistrationId: data.oabRegistrationId ?? null,
+});
 
 type Author =
 	| { kind: "user"; userId: string }
@@ -667,26 +742,59 @@ function selectDocuments(tx: Transaction, where: SQL | undefined) {
 		.orderBy(desc(changedAt), desc(documents.id));
 }
 
-async function requireDocument(tx: Transaction, id: string) {
+async function requireDocument(
+	ctx: RequestContext,
+	tx: Transaction,
+	id: string,
+) {
 	const [row] = await selectDocuments(tx, eq(documents.id, id));
 	if (!row) throw notFound("Documento");
+	const versions = await tx
+		.select({ hidden: documentVersions.hidden })
+		.from(documentVersions)
+		.where(
+			and(
+				eq(documentVersions.documentId, id),
+				sql`${documentVersions.hidden} <> '{}'`,
+			),
+		)
+		.orderBy(asc(documentVersions.number));
+	const hidden = valuesOf(versions);
+	const view = toView(ctx, row, hidden);
 	return {
-		...toView(row),
+		...view,
+		/** A parte que pode sair do serviço. */
+		view,
 		createdByUserId: row.document.createdByUserId,
 		latestVersionId: row.version.id,
 		latestContent: row.version.content,
 		approvalId: row.approval?.id ?? null,
 		frozenValues: row.approval?.fieldValues ?? {},
+		agentTitle: row.document.agentTitle,
+		/** Todos os valores ocultos do documento. Nunca sai deste serviço. */
+		hidden,
 	};
 }
 
+const valuesOf = (
+	versions: readonly { hidden: Record<string, string> }[],
+): HiddenValues =>
+	new Map(versions.flatMap(({ hidden }) => Object.entries(hidden)));
+
+const titleFor = (ctx: RequestContext) =>
+	ctx.actor.kind === "agent" ? documents.agentTitle : documents.title;
+
 type DocumentRow = Awaited<ReturnType<typeof selectDocuments>>[number];
 
-function toView(row: DocumentRow): DocumentView {
+function toView(
+	ctx: RequestContext,
+	row: DocumentRow,
+	hidden?: HiddenValues,
+): DocumentView {
 	const { document, version, approval, filing } = row;
 	return {
 		id: document.id,
-		title: document.title,
+		title: ctx.actor.kind === "agent" ? document.agentTitle : document.title,
 		kind: document.kind,
 		status: filing ? "filed" : approval ? "approved" : "draft",
 		caseId: document.caseId,
@@ -695,7 +803,7 @@ function toView(row: DocumentRow): DocumentView {
 		oabRegistrationId: document.oabRegistrationId,
 		createdByKind: document.createdByKind,
 		revision: document.revision,
-		latestVersion: toVersionView(version),
+		latestVersion: toVersionView(ctx, version, hidden),
 		// Aprovado não recebe versão nova, então a aprovada é sempre a última.
 		approval: approval && {
 			version: version.number,
@@ -712,13 +820,27 @@ function toView(row: DocumentRow): DocumentView {
 	};
 }
 
-function toVersionView(row: typeof documentVersions.$inferSelect): VersionView {
+function agentNote(
+	{ note, authorKind }: typeof documentVersions.$inferSelect,
+	hidden: HiddenValues | undefined,
+): string | null {
+	if (note === null) return null;
+	if (authorKind === "agent") return maskInline(note);
+	// Sem os valores do documento, não dá para saber o que esconder.
+	return hidden ? maskInline(note, hidden) : null;
+}
+
+function toVersionView(
+	ctx: RequestContext,
+	row: typeof documentVersions.$inferSelect,
+	hidden?: HiddenValues,
+): VersionView {
 	return {
 		number: row.number,
 		authorKind: row.authorKind,
 		authorUserId: row.authorUserId,
 		agentClientId: row.agentClientId,
-		note: row.note,
+		note: ctx.actor.kind === "agent" ? agentNote(row, hidden) : row.note,
 		createdAt: row.createdAt.toISOString(),
 	};
 }

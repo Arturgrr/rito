@@ -25,6 +25,7 @@ import {
 	expect,
 	test,
 } from "vitest";
+import { createCaseSync } from "./core/case-sync.ts";
 import { createClosureService } from "./core/closure-service.ts";
 import { createDeadlineService } from "./core/deadline-service.ts";
 import { createTaskService } from "./core/task-service.ts";
@@ -34,6 +35,8 @@ import { deadlinesModule } from "./index.ts";
 const known = new Map<string, CaseSummary>();
 const sealedIds = new Set<string>();
 let casesDown = false;
+/** Algo que acontece em `cases` logo depois da próxima consulta. */
+let afterCaseLookup: (() => void) | null = null;
 const unused = () => Promise.reject(new Error("não usado pelos prazos"));
 const cases: CasesApi = {
 	async getByIds(ctx, ids) {
@@ -51,11 +54,13 @@ const cases: CasesApi = {
 	},
 	async findProceedingByCnj(_ctx, cnj) {
 		if (casesDown) throw new Error("cases fora do ar");
-		for (const item of known.values()) {
-			const found = item.proceedings.find((entry) => entry.cnjNumber === cnj);
-			if (found) return found;
-		}
-		return null;
+		const found = [...known.values()]
+			.flatMap((item) => item.proceedings)
+			.find((entry) => entry.cnjNumber === cnj);
+		const meanwhile = afterCaseLookup;
+		afterCaseLookup = null;
+		meanwhile?.();
+		return found ?? null;
 	},
 	search: unused,
 	listByClient: unused,
@@ -96,6 +101,7 @@ function addCase(
 	return id;
 }
 
+const jobs = recordingJobQueue();
 let database: TestDatabase;
 let instance: ReturnType<typeof deadlinesModule.create>;
 let deadlines: ReturnType<typeof createDeadlineService>;
@@ -114,12 +120,13 @@ beforeAll(async () => {
 		},
 	]);
 	const db = database.forModule("deadlines");
-	const shared = { db, cases, logger: silentLogger };
+	const syncCases = createCaseSync({ db, cases });
+	const shared = { db, cases, logger: silentLogger, syncCases };
 	instance = deadlinesModule.create({
 		db,
 		env: {},
 		logger: silentLogger,
-		jobs: recordingJobQueue(),
+		jobs,
 		deps: { cases },
 	});
 	deadlines = createDeadlineService(shared);
@@ -134,10 +141,10 @@ afterAll(async () => {
 beforeEach(() => {
 	ctx = testContext();
 	casesDown = false;
+	afterCaseLookup = null;
 });
 
 const PAGE = { page: 1, pageSize: 50 };
-const CNJ = "50000000020278130024";
 const calculation = {
 	courtCode: "TJMG",
 	availableOn: "2027-03-01",
@@ -170,10 +177,15 @@ function noticePayload(overrides: Record<string, unknown> = {}) {
 }
 
 async function deliver(
-	handler: "propose-deadlines" | "link-proceeding" | "apply-notice-change",
+	handler:
+		| "propose-deadlines"
+		| "link-proceeding"
+		| "apply-notice-change"
+		| "follow-notice-link",
 	payload: Record<string, unknown>,
 	id: string = randomUUID(),
 	occurredAt = new Date().toISOString(),
+	actor: RequestContext["actor"] | null = null,
 ) {
 	const subscription = instance.subscriptions?.find(
 		(item) => item.handler === handler,
@@ -185,9 +197,15 @@ async function deliver(
 		name: subscription.event.name,
 		tenantId: ctx.tenantId,
 		occurredAt,
-		actor: system.actor,
+		actor: actor ?? system.actor,
 		payload,
 	});
+}
+
+async function recheckCases() {
+	const job = instance.jobs?.find((item) => item.name === "recheck-cases");
+	if (!job) throw new Error("tarefa recheck-cases não existe");
+	await job.run(systemContext(ctx.tenantId, job.name));
 }
 
 async function received(overrides: Record<string, unknown> = {}) {
@@ -278,13 +296,24 @@ describe("ciclo de vida", () => {
 		expect(await eventNames()).toEqual([
 			"deadlines.deadline_proposed",
 			"deadlines.deadline_confirmed",
+			"deadlines.deadline_changed",
 			"deadlines.deadline_completed",
 			"deadlines.deadline_changed",
 		]);
+		// Confirmar com outra data conta a data antiga para quem guarda cópia, como a agenda.
+		expect((await ownEvents())[2]?.payload).toMatchObject({
+			dueOn: "2027-03-25",
+			previousDueOn: "2027-03-23",
+		});
 	});
 
-	test("recalcular na edição guarda a primeira data calculada", async () => {
-		const { first } = await received();
+	test("recalcular na edição guarda a primeira data e troca os avisos da conta", async () => {
+		const { first } = await received({ text: "Prazo de 15 dias." });
+		expect(first.alternative).toMatchObject({
+			dueOn: "2027-03-17",
+			counting: "calendar_days",
+		});
+		expect(first.warnings.join(" ")).toContain("vence em 17/03/2027");
 		const edited = await deadlines.edit(ctx, first.id, {
 			version: first.version,
 			calculation: { ...calculation, days: 5 },
@@ -295,7 +324,10 @@ describe("ciclo de vida", () => {
 			status: "proposed",
 			dueOn: "2027-03-09",
 			computedDueOn: "2027-03-23",
+			// Os avisos e a outra data são da conta nova, não da antiga.
+			alternative: null,
 		});
+		expect(edited.warnings.join(" ")).not.toContain("17/03/2027");
 		const { history } = await deadlines.get(ctx, first.id);
 		expect(history[0]).toMatchObject({
 			action: "edited",
@@ -419,16 +451,54 @@ describe("publicações", () => {
 			dueOn: confirmed.dueOn,
 			version: confirmed.version,
 		});
-		expect(before.related.map((item) => item.id)).toEqual([again.first.id]);
+		expect(before.related).toMatchObject([
+			{ id: again.first.id, relation: "republication" },
+		]);
 		const after = await deadlines.get(ctx, again.first.id);
 		expect(after.related.map((item) => item.id)).toEqual([original.first.id]);
 	});
 
-	test("casos fora do ar não impede a proposta", async () => {
+	test("casos fora do ar: usa a data mais cedo e tenta de novo até ligar e refazer a conta", async () => {
+		const cnjNumber = "50000000320278130024";
+		const caseId = addCase({ cnjNumber });
 		casesDown = true;
-		const { first } = await received({ cnjNumber: CNJ });
-		expect(first.dueOn).toBe("2027-03-23");
+		const queued = jobs.jobs.length;
+		const { first } = await received({ cnjNumber });
+		expect(first).toMatchObject({
+			caseId: null,
+			dueOn: "2027-03-17",
+			alternative: { dueOn: "2027-03-23", counting: "business_days" },
+		});
 		expect(first.warnings.join(" ")).toContain("Não consegui consultar o caso");
+		expect(jobs.jobs.slice(queued)).toMatchObject([{ job: "recheck-cases" }]);
+
+		await expect(recheckCases()).rejects.toThrow("cases fora do ar");
+		casesDown = false;
+		await recheckCases();
+		const after = await deadlines.get(ctx, first.id);
+		expect(after).toMatchObject({
+			caseId,
+			dueOn: "2027-03-23",
+			title: "Contestação: 15 dias úteis",
+			alternative: null,
+		});
+		expect(after.warnings.join(" ")).not.toContain("Não consegui consultar");
+		// Sem novidade, rodar de novo não mexe em nada.
+		await recheckCases();
+		expect(await deadlines.get(ctx, first.id)).toEqual(after);
+	});
+
+	test("processo que muda para caso sigiloso durante a leitura não fica no caso antigo", async () => {
+		const cnjNumber = "50000000420278130024";
+		const oldCase = addCase({ cnjNumber });
+		let sealed = "";
+		afterCaseLookup = () => {
+			known.delete(oldCase);
+			sealed = addCase({ cnjNumber, sealed: true });
+		};
+		const { first } = await received({ cnjNumber });
+		expect(first.caseId).toBe(sealed);
+		expect((await deadlines.list(asAgent(ctx), {}, PAGE)).total).toBe(0);
 	});
 
 	test("caso criminal conta em dias corridos", async () => {
@@ -508,7 +578,7 @@ describe("o tribunal muda a publicação", () => {
 		});
 		expect(kept.warnings).toContain(ALTERED);
 		expect(kept.related).toMatchObject([
-			{ status: "proposed", dueOn: "2027-03-09" },
+			{ status: "proposed", dueOn: "2027-03-09", relation: "same_notice" },
 		]);
 		// Quem estava com a tela antiga precisa ver o aviso antes de cumprir.
 		await expect(
@@ -670,6 +740,18 @@ describe("o tribunal muda a publicação", () => {
 });
 
 describe("processo que muda de caso", () => {
+	const linkNotice = (
+		noticeId: string,
+		caseId: string | null,
+		occurredAt?: string,
+	) =>
+		deliver(
+			"follow-notice-link",
+			{ noticeId, caseId, proceedingId: null },
+			randomUUID(),
+			occurredAt,
+			ctx.actor,
+		);
 	const register = (cnjNumber: string, caseId: string) =>
 		deliver("link-proceeding", {
 			proceedingId: randomUUID(),
@@ -721,6 +803,141 @@ describe("processo que muda de caso", () => {
 		await register(cnjNumber, addCase({ cnjNumber }));
 		expect((await deadlines.get(ctx, first.id)).caseId).toBe(chosen);
 	});
+
+	test("caso cadastrado depois como penal: refaz a proposta intocada e só avisa nas outras", async () => {
+		const cnjNumber = "50000000720278130024";
+		const text = "Prazo de 15 dias úteis.";
+		const untouched = (await received({ cnjNumber, text })).first;
+		const confirmed = (await received({ cnjNumber, text })).first;
+		await deadlines.confirm(ctx, confirmed.id, {
+			version: confirmed.version,
+			dueOn: confirmed.dueOn,
+		});
+		const edited = (await received({ cnjNumber, text })).first;
+		await deadlines.edit(ctx, edited.id, {
+			version: edited.version,
+			dueOn: "2027-03-22",
+		});
+		const caseId = addCase({ cnjNumber, area: "criminal" });
+		await register(cnjNumber, caseId);
+
+		const moved = await deadlines.get(ctx, untouched.id);
+		expect(moved).toMatchObject({
+			caseId,
+			dueOn: "2027-03-17",
+			title: "Prazo: 15 dias corridos",
+			alternative: { dueOn: "2027-03-23" },
+		});
+		expect(moved.warnings.join(" ")).toContain("de 23/03/2027 para 17/03/2027");
+		for (const [id, dueOn, status] of [
+			[confirmed.id, "2027-03-23", "open"],
+			[edited.id, "2027-03-22", "proposed"],
+		] as const) {
+			const kept = await deadlines.get(ctx, id);
+			expect(kept).toMatchObject({ caseId, dueOn, status });
+			expect(kept.warnings.join(" ")).toContain("vence em 17/03/2027, antes");
+		}
+	});
+
+	test("caso que muda de área: a tarefa periódica refaz a conta", async () => {
+		const cnjNumber = "50000000820278130024";
+		const caseId = addCase({ cnjNumber });
+		const { first } = await received({ cnjNumber });
+		const item = known.get(caseId);
+		if (!item) throw new Error("caso sumiu");
+		known.set(caseId, { ...item, area: "criminal" });
+		await recheckCases();
+		expect((await deadlines.get(ctx, first.id)).dueOn).toBe("2027-03-17");
+	});
+
+	test("pessoa escolhe um caso penal: a proposta é refeita na hora", async () => {
+		const { first } = await received();
+		await deadlines.edit(ctx, first.id, {
+			version: first.version,
+			caseId: addCase({ area: "criminal" }),
+		});
+		expect((await deadlines.get(ctx, first.id)).dueOn).toBe("2027-03-17");
+	});
+
+	test("pessoa liga ou desliga a publicação: prazos e tarefas acompanham", async () => {
+		const cnjNumber = "50000000920278130024";
+		addCase({ cnjNumber });
+		const { payload, first } = await received({ cnjNumber });
+		await tasks.add(ctx, {
+			title: "Separar provas",
+			notes: null,
+			dueOn: null,
+			caseId: null,
+			deadlineId: first.id,
+		});
+		for (const [caseId, occurredAt] of [
+			[addCase(), "2027-03-05T12:00:00.000Z"],
+			[null, "2027-03-05T13:00:00.000Z"],
+		] as const) {
+			await linkNotice(payload.noticeId, caseId, occurredAt);
+			// Nem o processo nem a tarefa periódica desfazem a escolha da pessoa.
+			await register(cnjNumber, randomUUID());
+			await recheckCases();
+			expect((await deadlines.get(ctx, first.id)).caseId).toBe(caseId);
+			expect((await tasks.list(ctx, {}, PAGE)).items[0]?.caseId).toBe(caseId);
+		}
+		// Evento antigo que chega atrasado
+		await linkNotice(payload.noticeId, addCase(), "2027-03-05T12:30:00.000Z");
+		expect((await deadlines.get(ctx, first.id)).caseId).toBeNull();
+	});
+
+	test("ligação da publicação não muda o prazo que uma pessoa pôs em outro caso", async () => {
+		const { payload, first } = await received();
+		const chosen = addCase();
+		await deadlines.edit(ctx, first.id, {
+			version: first.version,
+			caseId: chosen,
+		});
+		await linkNotice(payload.noticeId, addCase());
+		expect((await deadlines.get(ctx, first.id)).caseId).toBe(chosen);
+	});
+
+	test("ligação que chega antes da publicação vale para os prazos dela", async () => {
+		const payload = noticePayload();
+		const caseId = addCase();
+		await linkNotice(payload.noticeId, caseId);
+		await deliver("propose-deadlines", payload);
+		const { items } = await deadlines.list(
+			ctx,
+			{ noticeId: payload.noticeId },
+			PAGE,
+		);
+		expect(items).toMatchObject([{ caseId }]);
+	});
+});
+
+test("prazo criado por uma pessoa a partir da publicação", async () => {
+	const caseId = addCase();
+	const payload = noticePayload({ caseId });
+	const mine = await deadlines.create(ctx, {
+		...manual,
+		noticeId: payload.noticeId,
+	});
+	// O prazo da pessoa não impede o Rito de propor os que achar no texto.
+	await deliver("propose-deadlines", payload);
+	await deadlines.create(ctx, manual);
+	const { items } = await deadlines.list(
+		ctx,
+		{ noticeId: payload.noticeId },
+		PAGE,
+	);
+	expect(items.map((item) => [item.status, item.dueOn])).toEqual([
+		["proposed", "2027-03-23"],
+		["open", "2030-05-10"],
+	]);
+	expect((await deadlines.get(ctx, mine.id)).related).toMatchObject([
+		{ relation: "same_notice", dueOn: "2027-03-23" },
+	]);
+	const later = await deadlines.create(ctx, {
+		...manual,
+		noticeId: payload.noticeId,
+	});
+	expect(later.caseId).toBe(caseId);
 });
 
 test("alterar, dispensar e reabrir avisam os outros módulos", async () => {
@@ -868,6 +1085,16 @@ describe("agente de IA", () => {
 			sql`delete from deadlines.deadline_history where deadline_id = ${open.id}`,
 		);
 		await refused(sql`delete from deadlines.deadlines where id = ${open.id}`);
+		// Proposta presa a uma publicação esconderia a do Rito. Só a parte com a publicação é recusada.
+		const propose = (noticeId: string | null) =>
+			db.run(agent, ({ tx }) =>
+				tx.execute(
+					sql`insert into deadlines.deadlines (id, tenant_id, title, due_on, status, created_by_kind, notice_id, warnings, version)
+						values (${randomUUID()}, ${ctx.tenantId}, 'x', '2027-06-01', 'proposed', 'agent', ${noticeId}, '[]', 1)`,
+				),
+			);
+		await expect(propose(randomUUID())).rejects.toThrow();
+		await propose(null);
 		await expect(
 			db.run(agent, ({ tx }) =>
 				tx.execute(
@@ -929,7 +1156,7 @@ describe("agente de IA", () => {
 	});
 
 	test("prazo e tarefa de caso sigiloso somem", async () => {
-		const cnjNumber = "50000000320278130024";
+		const cnjNumber = "50000006120278130024";
 		const caseId = addCase({ sealed: true, cnjNumber });
 		const { first } = await received({ cnjNumber });
 		expect(first.caseId).toBe(caseId);
@@ -977,7 +1204,7 @@ describe("agente de IA", () => {
 	});
 
 	test("publicação sem caso: o agente vê a data, não o conteúdo", async () => {
-		const { first } = await received({ cnjNumber: "50000000420278130024" });
+		const { first } = await received({ cnjNumber: "50000006220278130024" });
 		await tasks.add(ctx, {
 			title: "Ler o processo de Fulana",
 			notes: null,
@@ -1058,6 +1285,42 @@ describe("feriados do escritório", () => {
 		const after = await deadlines.get(ctx, deadline.id);
 		expect(after.dueOn).toBe("2027-03-29");
 		expect(after.warnings.join(" ")).toContain("vence em 23/03/2027");
+	});
+
+	test("apagar avisa também no item provisório e no prazo em horas", async () => {
+		// Publicação em 09/03; o dia 10 estava fechado.
+		const more = { availableOn: "2027-03-08", publishedOn: "2027-03-09" };
+		const saved = await closures.create(ctx, closure);
+		for (const [text, before] of [
+			["Vista às partes.", "2027-03-11"],
+			["Cumpra-se em 24 horas.", "2027-03-11"],
+		]) {
+			const { first } = await received({ ...more, text });
+			expect(first.dueOn).toBe(before);
+		}
+		const { affectedDeadlineIds } = await closures.remove(ctx, saved.id);
+		expect(affectedDeadlineIds).toHaveLength(2);
+		for (const item of (await deadlines.list(ctx, {}, PAGE)).items) {
+			expect(item.warnings.join(" ")).toContain("vence em 10/03/2027");
+		}
+	});
+
+	test("prazo dispensado e reaberto depois de apagar o feriado também avisa", async () => {
+		const saved = await closures.create(ctx, closure);
+		const { first } = await received();
+		expect(first.dueOn).toBe("2027-03-29");
+		const dismissed = await deadlines.dismiss(ctx, first.id, {
+			version: first.version,
+			reason: "É da outra parte",
+		});
+		expect((await closures.remove(ctx, saved.id)).affectedDeadlineIds).toEqual(
+			[],
+		);
+		const reopened = await deadlines.reopen(ctx, first.id, {
+			version: dismissed.version,
+		});
+		expect(reopened.dueOn).toBe("2027-03-29");
+		expect(reopened.warnings.join(" ")).toContain("23/03/2027");
 	});
 
 	test("o contrato aceita cidade e recesso", async () => {
@@ -1176,9 +1439,14 @@ describe("rotas", () => {
 			{ ...calculation, availableOn: "2027-02-30" },
 			{ ...calculation, publishedOn: "2027-03-02" },
 			{ ...calculation, courtCode: "tjmg" },
+			// Ano digitado pela metade
+			{ ...calculation, availableOn: "0202-03-01" },
 		]) {
 			expect((await post("/calculate", body)).statusCode).toBe(400);
 		}
+		expect(
+			(await post("/", { ...manual, dueOn: "0202-03-01" })).statusCode,
+		).toBe(400);
 		expect((await post("/", { title: "Sem data" })).statusCode).toBe(400);
 		expect((await app.inject({ url: `/${randomUUID()}` })).statusCode).toBe(
 			404,

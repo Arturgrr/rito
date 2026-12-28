@@ -44,36 +44,36 @@ export function composeModules(input: {
 	const mailer = createMailer(env.mailer, ({ subject }) =>
 		logger.warn({ subject }, "email skipped: no provider configured"),
 	);
-	const base = (name: string) => ({
-		db: createModuleDb(pool, name),
-		jobs: jobs.queueFor(name),
+	const base = (database: ModuleDatabase) => ({
+		db: createModuleDb(pool, database),
+		jobs: jobs.queueFor(database.name),
 		logger,
 	});
 
 	const identity = createIdentity({
-		db: createModuleDb(pool, "identity"),
+		db: createModuleDb(pool, identityDatabase),
 		databaseUrl: env.server.DATABASE_URL,
 		env: env.identity,
 		publicUrl: env.server.PUBLIC_URL,
 		mailer,
 	});
 	const clients = clientsModule.create({
-		...base("clients"),
+		...base(clientsModule.database),
 		env: {},
 		deps: {},
 	});
 	const cases = casesModule.create({
-		...base("cases"),
+		...base(casesModule.database),
 		env: {},
 		deps: { clients: clients.api },
 	});
 	const deadlines = deadlinesModule.create({
-		...base("deadlines"),
+		...base(deadlinesModule.database),
 		env: {},
 		deps: { cases: cases.api },
 	});
 	const courts = courtsModule.create({
-		...base("courts"),
+		...base(courtsModule.database),
 		env: env.courts,
 		deps: {
 			identity: identity.api,
@@ -82,32 +82,37 @@ export function composeModules(input: {
 		},
 	});
 	const agenda = agendaModule.create({
-		...base("agenda"),
+		...base(agendaModule.database),
 		env: {},
 		deps: { cases: cases.api },
 	});
 	const documents = documentsModule.create({
-		...base("documents"),
+		...base(documentsModule.database),
 		env: env.documents,
 		deps: { cases: cases.api, clients: clients.api, identity: identity.api },
 	});
 	const finance = financeModule.create({
-		...base("finance"),
+		...base(financeModule.database),
 		env: {},
 		deps: { clients: clients.api, cases: cases.api },
 	});
 	const notifications = notificationsModule.create({
-		...base("notifications"),
+		...base(notificationsModule.database),
 		env: env.notifications,
 		deps: {
 			identity: identity.api,
 			deadlines: deadlines.api,
 			agenda: agenda.api,
 			courts: courts.api,
+			system: jobs,
 			mailer,
 		},
 	});
-	const audit = auditModule.create({ ...base("audit"), env: {}, deps: {} });
+	const audit = auditModule.create({
+		...base(auditModule.database),
+		env: {},
+		deps: {},
+	});
 
 	const mounted: MountedModule[] = [
 		{ ...identity, name: "identity" },

@@ -36,5 +36,8 @@ export class AppError extends Error {
 }
 
 export function notFound(what: string): AppError {
-	return new AppError("not_found", `${what} não encontrado(a).`);
+	return new AppError(
+		"not_found",
+		`${what}: não encontramos este item. Ele pode ter sido removido.`,
+	);
 }

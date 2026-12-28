@@ -118,8 +118,11 @@ export interface ModuleCreateInput<Db, Env, Deps> {
 export interface ModuleDatabase {
 	/** Nome do módulo e também do schema no PostgreSQL. */
 	readonly name: string;
-	/** Tabelas onde um agente de IA pode INSERIR. Alterar e apagar são sempre negados a agentes. */
-	readonly agentInsertable?: readonly string[];
+	/**
+	 * Tabelas onde um agente de IA pode INSERIR, com a condição SQL que a linha dele precisa cumprir (por
+	 * exemplo `status = 'proposed'`). Alterar e apagar são sempre negados a agentes.
+	 */
+	readonly agentInsertable?: Readonly<Record<string, string>>;
 	/** Tabelas sem `tenant_id`. Exceção rara: hoje só `identity` usa. */
 	readonly globalTables?: readonly string[];
 }

@@ -1,5 +1,5 @@
 import type { Clock } from "./clock.ts";
-import { SourceError } from "./source-error.ts";
+import { SourcePaused } from "./source-error.ts";
 
 /**
  * Fila única de chamadas a uma fonte. O limite do tribunal é por endereço de rede, então vale para
@@ -27,9 +27,8 @@ export class RequestSpacer {
 		const turn = this.#tail.then(async () => {
 			const wait = this.#nextAt - this.#clock.now().getTime();
 			if (wait > this.#maxPauseMs) {
-				throw new SourceError(
+				throw new SourcePaused(
 					"O tribunal pediu para esperar antes de novas consultas.",
-					false,
 				);
 			}
 			if (wait > 0) await this.#clock.sleep(wait);

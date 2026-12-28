@@ -7,6 +7,12 @@ import { z } from "zod";
 export const civilDate = z.iso.date();
 export type CivilDate = z.output<typeof civilDate>;
 
+/** Para data digitada: recusa ano trocado, como 0202 ou 2206. */
+export const plausibleDate = civilDate.refine(
+	(date) => date >= "1900-01-01" && date <= addDays(today(), 50 * 366),
+	"Confira o ano da data.",
+);
+
 export const OFFICE_TIME_ZONE = "America/Sao_Paulo";
 
 export function today(now: Date = new Date()): CivilDate {

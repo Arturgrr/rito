@@ -1,4 +1,4 @@
-import { ECDH } from "node:crypto";
+import { createHash, ECDH } from "node:crypto";
 import type { ModuleDb } from "@rito/db";
 import {
 	AppError,
@@ -6,7 +6,7 @@ import {
 	CircuitBreaker,
 	type RequestContext,
 } from "@rito/module-kit";
-import { and, count, eq, ne } from "drizzle-orm";
+import { and, count, desc, eq, ne, type SQL } from "drizzle-orm";
 import { sendNotification } from "web-push";
 import { pushSubscriptions } from "../persistence/schema.ts";
 
@@ -15,11 +15,17 @@ const TIMEOUT_MS = 10_000;
 
 /** O endereço vem do navegador, e o servidor faz uma chamada para ele. Só os serviços conhecidos valem. */
 const PUSH_HOSTS = [
-	/^fcm\.googleapis\.com$/,
-	/^(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com$/,
-	/^(?:[a-z0-9-]+\.)*push\.apple\.com$/,
-	/^(?:[a-z0-9-]+\.)+notify\.windows\.com$/,
-];
+	{ service: "Google", host: /^fcm\.googleapis\.com$/ },
+	{
+		service: "Mozilla",
+		host: /^(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com$/,
+	},
+	{ service: "Apple", host: /^(?:[a-z0-9-]+\.)*push\.apple\.com$/ },
+	{ service: "Microsoft", host: /^(?:[a-z0-9-]+\.)+notify\.windows\.com$/ },
+] as const;
+
+const serviceOf = (hostname: string) =>
+	PUSH_HOSTS.find(({ host }) => host.test(hostname))?.service ?? null;
 
 export function isPushEndpoint(value: string): boolean {
 	const url = URL.parse(value);
@@ -29,7 +35,7 @@ export function isPushEndpoint(value: string): boolean {
 		url.port === "" &&
 		url.username === "" &&
 		url.password === "" &&
-		PUSH_HOSTS.some((host) => host.test(url.hostname))
+		serviceOf(url.hostname) !== null
 	);
 }
 
@@ -41,6 +47,14 @@ function isPublicKey(value: string): boolean {
 	} catch {
 		return false;
 	}
+}
+
+export interface PushDeviceView {
+	id: string;
+	/** SHA-256 do endereço, em hexadecimal. O endereço completo funciona como senha e não sai daqui. */
+	endpointHash: string;
+	service: string | null;
+	createdAt: string;
 }
 
 export interface PushTarget {
@@ -94,7 +108,9 @@ export function createPushSender(vapid: {
 					if (status === 404 || status === 410) return "gone";
 					// A mensagem original traz o endereço do aparelho, que funciona como senha.
 					throw new Error(
-						`Serviço de push recusou o envio (${status ?? "sem resposta"}).`,
+						status === undefined
+							? "O serviço de push não respondeu."
+							: `O serviço de push recusou o envio (${status}).`,
 					);
 				}
 			});
@@ -110,6 +126,24 @@ function statusOf(error: unknown): number | undefined {
 }
 
 export function createPushService(db: ModuleDb, sender: PushSender | null) {
+	async function remove(ctx: RequestContext, which: SQL): Promise<void> {
+		assertHuman(ctx, "push_subscription.delete");
+		const { userId } = ctx.actor;
+		await db.run(ctx, async ({ tx, audit }) => {
+			const removed = await tx
+				.delete(pushSubscriptions)
+				.where(and(which, eq(pushSubscriptions.userId, userId)))
+				.returning({ id: pushSubscriptions.id });
+			if (removed.length === 0) return;
+			await audit({
+				action: "push_subscription.deleted",
+				entityType: "push_subscription",
+				entityId: null,
+				summary: "Avisos por push desativados em um aparelho.",
+			});
+		});
+	}
+
 	return {
 		publicKey: () => ({ publicKey: sender?.publicKey ?? null }),
 
@@ -168,27 +202,29 @@ export function createPushService(db: ModuleDb, sender: PushSender | null) {
 			});
 		},
 
-		async unsubscribe(ctx: RequestContext, endpoint: string): Promise<void> {
-			assertHuman(ctx, "push_subscription.delete");
+		async listDevices(ctx: RequestContext): Promise<PushDeviceView[]> {
+			assertHuman(ctx, "push_subscription.list");
 			const { userId } = ctx.actor;
-			await db.run(ctx, async ({ tx, audit }) => {
-				const removed = await tx
-					.delete(pushSubscriptions)
-					.where(
-						and(
-							eq(pushSubscriptions.endpoint, endpoint),
-							eq(pushSubscriptions.userId, userId),
-						),
-					)
-					.returning({ id: pushSubscriptions.id });
-				if (removed.length === 0) return;
-				await audit({
-					action: "push_subscription.deleted",
-					entityType: "push_subscription",
-					entityId: null,
-					summary: "Avisos por push desativados em um aparelho.",
-				});
-			});
+			const rows = await db.run(ctx, ({ tx }) =>
+				tx
+					.select()
+					.from(pushSubscriptions)
+					.where(eq(pushSubscriptions.userId, userId))
+					.orderBy(desc(pushSubscriptions.id)),
+			);
+			return rows.map(({ id, endpoint, createdAt }) => ({
+				id,
+				endpointHash: createHash("sha256").update(endpoint).digest("hex"),
+				service: serviceOf(new URL(endpoint).hostname),
+				createdAt: createdAt.toISOString(),
+			}));
 		},
+
+		unsubscribe: (ctx: RequestContext, endpoint: string) =>
+			remove(ctx, eq(pushSubscriptions.endpoint, endpoint)),
+
+		/** Para um aparelho perdido, de que a pessoa não tem mais o endereço. */
+		removeDevice: (ctx: RequestContext, id: string) =>
+			remove(ctx, eq(pushSubscriptions.id, id)),
 	};
 }

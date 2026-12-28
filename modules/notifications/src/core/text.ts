@@ -44,5 +44,12 @@ export function endOfDay(date: CivilDate): Date {
 	return new Date(`${next}T00:00:00${offset || "Z"}`);
 }
 
+/** Título escrito por agente de IA: uma linha só, sem caractere invisível que mude a leitura. */
+export const agentText = (value: string) =>
+	value
+		.replace(/[\s\p{C}]+/gu, " ")
+		.trim()
+		.slice(0, 200);
+
 export const plural = (count: number, one: string, many: string) =>
 	`${count} ${count === 1 ? one : many}`;

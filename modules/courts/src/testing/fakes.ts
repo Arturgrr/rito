@@ -106,13 +106,19 @@ export interface RecordedCall {
 	init: RequestInit | undefined;
 }
 
-/** Imita o DJEN: filtra, pagina e, como o verdadeiro, devolve em `count` só o tamanho da página. */
+/**
+ * Imita o DJEN medido ao vivo: ignora zero à esquerda no número da OAB, pagina e devolve em `count` um valor
+ * que não serve de total (o tamanho da página, ou o teto de 10000).
+ */
 export function fakeCourts(clock: { now(): Date }) {
 	const state = {
 		items: [] as unknown[],
 		calls: [] as RecordedCall[],
 		/** Máximo que o servidor aceita por página, peça quanto pedir. */
 		pageLimit: 100,
+		/** O DJEN pode ignorar a letra da OAB do mesmo jeito que ignora o zero. */
+		ignoresOabLetter: false,
+		cappedCount: false,
 		/** Devolva uma resposta para trocar a normal. */
 		intercept: (_call: RecordedCall, _index: number): Response | null => null,
 		datajud: (): Response => jsonResponse(datajudResponse([])),
@@ -141,9 +147,14 @@ export function fakeCourts(clock: { now(): Date }) {
 			}
 			const cnj = query.get("numeroProcesso");
 			if (cnj) return item.numero_processo === cnj;
+			const sameOab = (number: string) =>
+				number
+					.replace(/^0+/, "")
+					.replace(state.ignoresOabLetter ? /\D/g : /$^/, "");
 			return item.destinatarioadvogados.some(
 				({ advogado }) =>
-					advogado.numero_oab === query.get("numeroOab") &&
+					sameOab(advogado.numero_oab) ===
+						sameOab(query.get("numeroOab") ?? "") &&
 					advogado.uf_oab === query.get("ufOab"),
 			);
 		});
@@ -153,7 +164,7 @@ export function fakeCourts(clock: { now(): Date }) {
 		return jsonResponse({
 			status: "success",
 			message: "Sucesso",
-			count: items.length,
+			count: state.cappedCount && items.length === size ? 10_000 : items.length,
 			items,
 		});
 	};
@@ -189,7 +200,12 @@ export function createOffice(
 	const oabs: OabRegistration[] = [];
 	const allCases: CaseSummary[] = [];
 	const movements: Movement[] = [];
-	const broken = { cases: false, deadlines: false, sealing: false };
+	const broken = {
+		cases: false,
+		deadlines: false,
+		sealing: false,
+		identity: false,
+	};
 	/** Processos fechados por pedido do tribunal, na ordem dos pedidos. */
 	const sealedByCourt: string[] = [];
 	/** Casos sigilosos que uma pessoa liberou para agentes. */
@@ -212,7 +228,10 @@ export function createOffice(
 		listActiveTenants: async () => [{ id: ctx.tenantId, name: "Teste" }],
 		getTenant: async () => ({ id: ctx.tenantId, name: "Teste" }),
 		listMembers: async () => [],
-		listOabRegistrations: async () => oabs,
+		async listOabRegistrations() {
+			if (broken.identity) throw new Error("identity fora do ar");
+			return oabs;
+		},
 	};
 	const cases: CasesApi = {
 		getByIds: async (caller, ids) =>

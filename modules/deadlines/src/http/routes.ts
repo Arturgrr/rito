@@ -4,6 +4,7 @@ import {
 	idParams,
 	pageOf,
 	pageQuery,
+	plausibleDate,
 } from "@rito/module-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -34,6 +35,7 @@ export function deadlineRoutes(services: {
 					querystring: pageQuery.extend({
 						status: s.statusList,
 						caseId: z.uuid().optional(),
+						noticeId: z.uuid().optional(),
 						from: z.iso.date().optional(),
 						to: z.iso.date().optional(),
 						overdue: s.flag,
@@ -130,9 +132,9 @@ export function deadlineRoutes(services: {
 					params: idParams,
 					body: z.object({
 						version: s.version,
-						dueOn: z.iso
-							.date()
-							.describe("A data que a pessoa conferiu. Pode ser outra."),
+						dueOn: plausibleDate.describe(
+							"A data que a pessoa conferiu. Pode ser outra.",
+						),
 					}),
 					response: { 200: s.deadlineView, ...errorResponses },
 				},

@@ -26,6 +26,8 @@ import {
 	oauthConsent,
 	oauthRefreshToken,
 	organization,
+	session,
+	twoFactor,
 	user,
 } from "../persistence/schema.ts";
 
@@ -295,6 +297,56 @@ export function createIdentityService(input: {
 					entityId: null,
 					summary: "Acesso de um agente de IA foi revogado.",
 				});
+			});
+		},
+
+		/** Derruba quem entrou antes de a conta ficar mais protegida. A pessoa conecta o agente de novo. */
+		async revokeAccess(userId: string, options: { sessions: boolean }) {
+			await db.run(anonymous(), async ({ tx }) => {
+				await tx
+					.delete(oauthAccessToken)
+					.where(eq(oauthAccessToken.userId, userId));
+				await tx
+					.delete(oauthRefreshToken)
+					.where(eq(oauthRefreshToken.userId, userId));
+				await tx.delete(oauthConsent).where(eq(oauthConsent.userId, userId));
+				if (options.sessions) {
+					await tx.delete(session).where(eq(session.userId, userId));
+				}
+			});
+		},
+
+		/**
+		 * Último recurso de quem perdeu a senha ou o celular do 2FA. Só o terminal do servidor chama isto.
+		 * A conta volta a ter só senha, e assim não abre nada até ativar o 2FA de novo.
+		 */
+		async recoverAccess(email: string, newPassword: string): Promise<void> {
+			const password = await input.hashPassword(newPassword);
+			await db.run(anonymous(), async ({ tx }) => {
+				const [found] = await tx
+					.update(user)
+					.set({ twoFactorEnabled: false })
+					.where(eq(user.email, email.trim().toLowerCase()))
+					.returning({ id: user.id });
+				if (!found) throw notFound("Conta");
+				await tx
+					.update(account)
+					.set({ password })
+					.where(
+						and(
+							eq(account.userId, found.id),
+							eq(account.providerId, "credential"),
+						),
+					);
+				await tx.delete(twoFactor).where(eq(twoFactor.userId, found.id));
+				await tx.delete(session).where(eq(session.userId, found.id));
+				await tx
+					.delete(oauthAccessToken)
+					.where(eq(oauthAccessToken.userId, found.id));
+				await tx
+					.delete(oauthRefreshToken)
+					.where(eq(oauthRefreshToken.userId, found.id));
+				await tx.delete(oauthConsent).where(eq(oauthConsent.userId, found.id));
 			});
 		},
 

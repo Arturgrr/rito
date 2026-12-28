@@ -2,7 +2,7 @@
   "type": "base",
   "version": "10",
   "dialect": "postgres",
-  "id": "207b069b-b4d9-4663-a88e-8cec9e0a1d56",
+  "id": "6ddf592d-298d-4f0e-be07-2a4089ea9259",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -17,6 +17,26 @@
         "s|sch|notifications",
         "n|sch|notifications",
         "e|sch|notifications"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "notifications",
+        "closures"
+      ],
+      "writes": [
+        "s|tbl|notifications.closures",
+        "n|tbl|notifications.closures",
+        "e|tbl|notifications.closures",
+        "n|rel|notifications.closures",
+        "n|type|notifications.closures",
+        "n|rel|notifications.closures_pkey",
+        "n|rel|notifications.closures_subject_uq"
+      ],
+      "reads": [
+        "n|sch|notifications"
       ]
     },
     {
@@ -278,6 +298,12 @@
     },
     {
       "schema": "notifications",
+      "name": "closures",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "notifications",
       "name": "deliveries",
       "isRlsEnabled": false,
       "entityType": "tables"
@@ -311,6 +337,97 @@
       "name": "push_subscriptions",
       "isRlsEnabled": false,
       "entityType": "tables"
+    },
+    {
+      "schema": "notifications",
+      "table": "closures",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "notifications",
+      "table": "closures",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "notifications",
+      "table": "closures",
+      "name": "subject_type",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "notifications",
+      "table": "closures",
+      "name": "subject_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "notifications",
+      "table": "closures",
+      "name": "closed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "notifications",
+      "table": "closures",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "notifications",
+      "table": "closures",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
     },
     {
       "schema": "notifications",
@@ -1279,6 +1396,16 @@
     },
     {
       "schema": "notifications",
+      "table": "closures",
+      "name": "closures_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "notifications",
       "table": "deliveries",
       "name": "deliveries_pkey",
       "columns": [
@@ -1326,6 +1453,19 @@
       ],
       "nameExplicit": false,
       "entityType": "pks"
+    },
+    {
+      "schema": "notifications",
+      "table": "closures",
+      "name": "closures_subject_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "subject_type",
+        "subject_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
     },
     {
       "schema": "notifications",

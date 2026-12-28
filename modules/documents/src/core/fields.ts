@@ -2,6 +2,7 @@ import type {
 	CaseSummary,
 	ClientQualification,
 	OabRegistration,
+	TenantSummary,
 } from "@rito/contracts";
 import { type CivilDate, today } from "@rito/module-kit";
 
@@ -45,7 +46,7 @@ export interface FieldSources {
 	case: CaseSummary | string;
 	proceeding: CaseSummary["proceedings"][number] | string;
 	lawyer: OabRegistration | string;
-	officeName: string;
+	office: TenantSummary | string;
 	now: Date;
 }
 
@@ -125,7 +126,9 @@ function resolveField(field: FieldName, sources: FieldSources): Resolved {
 				? { reason: lawyer }
 				: { value: `OAB/${lawyer.state} ${formatOab(lawyer.number)}` };
 		case "escritorio.nome":
-			return { value: sources.officeName };
+			return typeof sources.office === "string"
+				? { reason: sources.office }
+				: { value: sources.office.name };
 		case "data.hoje":
 			return { value: shortDate(today(sources.now)) };
 		case "data.extenso":

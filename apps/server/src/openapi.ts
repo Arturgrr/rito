@@ -25,6 +25,7 @@ const app = await buildApp({
 	publicUrl: env.server.PUBLIC_URL,
 	identity,
 	modules: mounted,
+	jobs,
 	checkReady: async () => {},
 });
 const target = new URL(

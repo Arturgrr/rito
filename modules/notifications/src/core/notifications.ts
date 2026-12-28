@@ -1,3 +1,4 @@
+import type { SystemApi } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
 import type { Mailer } from "@rito/mailer";
 import type {
@@ -9,12 +10,14 @@ import type {
 } from "@rito/module-kit";
 import { createDeliveryService } from "./delivery.ts";
 import { type EventAlertDeps, eventAlerts } from "./event-alerts.ts";
+import { createFailedTaskCheck } from "./failed-tasks.ts";
 import { createInboxService } from "./inbox.ts";
 import { createPreferenceService } from "./preferences.ts";
 import { createPushService, type PushSender } from "./push.ts";
 import { createReminders } from "./reminders.ts";
 
 export interface NotificationsDeps extends EventAlertDeps {
+	system: SystemApi;
 	mailer: Mailer;
 }
 
@@ -74,6 +77,11 @@ export function createNotifications(input: {
 			name: "remind-appointments",
 			cron: "*/10 * * * *",
 			run: (ctx) => reminders.remindAppointments(ctx),
+		},
+		{
+			name: "check-failed-tasks",
+			cron: "*/15 * * * *",
+			run: createFailedTaskCheck(shared),
 		},
 		{
 			// Repete durante a manhã para o resumo sair mesmo se o servidor estava parado às 7h.

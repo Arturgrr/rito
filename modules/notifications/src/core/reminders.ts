@@ -1,7 +1,7 @@
 import type { AgendaApi, DeadlinesApi, IdentityApi } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
 import { addDays, type RequestContext, today } from "@rito/module-kit";
-import { and, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, inArray, like, lte } from "drizzle-orm";
 import { notifications } from "../persistence/schema.ts";
 import {
 	type Alert,
@@ -10,7 +10,7 @@ import {
 	raiseAlerts,
 	settleAlerts,
 } from "./alerts.ts";
-import { isUpcoming } from "./current-state.ts";
+import { appointmentsAround, isUpcoming } from "./current-state.ts";
 import { refreshDeadlineAlerts } from "./deadline-alerts.ts";
 import {
 	appointmentReminder,
@@ -41,6 +41,47 @@ export function createReminders(input: {
 			raiseAlerts(uow, ctx, members, alerts, { available, now: now() }),
 		);
 		if (queued) await requestDelivery(ctx);
+	}
+
+	/** Descartar a proposta de um agente não gera evento. */
+	async function settleDecidedProposals(ctx: RequestContext) {
+		const shown = await db.run(ctx, ({ tx }) =>
+			tx
+				.select({
+					id: notifications.id,
+					appointmentId: notifications.subjectId,
+					startsAt: notifications.subjectState,
+				})
+				.from(notifications)
+				.where(
+					and(
+						eq(notifications.subjectType, "appointment"),
+						like(notifications.dedupeKey, "%:proposed"),
+					),
+				),
+		);
+		if (shown.length === 0) return;
+		const appointments = await appointmentsAround(
+			deps.agenda,
+			ctx,
+			shown.flatMap(({ startsAt }) => startsAt ?? []),
+		);
+		const waiting = new Set(
+			appointments
+				.filter(({ status }) => status === "proposed")
+				.map(({ id }) => id),
+		);
+		const decided = shown.filter((item) => !waiting.has(item.appointmentId));
+		if (decided.length === 0) return;
+		await db.run(ctx, ({ tx }) =>
+			settleAlerts(
+				tx,
+				inArray(
+					notifications.id,
+					decided.map(({ id }) => id),
+				),
+			),
+		);
 	}
 
 	return {
@@ -91,6 +132,7 @@ export function createReminders(input: {
 		},
 
 		async remindAppointments(ctx: RequestContext): Promise<void> {
+			await settleDecidedProposals(ctx);
 			const at = now();
 			const upcoming = await deps.agenda.listBetween(ctx, {
 				from: at.toISOString(),

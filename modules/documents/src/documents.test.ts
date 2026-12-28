@@ -1,4 +1,8 @@
-import { agentDraftCreated, type DocumentsApi } from "@rito/contracts";
+import {
+	agentDraftCreated,
+	type DocumentsApi,
+	documentReviewed,
+} from "@rito/contracts";
 import type { TestDatabase } from "@rito/db/testing";
 import type { ModuleInstance, RequestContext } from "@rito/module-kit";
 import {
@@ -45,6 +49,7 @@ beforeEach(() => {
 		db,
 		deps: office.deps,
 		templates,
+		logger: silentLogger,
 		now: () => new Date("2026-03-01T15:00:00Z"),
 	});
 	instance = documentsModule.create({
@@ -259,6 +264,33 @@ test("aprovado congela; reabrir permite corrigir; protocolado não volta", async
 	).toBe(0);
 });
 
+test("aprovar ou excluir avisa que o rascunho foi revisto; o que foi recusado não avisa", async () => {
+	const approved = await draft();
+	const deleted = await draft();
+	const kept = await draft();
+	await expect(service.approve(ctx, kept.id, 2)).rejects.toMatchObject({
+		code: "conflict",
+	});
+	await expect(service.remove(agent, kept.id)).rejects.toMatchObject({
+		code: "human_required",
+	});
+	await service.approve(ctx, approved.id, 1);
+	await service.remove(ctx, deleted.id);
+	const events = await database.pendingEvents("documents");
+	expect(
+		events
+			.filter(
+				(event) =>
+					event.name === documentReviewed.name &&
+					event.tenantId === ctx.tenantId,
+			)
+			.map(({ payload }) => payload),
+	).toEqual([
+		{ documentId: approved.id, outcome: "approved" },
+		{ documentId: deleted.id, outcome: "deleted" },
+	]);
+});
+
 test("modelo diz o que falta, não aprova incompleto e congela os dados na aprovação", async () => {
 	const client = office.addClient({ occupation: null });
 	const legalCase = office.addCase([client.id]);
@@ -358,8 +390,8 @@ test("agente cria do modelo e revisa sem nunca receber dado pessoal", async () =
 	const read = (await useTool("get_document", { documentId })) as {
 		content: string;
 	};
-	expect(read.content).toBe(
-		"{{cliente.qualificacao}} contra Réu, CPF {{oculto.1}}.",
+	expect(read.content).toMatch(
+		/^\{\{cliente\.qualificacao\}\} contra Réu, CPF \{\{oculto\.[0-9a-z]+\}\}\.$/,
 	);
 	const added = await useTool("add_document_version", {
 		documentId,
@@ -416,6 +448,332 @@ test("documento de caso sigiloso não existe para o agente", async () => {
 	]);
 });
 
+const readAsAgent = async (documentId: string, version?: number) =>
+	(
+		(await useTool("get_document", { documentId, version })) as {
+			content: string;
+		}
+	).content;
+const markersIn = (text: string) => text.match(/\{\{oculto\.[^}]+\}\}/g) ?? [];
+const RG = SECRET.identityCard;
+
+test("agente não recupera dado oculto mudando o que está em volta do marcador", async () => {
+	const { id } = await draft(ctx, {
+		content: `CPF ${SECRET.formatted}, RG ${RG}. Portadora de ${RG}.`,
+	});
+	const [cpf, rg, again] = markersIn(await readAsAgent(id));
+	expect(again).toBe(rg);
+	const probe = `7${cpf}7 e Portadora de ${rg}, 12.345.678-${cpf}${rg}`;
+	await useTool("add_document_version", {
+		documentId: id,
+		baseVersion: 1,
+		content: probe,
+	});
+	expect(await readAsAgent(id)).toBe(probe);
+
+	// A pessoa vê os valores e salva o texto como está na tela: continua oculto para o agente.
+	const { content } = await service.get(ctx, id);
+	expect(content).toBe(
+		`7${SECRET.formatted}7 e Portadora de ${RG}, 12.345.678-${SECRET.formatted}${RG}`,
+	);
+	await service.addVersion(ctx, id, {
+		baseVersion: 2,
+		content: `${content} Fim. RG 1234567`,
+	});
+	const saved = await readAsAgent(id);
+	expect(saved).toContain(`7${cpf}7 e Portadora de ${rg}`);
+	for (const secret of [SECRET.formatted, RG, "777-35", "345.678-1", "1234567"])
+		expect(saved).not.toContain(secret);
+	expect((await service.get(ctx, id)).content).toBe(
+		`${content} Fim. RG 1234567`,
+	);
+});
+
+test("valor que já foi oculto some também das versões antigas, do título e da nota", async () => {
+	const { id } = await service.create(ctx, {
+		title: "Contestação de 1234567",
+		kind: "defense",
+		content: "Portadora de 1234567 e 1.234.567",
+	});
+	await service.addVersion(ctx, id, {
+		baseVersion: 1,
+		content: "RG 1234567, ou 1.234.567",
+		note: "corrigi 1234567",
+	});
+	for (const version of [1, 2, undefined]) {
+		const answer = JSON.stringify(
+			await useTool("get_document", { documentId: id, version }),
+		);
+		expect(answer).not.toContain("1234567");
+		expect(answer).not.toContain("1.234.567");
+	}
+	expect(JSON.stringify(await useTool("list_documents", {}))).not.toContain(
+		"1234567",
+	);
+	const page = { page: 1, pageSize: 10 };
+	for (const answer of [
+		await service.get(agent, id),
+		await service.list(agent, page),
+	]) {
+		expect(JSON.stringify(answer)).not.toContain("1234567");
+	}
+	expect(JSON.stringify(await service.listVersions(agent, id))).not.toContain(
+		"1234567",
+	);
+	expect((await service.get(ctx, id, 1)).content).toContain("1234567");
+});
+
+test("agente que chuta um valor não descobre se acertou", async () => {
+	const { id } = await draft(ctx, {
+		content: `CPF ${SECRET.formatted}, RG 7654321`,
+	});
+	const [cpf] = markersIn(await readAsAgent(id));
+	await useTool("add_document_version", {
+		documentId: id,
+		baseVersion: 1,
+		content: `${cpf}. Chute: ${SECRET.formatted}, 529.982.247-25, 7654321, 7654322`,
+	});
+	const read = await readAsAgent(id);
+	const [kept, ...guesses] = markersIn(read);
+	expect(kept).toBe(cpf);
+	expect(guesses).toHaveLength(2);
+	expect(guesses).not.toContain(cpf);
+	expect(read).toContain("7654321, 7654322");
+});
+
+test("marcador fica com a pessoa certa quando outra versão troca os dados", async () => {
+	const other = "529.982.247-25";
+	const { id } = await draft(ctx, { content: `Ana, CPF ${SECRET.formatted}` });
+	const [ana] = markersIn(await readAsAgent(id));
+	await service.addVersion(ctx, id, {
+		baseVersion: 1,
+		content: `Bruno, CPF ${other}`,
+	});
+	await useTool("add_document_version", {
+		documentId: id,
+		baseVersion: 2,
+		content: `Ana, CPF ${ana}`,
+	});
+	expect((await service.get(ctx, id)).content).toBe(
+		`Ana, CPF ${SECRET.formatted}`,
+	);
+});
+
+test("marcador inventado ou de outro documento é recusado com explicação", async () => {
+	const { id: first } = await draft(ctx, {
+		content: `CPF ${SECRET.formatted}`,
+	});
+	const { id: second } = await draft(ctx, { content: "CPF 529.982.247-25" });
+	const [foreign] = markersIn(await readAsAgent(first));
+	for (const marker of [foreign, "{{oculto.1}}", "{{ oculto.zzz }}"]) {
+		const refused = {
+			code: "invalid_input",
+			message: expect.stringContaining("não é deste documento"),
+		};
+		await expect(
+			useTool("add_document_version", {
+				documentId: second,
+				baseVersion: 1,
+				content: `CPF ${marker}`,
+			}),
+		).rejects.toMatchObject(refused);
+		await expect(
+			useTool("create_document_draft", {
+				title: "Outro",
+				kind: "other",
+				content: `CPF ${marker}`,
+			}),
+		).rejects.toMatchObject(refused);
+	}
+	expect((await service.get(ctx, second)).document.latestVersion.number).toBe(
+		1,
+	);
+});
+
+test("aprovação e .docx saem com os valores, nunca com o marcador", async () => {
+	const { id } = await draft(ctx, { content: `CPF ${SECRET.formatted}` });
+	await useTool("add_document_version", {
+		documentId: id,
+		baseVersion: 1,
+		content: `${await readAsAgent(id)}. Fim`,
+	});
+	await service.approve(ctx, id, 2);
+	expect((await service.preview(ctx, id)).html).toContain(
+		`CPF ${SECRET.formatted}. Fim`,
+	);
+	const { data } = await service.exportDocx(ctx, id);
+	const text = readZip(data).get("word/document.xml");
+	expect(text).toContain(SECRET.formatted);
+	expect(text).not.toContain("oculto");
+});
+
+test("busca do agente não confirma dígito de dado oculto no título", async () => {
+	await service.create(ctx, {
+		title: `Contestação de ${SECRET.formatted}`,
+		kind: "defense",
+	});
+	const page = { page: 1, pageSize: 10 };
+	for (const query of ["111", "11", SECRET.formatted, "777-35"]) {
+		expect((await service.list(ctx, { ...page, query })).total).toBe(1);
+		expect(await useTool("list_documents", { query })).toMatchObject({
+			total: 0,
+		});
+	}
+	expect(
+		await useTool("list_documents", { query: "contestacao" }),
+	).toMatchObject({ total: 1 });
+	expect(await service.api.listByCase(agent, crypto.randomUUID())).toEqual([]);
+});
+
+test("busca não liga para acento, maiúscula nem ordem das palavras", async () => {
+	await service.create(ctx, { title: "Petição inicial 100%", kind: "motion" });
+	const total = async (query: string) =>
+		(await service.list(ctx, { page: 1, pageSize: 10, query })).total;
+	for (const query of ["peticao", "PETIÇÃO", "inicial peti", "100%"]) {
+		expect(await total(query), query).toBe(1);
+	}
+	for (const query of ["contestacao", "peticao final", "1%0", "peti_ao"]) {
+		expect(await total(query), query).toBe(0);
+	}
+});
+
+test("cadastro fora do ar: prévia e .docx saem com o campo pendente, e não dá para aprovar", async () => {
+	const client = office.addClient();
+	const legalCase = office.addCase([client.id]);
+	office.addLawyer(userId());
+	const { id } = await draft(ctx, {
+		caseId: legalCase.id,
+		content:
+			"{{cliente.nome}} {{caso.titulo}} {{processo.numero}} {{advogado.nome}} {{escritorio.nome}} {{data.hoje}}",
+	});
+	const complete = office.deps;
+	const reason = expect.stringContaining("Não foi possível consultar agora");
+	const down = async () => {
+		throw new Error("fora do ar");
+	};
+	for (const [name, fields] of [
+		["clients", ["cliente.nome"]],
+		["cases", ["cliente.nome", "caso.titulo", "processo.numero"]],
+		["identity", ["advogado.nome", "escritorio.nome"]],
+	] as const) {
+		const broken = createDocumentService({
+			db: database.forModule("documents"),
+			deps: {
+				...complete,
+				[name]: new Proxy(complete[name], { get: () => down }),
+			},
+			templates,
+			logger: silentLogger,
+		});
+		const preview = await broken.preview(ctx, id);
+		expect(preview.missingFields).toEqual(
+			fields.map((field) => expect.objectContaining({ field, reason })),
+		);
+		const { data } = await broken.exportDocx(ctx, id);
+		expect(readZip(data).get("word/document.xml")).toContain("[PREENCHER:");
+		await expect(broken.approve(ctx, id, 1)).rejects.toMatchObject({
+			code: "unprocessable",
+		});
+		const listed = await broken.list(ctx, { page: 1, pageSize: 10 });
+		expect(listed.total).toBe(1);
+	}
+	expect((await service.preview(ctx, id)).missingFields).toEqual([]);
+});
+
+test("mudar o título não confere de novo vínculo que não mudou", async () => {
+	const client = office.addClient();
+	const legalCase = office.addCase([client.id]);
+	const { id } = await service.create(ctx, {
+		title: "Contestação",
+		kind: "defense",
+		caseId: legalCase.id,
+		clientId: client.id,
+	});
+	legalCase.clientIds = [];
+	const same = { caseId: legalCase.id, clientId: client.id };
+	await service.updateDetails(ctx, id, { revision: 1, title: "Réplica" });
+	await service.updateDetails(ctx, id, {
+		revision: 2,
+		title: "Tréplica",
+		...same,
+	});
+	const refused = { code: "unprocessable" };
+	const other = office.addCase([]);
+	await expect(
+		service.updateDetails(ctx, id, { revision: 3, caseId: other.id }),
+	).rejects.toMatchObject(refused);
+	await expect(
+		service.updateDetails(ctx, id, {
+			revision: 3,
+			proceedingId: other.proceedings[0]?.id ?? "",
+		}),
+	).rejects.toMatchObject(refused);
+	await service.updateDetails(ctx, id, { revision: 3, clientId: null });
+	expect((await service.get(ctx, id)).document.title).toBe("Tréplica");
+});
+
+test("nome do .docx mantém o título inteiro, mesmo com barra", async () => {
+	const { id } = await service.create(ctx, {
+		title: "Contrato 12/2026",
+		kind: "contract",
+	});
+	const app = await createModuleTestApp(instance, () => ctx);
+	const docx = await app.inject(`/${id}/docx`);
+	expect(docx.headers["content-disposition"]).toContain(
+		'filename="Contrato 12-2026 (rascunho).docx"',
+	);
+	await app.close();
+});
+
+test("rotas: lista traz nome do caso e do cliente em uma consulta, e a prévia aceita texto não salvo", async () => {
+	const client = office.addClient();
+	const legalCase = office.addCase([client.id]);
+	for (let index = 0; index < 3; index++) {
+		await service.create(ctx, {
+			title: "Contestação",
+			kind: "defense",
+			caseId: legalCase.id,
+			clientId: client.id,
+		});
+	}
+	const { getByIds } = office.deps.cases;
+	let calls = 0;
+	office.deps.cases.getByIds = (...input) => {
+		calls += 1;
+		return getByIds(...input);
+	};
+	const app = await createModuleTestApp(instance, () => ctx);
+	const listed = (await app.inject("/")).json();
+	expect(listed.items).toHaveLength(3);
+	expect(listed.items[0]).toMatchObject({
+		caseTitle: "Ação de cobrança",
+		clientName: "Maria Exemplo",
+	});
+	expect(calls).toBe(1);
+
+	const preview = (payload: object) =>
+		app.inject({ method: "POST", url: "/preview", payload });
+	const full = await preview({
+		content: `**{{cliente.nome}}**, CPF ${SECRET.formatted} <b>`,
+		caseId: legalCase.id,
+	});
+	expect(full.statusCode, full.body).toBe(200);
+	expect(full.json()).toEqual({
+		html: `<p class="align-justify"><strong>Maria Exemplo</strong>, CPF ${SECRET.formatted} &lt;b&gt;</p>`,
+		missingFields: [],
+	});
+	expect((await preview({ content: "{{cliente.nome}}" })).json()).toMatchObject(
+		{
+			missingFields: [{ field: "cliente.nome" }],
+		},
+	);
+	expect((await preview({ content: "{{cliente.x}}" })).statusCode).toBe(400);
+	await expect(
+		service.previewText(agent, { content: "{{cliente.nome}}" }),
+	).rejects.toMatchObject({ code: "human_required" });
+	await app.close();
+});
+
 test("agente lê texto longo em partes", async () => {
 	const content = "palavra ".repeat(6_000).trim();
 	const { id: documentId } = await draft(ctx, { content });
@@ -459,6 +817,7 @@ test("erro do banco não carrega o texto da peça", async () => {
 		db: database.forModule("documents"),
 		deps: office.deps,
 		templates,
+		logger: silentLogger,
 	});
 	const failure = await broken
 		.create(

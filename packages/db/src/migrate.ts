@@ -47,15 +47,44 @@ export async function migrateModules(input: {
 			await applyIsolation(client, database);
 			await client.query("commit");
 		}
-		await client.query(
-			`create schema if not exists pgboss authorization ${APP_ROLE}`,
-		);
+		await giveQueuesToServer(client);
 	} catch (error) {
 		await client.query("rollback").catch(() => {});
 		throw error;
 	} finally {
 		await client.end();
 	}
+}
+
+/**
+ * O schema das filas é do servidor, que cuida da estrutura dele. Um backup restaurado com `--no-owner` deixa
+ * tudo com o dono do banco e o servidor não subiria; por isso a posse é refeita a cada migração.
+ */
+async function giveQueuesToServer(client: pg.Client) {
+	await client.query(
+		`create schema if not exists pgboss authorization ${APP_ROLE}`,
+	);
+	await client.query(`
+		do $$
+		declare item record;
+		begin
+			if (select nspowner = '${APP_ROLE}'::regrole from pg_namespace where nspname = 'pgboss') then
+				return;
+			end if;
+			alter schema pgboss owner to ${APP_ROLE};
+			for item in
+				select 'table' as kind, c.oid::regclass::text as name from pg_class c
+				 where c.relnamespace = 'pgboss'::regnamespace and c.relkind in ('r', 'p', 'v')
+				union all
+				select 'type', t.oid::regtype::text from pg_type t
+				 where t.typnamespace = 'pgboss'::regnamespace and t.typtype = 'e'
+				union all
+				select 'routine', p.oid::regprocedure::text from pg_proc p
+				 where p.pronamespace = 'pgboss'::regnamespace
+			loop
+				execute format('alter %s %s owner to ${APP_ROLE}', item.kind, item.name);
+			end loop;
+		end $$`);
 }
 
 async function ensureRoles(
@@ -106,9 +135,10 @@ async function applyIsolation(client: pg.Client, database: ModuleDatabase) {
 	const schema = database.name;
 	const role = moduleRole(schema);
 	const globals = new Set(database.globalTables ?? []);
-	const agentInsertable = new Set([
-		"outbox",
-		...(database.agentInsertable ?? []),
+	const agentInsertable = new Map([
+		// O agente não assina evento em nome de pessoa.
+		["outbox", "actor->>'kind' = 'agent'"],
+		...Object.entries(database.agentInsertable ?? {}),
 	]);
 
 	const { rows: tables } = await client.query<{
@@ -125,7 +155,7 @@ async function applyIsolation(client: pg.Client, database: ModuleDatabase) {
 		[schema],
 	);
 	const known = new Set(tables.map((table) => table.name));
-	for (const name of [...globals, ...agentInsertable]) {
+	for (const name of [...globals, ...agentInsertable.keys()]) {
 		if (!known.has(name)) {
 			throw new IsolationError(
 				`Módulo ${schema}: a tabela "${name}" está nas regras mas não existe no banco.`,
@@ -150,7 +180,10 @@ async function applyIsolation(client: pg.Client, database: ModuleDatabase) {
 			);
 		}
 		const table = `"${schema}"."${name}"`;
-		const agentInsert = agentInsertable.has(name) ? "true" : NOT_AGENT;
+		const condition = agentInsertable.get(name);
+		const agentInsert = condition
+			? `${NOT_AGENT} or (${condition})`
+			: NOT_AGENT;
 		await client.query(`
 			alter table ${table} enable row level security;
 			alter table ${table} force row level security;

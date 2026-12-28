@@ -219,9 +219,9 @@ test("agente não vê publicação de caso sigiloso nem marcada como segredo", a
 	const read = (id: string) =>
 		office.tool("get_court_notice").run(asAgent(office.ctx), { id });
 	await expect(read(idOf(CNJ))).resolves.toMatchObject({ caseId: open.id });
-	await expect(read(idOf(OTHER_CNJ))).rejects.toThrow("não encontrado");
+	await expect(read(idOf(OTHER_CNJ))).rejects.toThrow("não encontramos");
 	await expect(read(idOf("00000030020268130003"))).rejects.toThrow(
-		"não encontrado",
+		"não encontramos",
 	);
 
 	// Mesmo que a publicação ainda não tenha sido vinculada ao caso oculto.
@@ -229,7 +229,7 @@ test("agente não vê publicação de caso sigiloso nem marcada como segredo", a
 		"update courts.notices set case_id = null, proceeding_id = null where tenant_id = $1",
 		[office.ctx.tenantId],
 	);
-	await expect(read(idOf(OTHER_CNJ))).rejects.toThrow("não encontrado");
+	await expect(read(idOf(OTHER_CNJ))).rejects.toThrow("não encontramos");
 	// Na dúvida, nada aparece.
 	office.broken.cases = true;
 	await expect(read(idOf(CNJ))).rejects.toThrow();
@@ -237,6 +237,7 @@ test("agente não vê publicação de caso sigiloso nem marcada como segredo", a
 
 test("agente recebe texto em partes, sem CPF, e aviso quando a consulta não está em dia", async () => {
 	const text = `CPF 111.222.333-44 e CNPJ 11.222.333/0001-44. ${"palavra ".repeat(3_000)}fim`;
+	office.addCase({ cnjNumber: OTHER_CNJ, courtCode: "TRT3" });
 	const { id } = await register({ text });
 	const list = await listTool();
 	expect(list.notices[0]?.excerpt).toContain("[CPF/CNPJ oculto]");
@@ -350,4 +351,96 @@ test("cópia que só ela indica segredo fecha a publicação inteira", async () 
 	await office.runJob("schedule-sync");
 	expect(await office.rows("notices")).toMatchObject([{ secret: true }]);
 	expect(office.sealedByCourt).toHaveLength(1);
+});
+
+test("agente não descobre CPF buscando pedaços dele", async () => {
+	const owner = office.addCase({ cnjNumber: OTHER_CNJ, courtCode: "TRT3" });
+	await register();
+	const found = async (text: string) =>
+		(await listTool({ text })).notices.length;
+	expect(await found("audiência")).toBe(1);
+	expect(await found("AUDIENCIA")).toBe(1);
+	expect(await found("111.222")).toBe(0);
+	expect(await found("333-44")).toBe(0);
+	expect(await found("0000002-00.2026")).toBe(1);
+	expect(owner.id).toBeTruthy();
+	// A pessoa continua achando.
+	const people = (await app.inject("/notices?text=111.222")).json();
+	expect(people.total).toBe(1);
+});
+
+test("publicação sem caso: agente sabe que existe, sem texto nem número", async () => {
+	const { id } = await register();
+	const list = await listTool();
+	expect(list.notices).toEqual([
+		{
+			id,
+			courtCode: "TRT3",
+			availableOn: "2026-06-12",
+			publishedOn: "2026-06-15",
+			handled: false,
+			status: "active",
+			withheld: expect.stringContaining("vincular"),
+		},
+	]);
+	const one = await office
+		.tool("get_court_notice")
+		.run(asAgent(office.ctx), { id });
+	expect(one).toEqual(list.notices[0]);
+	const [summary] = await office.instance.api.listUnhandledNotices(
+		asAgent(office.ctx),
+		5,
+	);
+	expect(summary).toMatchObject({ id, cnjNumber: null });
+	expect(JSON.stringify(summary)).not.toContain("Audiência");
+	// A busca por texto não pode servir para adivinhar o que está escondido, mas avisa que não olhou.
+	const search = await listTool({ text: "audiência" });
+	expect(search.notices).toEqual([]);
+	expect(search).toMatchObject({ unlinkedNotSearched: true });
+});
+
+test("vincular e desvincular avisam os outros módulos e ficam distintos no histórico", async () => {
+	const { id } = await register({ cnjNumber: null });
+	const target = office.addCase();
+	const proceedingId = target.proceedings[0].id;
+	const link = (payload: Record<string, unknown>) =>
+		app.inject({ method: "PUT", url: `/notices/${id}/link`, payload });
+	await link({ caseId: target.id, proceedingId });
+	await link({ caseId: target.id, proceedingId });
+	await link({ caseId: null });
+	const events = await office.events("courts.notice_linked");
+	expect(events.map(({ payload }) => payload)).toEqual([
+		{ noticeId: id, caseId: target.id, proceedingId },
+		{ noticeId: id, caseId: null, proceedingId: null },
+	]);
+	const { history } = (await app.inject(`/notices/${id}`)).json();
+	expect(history.map((row: { action: string }) => row.action)).toEqual([
+		"linked",
+		"unlinked",
+	]);
+});
+
+test("a lista traz o título do caso, e continua funcionando sem o módulo de casos", async () => {
+	office.addCase({ cnjNumber: OTHER_CNJ, courtCode: "TRT3" });
+	await register();
+	await register({ cnjNumber: null, text: "Outra publicação qualquer." });
+	const titles = async () =>
+		(await app.inject("/notices"))
+			.json()
+			.items.map((row: { caseTitle: string | null }) => row.caseTitle);
+	expect(await titles()).toEqual([null, "Caso de teste"]);
+	office.broken.cases = true;
+	expect(await titles()).toEqual([null, null]);
+});
+
+test("marcar como tratada avisa os outros módulos uma vez", async () => {
+	const { id, version } = await register();
+	const handle = (payload: Record<string, unknown>) =>
+		app.inject({ method: "POST", url: `/notices/${id}/handle`, payload });
+	expect((await handle({ version: version + 1 })).statusCode).toBe(409);
+	expect(await office.events("courts.notice_handled")).toEqual([]);
+	expect((await handle({ version })).statusCode).toBe(204);
+	expect((await handle({ version })).statusCode).toBe(409);
+	const events = await office.events("courts.notice_handled");
+	expect(events.map(({ payload }) => payload)).toEqual([{ noticeId: id }]);
 });

@@ -444,7 +444,22 @@ test("agente propõe, nada entra na agenda, e uma pessoa confirma ou descarta", 
 		startsAt: "2030-06-30T23:30:00-03:00",
 		endsAt: "2030-07-01T00:30:00-03:00",
 	});
-	expect(await eventNames()).toEqual(["appointment.proposed"]);
+	expect(await events()).toMatchObject([
+		{
+			name: "agenda.appointment_proposed",
+			actor: { kind: "agent" },
+			payload: {
+				appointmentId: proposal.id,
+				caseId: null,
+				title: "Reunião com a cliente",
+				startsAt: "2030-06-30T23:30:00-03:00",
+			},
+		},
+		{
+			name: "audit.entry_recorded",
+			payload: { action: "appointment.proposed" },
+		},
+	]);
 
 	const { body } = await call("POST", `/appointments/${proposal.id}/confirm`);
 	expect(body).toMatchObject({
@@ -462,12 +477,16 @@ test("agente propõe, nada entra na agenda, e uma pessoa confirma ou descarta", 
 		when: afternoon,
 	});
 	await call("POST", `/appointments/${other.id}/discard`, {});
-	// Proposta nunca virou lembrete, então mudar ou descartar não avisa ninguém.
+	// Proposta nunca virou lembrete, então mudar ou descartar não mexe em lembrete.
 	const names = await eventNames();
 	expect(names).not.toContain("agenda.appointment_cancelled");
 	expect(
 		names.filter((name) => name === "agenda.appointment_scheduled"),
 	).toHaveLength(1);
+	// Um aviso por proposta: confirmar, mudar ou descartar não repete.
+	expect(
+		names.filter((name) => name === "agenda.appointment_proposed"),
+	).toHaveLength(2);
 });
 
 test("agente e rotina automática não agendam, confirmam, remarcam, cancelam nem alteram", async () => {
@@ -626,4 +645,46 @@ test("CPF digitado em título, local, nota ou caso sai oculto para o agente", as
 	// O número do processo continua legível.
 	expect(JSON.stringify(listed)).toContain("5001234-56.2026.8.13.0024");
 	expect((await service.get(ctx, id)).title).toBe(`Reunião ${cpf}`);
+});
+
+test("ano digitado errado é recusado ao agendar, remarcar e propor", async () => {
+	const { id } = await create();
+	for (const year of ["0202", "1926", "2062"]) {
+		const timed = at(
+			`${year}-03-12T14:00:00-03:00`,
+			`${year}-03-12T15:00:00-03:00`,
+		);
+		const allDay = {
+			allDay: true,
+			startsOn: `${year}-03-12`,
+			endsOn: `${year}-03-12`,
+		};
+		for (const when of [timed, allDay]) {
+			const created = await call("POST", "/appointments", {
+				title: base.title,
+				kind: base.kind,
+				when,
+			});
+			expect(created, year).toMatchObject({
+				status: 400,
+				body: { code: "invalid_input" },
+			});
+			expect(
+				(await call("POST", `/appointments/${id}/reschedule`, { when })).status,
+			).toBe(400);
+		}
+		await expect(
+			tool("propose_appointment").run(asAgent(ctx), {
+				title: "Reunião",
+				kind: "meeting",
+				date: `${year}-03-12`,
+			}),
+		).rejects.toMatchObject({ code: "invalid_input" });
+	}
+	expect((await service.get(ctx, id)).history).toEqual([]);
+	// Consultar um período absurdo não quebra a tela.
+	expect(
+		(await call("GET", "/appointments?from=0202-01-01&to=2062-12-31")).body
+			.total,
+	).toBe(1);
 });

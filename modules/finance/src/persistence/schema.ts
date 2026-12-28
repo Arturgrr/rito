@@ -126,7 +126,6 @@ export const payments = financeSchema.table(
 		id: idColumn(),
 		tenantId: tenantIdColumn(),
 		installmentId: uuid("installment_id").notNull(),
-		idempotencyKey: uuid("idempotency_key").notNull(),
 		amountCents: cents("amount_cents").notNull(),
 		receivedOn: date("received_on").notNull(),
 		method: text("method", { enum: paymentMethods }).notNull(),
@@ -138,7 +137,6 @@ export const payments = financeSchema.table(
 		...timestamps(),
 	},
 	(table) => [
-		unique("payments_idempotency_uq").on(table.tenantId, table.idempotencyKey),
 		foreignKey({
 			name: "payments_installment_fk",
 			columns: [table.tenantId, table.installmentId],
@@ -173,5 +171,23 @@ export const expenses = financeSchema.table(
 			"expenses_reimbursable_ck",
 			sql`not ${table.reimbursable} or ${table.clientId} is not null`,
 		),
+	],
+);
+
+/** Envios já gravados, para o reenvio do mesmo formulário não duplicar dinheiro. */
+export const submissions = financeSchema.table(
+	"submissions",
+	{
+		id: idColumn(),
+		tenantId: tenantIdColumn(),
+		idempotencyKey: uuid("idempotency_key").notNull(),
+		/** SHA-256 da operação e dos dados: a mesma chave com outro conteúdo é recusada. */
+		fingerprint: text("fingerprint").notNull(),
+		/** Id do registro criado por este envio, escolhido aqui. */
+		entityId: uuid("entity_id").notNull().default(sql`uuidv7()`),
+		...timestamps(),
+	},
+	(table) => [
+		unique("submissions_key_uq").on(table.tenantId, table.idempotencyKey),
 	],
 );

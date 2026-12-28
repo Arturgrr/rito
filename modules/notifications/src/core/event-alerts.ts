@@ -2,6 +2,7 @@ import {
 	type AgendaApi,
 	agentDraftCreated,
 	appointmentCancelled,
+	appointmentProposed,
 	appointmentScheduled,
 	type CourtsApi,
 	type DeadlinesApi,
@@ -9,8 +10,11 @@ import {
 	deadlineCompleted,
 	deadlineConfirmed,
 	deadlineProposed,
+	documentReviewed,
 	type IdentityApi,
+	movementsAdded,
 	noticeChanged,
+	noticeHandled,
 	noticeReceived,
 	syncFailing,
 	syncRecovered,
@@ -25,7 +29,7 @@ import {
 	type Subscription,
 	subscribe,
 } from "@rito/module-kit";
-import { and, like, ne } from "drizzle-orm";
+import { and, like, ne, or } from "drizzle-orm";
 import type { z } from "zod";
 import { notifications } from "../persistence/schema.ts";
 import {
@@ -35,6 +39,7 @@ import {
 	raiseAlerts,
 	settleAlerts,
 } from "./alerts.ts";
+import { closeSubject, wasClosed } from "./closures.ts";
 import { appointmentsAround, isUpcoming, startOf } from "./current-state.ts";
 import { refreshDeadlineAlerts } from "./deadline-alerts.ts";
 import { paths } from "./links.ts";
@@ -45,7 +50,7 @@ import {
 	syncProblemText,
 	whenText,
 } from "./messages.ts";
-import { dateText } from "./text.ts";
+import { agentText, dateText } from "./text.ts";
 
 export interface EventAlertDeps {
 	identity: IdentityApi;
@@ -89,7 +94,10 @@ export function eventAlerts(input: {
 		let queued = false;
 		await db.runOnce(ctx, event, handler, async (uow) => {
 			await settle?.(uow.tx);
-			if (alert) {
+			if (
+				alert &&
+				!(await wasClosed(uow.tx, alert.subject, event.occurredAt))
+			) {
 				queued = await raiseAlerts(uow, ctx, members, [alert], {
 					available,
 					now: now(),
@@ -110,7 +118,7 @@ export function eventAlerts(input: {
 				body: noticeBody(event.payload),
 				outsideText: `Nova publicação do ${courtCode}${again}, com data de ${dateText(publishedOn)}.`,
 				path: paths.notice(noticeId),
-				subject: { type: "notice", id: noticeId },
+				subject: { type: "notice", id: noticeId, state: event.occurredAt },
 			});
 		}),
 
@@ -131,7 +139,7 @@ export function eventAlerts(input: {
 					.join("\n"),
 				outsideText: `${title}. Confira se o prazo precisa mudar.`,
 				path: paths.notice(noticeId),
-				subject: { type: "notice", id: noticeId },
+				subject: { type: "notice", id: noticeId, state: event.occurredAt },
 			});
 		}),
 
@@ -177,16 +185,30 @@ export function eventAlerts(input: {
 			},
 		),
 
-		subscribe(deadlineConfirmed, "settle-deadline-confirmed", (ctx, event) =>
-			notify(ctx, event, "settle-deadline-confirmed", null, (tx) =>
-				settleAlerts(
-					tx,
-					and(
-						aboutSubject({ type: "deadline", id: event.payload.deadlineId }),
-						like(notifications.dedupeKey, "%:proposed"),
-					),
-				),
-			),
+		subscribe(
+			deadlineConfirmed,
+			"settle-deadline-confirmed",
+			async (ctx, event) => {
+				const { deadlineId: id, dueOn } = event.payload;
+				const current = await pendingDeadline(ctx, id, dueOn);
+				await notify(
+					ctx,
+					event,
+					"settle-deadline-confirmed",
+					null,
+					async (tx) => {
+						await settleAlerts(
+							tx,
+							and(
+								aboutSubject({ type: "deadline", id }),
+								like(notifications.dedupeKey, "%:proposed"),
+							),
+						);
+						// Confirmar com outra data também muda o que os avisos dizem.
+						if (current) await refreshDeadlineAlerts(tx, current);
+					},
+				);
+			},
 		),
 
 		subscribe(deadlineCompleted, "settle-deadline-completed", (ctx, event) =>
@@ -196,6 +218,36 @@ export function eventAlerts(input: {
 					aboutSubject({ type: "deadline", id: event.payload.deadlineId }),
 				),
 			),
+		),
+
+		subscribe(
+			appointmentProposed,
+			"alert-appointment-proposed",
+			async (ctx, event) => {
+				const { appointmentId: id, title } = event.payload;
+				const state = startOf(event.payload);
+				// Descartar não gera evento, e confirmar pode ter chegado antes.
+				const current = (
+					await appointmentsAround(deps.agenda, ctx, [state])
+				).find((item) => item.id === id);
+				await notify(
+					ctx,
+					event,
+					"alert-appointment-proposed",
+					current?.status === "proposed"
+						? {
+								category: "appointment",
+								dedupeKey: `appointment:${id}:${state}:proposed`,
+								title: "Um agente propôs um compromisso; confirme ou descarte",
+								body: `${appointmentText(current)}\nTítulo escrito pelo agente: ${agentText(title)}`,
+								outsideText: "Um agente propôs um compromisso.",
+								path: paths.appointment(id),
+								subject: { type: "appointment", id, state },
+								inAppOnly: true,
+							}
+						: null,
+				);
+			},
 		),
 
 		subscribe(
@@ -225,17 +277,18 @@ export function eventAlerts(input: {
 								expiresAt: new Date(state),
 							}
 						: null,
-					// Remarcado: os avisos do horário anterior não valem mais.
-					upcoming
-						? (tx) =>
-								settleAlerts(
-									tx,
-									and(
-										aboutSubject({ type: "appointment", id }),
-										ne(notifications.subjectState, state),
-									),
-								)
-						: undefined,
+					// Confirmado, ninguém mais precisa decidir. Remarcado, o horário anterior não vale mais.
+					(tx) =>
+						settleAlerts(
+							tx,
+							and(
+								aboutSubject({ type: "appointment", id }),
+								or(
+									like(notifications.dedupeKey, "%:proposed"),
+									upcoming ? ne(notifications.subjectState, state) : undefined,
+								),
+							),
+						),
 				);
 			},
 		),
@@ -317,18 +370,67 @@ export function eventAlerts(input: {
 			);
 		}),
 
+		subscribe(movementsAdded, "alert-movements-added", async (ctx, event) => {
+			const { proceedingId, caseId, cnjNumber, source, latestTitle, latestOn } =
+				event.payload;
+			// Quem digitou o andamento já sabe dele.
+			if (source === "manual") return;
+			await notify(
+				ctx,
+				event,
+				"alert-movements-added",
+				{
+					category: "movement",
+					dedupeKey: `movement:${proceedingId}:${event.id}`,
+					title: `Andamento novo no processo ${formatCnj(cnjNumber)}`,
+					body: `Mais recente, de ${dateText(latestOn)}: ${latestTitle.slice(0, 200)}`,
+					outsideText: "Há andamento novo em um processo.",
+					path: paths.case(caseId),
+					subject: { type: "proceeding", id: proceedingId },
+				},
+				// Um aviso por processo: o novo toma o lugar do que ainda não foi lido.
+				(tx) =>
+					settleAlerts(
+						tx,
+						aboutSubject({ type: "proceeding", id: proceedingId }),
+					),
+			);
+		}),
+
 		subscribe(agentDraftCreated, "alert-agent-draft-created", (ctx, event) => {
 			const { documentId, title } = event.payload;
 			return notify(ctx, event, "alert-agent-draft-created", {
 				category: "document",
 				dedupeKey: `document:${documentId}:agent_draft`,
 				title: "Rascunho escrito por agente de IA espera revisão",
-				body: title,
+				body: agentText(title),
 				outsideText: "Um rascunho escrito por agente de IA espera sua revisão.",
 				path: paths.document(documentId),
-				subject: { type: "document", id: documentId },
+				subject: { type: "document", id: documentId, state: event.occurredAt },
 			});
 		}),
+
+		subscribe(documentReviewed, "settle-document-reviewed", (ctx, event) =>
+			notify(ctx, event, "settle-document-reviewed", null, (tx) =>
+				closeSubject(
+					tx,
+					ctx,
+					{ type: "document", id: event.payload.documentId },
+					event.occurredAt,
+				),
+			),
+		),
+
+		subscribe(noticeHandled, "settle-notice-handled", (ctx, event) =>
+			notify(ctx, event, "settle-notice-handled", null, (tx) =>
+				closeSubject(
+					tx,
+					ctx,
+					{ type: "notice", id: event.payload.noticeId },
+					event.occurredAt,
+				),
+			),
+		),
 	];
 
 	async function pendingDeadline(

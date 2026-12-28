@@ -55,6 +55,13 @@ export const documentView = z.object({
 	updatedAt: z.string(),
 });
 
+const linkNames = {
+	caseTitle: z.string().nullable(),
+	clientName: z.string().nullable(),
+};
+
+export const documentListItem = documentView.extend(linkNames);
+
 export const documentWithContent = z.object({
 	document: documentView,
 	version: versionView,
@@ -81,12 +88,20 @@ export const fieldView = z.object({
 	label: z.string(),
 });
 
-export const previewView = z.object({
-	version: z.number().int(),
-	approved: z.boolean(),
+export const textPreviewView = z.object({
 	/** Seguro para inserir na página: só marcas fixas, todo texto escapado. */
 	html: z.string(),
 	missingFields: z.array(fieldView.extend({ reason: z.string() })),
+});
+
+export const previewView = textPreviewView.extend({
+	version: z.number().int(),
+	approved: z.boolean(),
+});
+
+export const textPreviewBody = z.object({
+	content,
+	...z.object(links).partial().shape,
 });
 
 export const templateView = z.object({
@@ -115,6 +130,8 @@ export const fileView = z.object({
 	uploadedByUserId: z.uuid(),
 	createdAt: z.string(),
 });
+
+export const fileListItem = fileView.extend(linkNames);
 
 /** Resposta em bytes: o Zod não confere, só documenta. */
 export const binary = z.unknown().meta({

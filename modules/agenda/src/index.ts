@@ -11,7 +11,12 @@ export interface AgendaDeps {
 }
 
 export const agendaModule = {
-	database: { name: "agenda", agentInsertable: ["appointments"] },
+	database: {
+		name: "agenda",
+		agentInsertable: {
+			appointments: "status = 'proposed' and proposed_by_client_id is not null",
+		},
+	},
 	env: z.object({}),
 	create({ db, deps, logger }) {
 		const service = createAgendaService({ db, cases: deps.cases, logger });

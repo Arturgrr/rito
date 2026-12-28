@@ -150,6 +150,7 @@ async function agree(
 	overrides: Record<string, unknown> = {},
 ) {
 	const { status, body } = await call("POST", "/agreements", {
+		idempotencyKey: randomUUID(),
 		clientId,
 		description: "Ação de cobrança",
 		terms,
@@ -230,6 +231,7 @@ test("recusa valor quebrado, zero, gigante, caso de outro cliente e ano digitado
 	) =>
 		(
 			await call("POST", "/agreements", {
+				idempotencyKey: randomUUID(),
 				clientId,
 				description: "Contrato",
 				terms,
@@ -415,6 +417,7 @@ test("resumo do mês soma recebido, previsto, atrasado e despesas", async () => 
 	});
 	const spend = (amountCents: number, extra: Record<string, unknown> = {}) =>
 		call("POST", "/expenses", {
+			idempotencyKey: randomUUID(),
 			description: "Custas",
 			amountCents,
 			spentOn: "2026-03-14",
@@ -447,6 +450,7 @@ test("êxito calcula o percentual sobre o valor obtido", async () => {
 	expect(installments).toEqual([]);
 	const charge = (baseCents: number) =>
 		call("POST", `/agreements/${id}/success-fee`, {
+			idempotencyKey: randomUUID(),
 			baseCents,
 			dueOn: "2026-04-10",
 		});
@@ -465,6 +469,7 @@ test("êxito calcula o percentual sobre o valor obtido", async () => {
 	expect(
 		(
 			await call("POST", `/agreements/${other.id}/success-fee`, {
+				idempotencyKey: randomUUID(),
 				baseCents: 100,
 				dueOn: "2026-04-10",
 			})
@@ -577,6 +582,7 @@ test("mudar vencimento só vale para parcela em aberto", async () => {
 
 test("despesa reembolsável precisa de cliente e o filtro separa", async () => {
 	const base = {
+		idempotencyKey: randomUUID(),
 		description: "Perito",
 		amountCents: 100,
 		spentOn: "2026-03-01",
@@ -585,7 +591,12 @@ test("despesa reembolsável precisa de cliente e o filtro separa", async () => {
 		(await call("POST", "/expenses", { ...base, reimbursable: true })).status,
 	).toBe(422);
 	await call("POST", "/expenses", base);
-	await call("POST", "/expenses", { ...base, clientId, reimbursable: true });
+	await call("POST", "/expenses", {
+		...base,
+		idempotencyKey: randomUUID(),
+		clientId,
+		reimbursable: true,
+	});
 	expect((await call("GET", "/expenses?reimbursable=true")).body).toMatchObject(
 		{ total: 1, items: [{ clientId, reimbursable: true }] },
 	);
@@ -627,6 +638,7 @@ test("um escritório não vê nem altera o financeiro de outro", async () => {
 	await pay(installments[0].id, 100);
 	const paymentId = (await call("GET", "/payments")).body.items[0].id;
 	const expense = await call("POST", "/expenses", {
+		idempotencyKey: randomUUID(),
 		description: "Cópias",
 		amountCents: 100,
 		spentOn: "2026-03-01",
@@ -661,6 +673,7 @@ test("agente e rotina automática não escrevem nada no financeiro", async () =>
 	await pay(installments[0].id, 100);
 	const paymentId = (await call("GET", "/payments")).body.items[0].id;
 	const expense = await call("POST", "/expenses", {
+		idempotencyKey: randomUUID(),
 		description: "Cópias",
 		amountCents: 100,
 		spentOn: "2026-03-01",
@@ -669,6 +682,7 @@ test("agente e rotina automática não escrevem nada no financeiro", async () =>
 	const attempts: ((actor: RequestContext) => Promise<unknown>)[] = [
 		(actor) =>
 			service.agreements.create(actor, {
+				idempotencyKey: randomUUID(),
 				clientId,
 				caseId: null,
 				description: "x",
@@ -678,6 +692,7 @@ test("agente e rotina automática não escrevem nada no financeiro", async () =>
 		(actor) => service.agreements.edit(actor, id, { description: "x" }),
 		(actor) =>
 			service.agreements.chargeSuccessFee(actor, id, {
+				idempotencyKey: randomUUID(),
 				baseCents: 1,
 				dueOn: "2026-03-20",
 			}),
@@ -699,6 +714,7 @@ test("agente e rotina automática não escrevem nada no financeiro", async () =>
 		(actor) => service.installments.reversePayment(actor, paymentId, "x"),
 		(actor) =>
 			service.expenses.register(actor, {
+				idempotencyKey: randomUUID(),
 				description: "x",
 				amountCents: 1,
 				spentOn: "2026-03-01",
@@ -760,6 +776,7 @@ test("caso sigiloso não liberado some da lista e dos totais do agente", async (
 	await agree(fixed(123_456, "2026-03-20"));
 	await pay(hidden.installments[0].id, 100_000);
 	await call("POST", "/expenses", {
+		idempotencyKey: randomUUID(),
 		description: "Perícia sigilosa",
 		amountCents: 7_000,
 		spentOn: "2026-03-01",
@@ -898,6 +915,7 @@ test("só dono e administrador usam o financeiro, na tela e pelo agente", async 
 		"GET /summary": undefined,
 		"GET /agreements": undefined,
 		"POST /agreements": {
+			idempotencyKey: randomUUID(),
 			clientId,
 			description: "Contrato",
 			terms: fixed(100),
@@ -905,9 +923,11 @@ test("só dono e administrador usam o financeiro, na tela e pelo agente", async 
 		"GET /agreements/:id": undefined,
 		"PATCH /agreements/:id": { description: "Outro" },
 		"POST /agreements/:id/success-fee": {
+			idempotencyKey: randomUUID(),
 			baseCents: 100,
 			dueOn: "2026-03-20",
 		},
+		"GET /agreements/:id/closing-preview?endsOn=2026-03-20": undefined,
 		"POST /agreements/:id/close": { endsOn: "2026-03-20" },
 		"GET /installments": undefined,
 		"POST /installments/:id/due-date": { dueOn: "2026-03-21" },
@@ -922,6 +942,7 @@ test("só dono e administrador usam o financeiro, na tela e pelo agente", async 
 		"POST /payments/:id/reverse": reason,
 		"GET /expenses": undefined,
 		"POST /expenses": {
+			idempotencyKey: randomUUID(),
 			description: "Custas",
 			amountCents: 1,
 			spentOn: "2026-03-01",
@@ -929,7 +950,11 @@ test("só dono e administrador usam o financeiro, na tela e pelo agente", async 
 		"POST /expenses/:id/cancel": reason,
 	};
 	// Rota nova precisa entrar nesta lista.
-	expect(Object.keys(payloads).sort()).toEqual([...routes].sort());
+	expect(
+		Object.keys(payloads)
+			.map((route) => route.split("?")[0])
+			.sort(),
+	).toEqual([...routes].sort());
 	const { tenantId } = ctx;
 	const as = (role: "admin" | "member") =>
 		testContext({
@@ -1000,4 +1025,202 @@ test("agente vê o que falta receber e nunca o CPF digitado na descrição", asy
 		"Honorários CPF [CPF/CNPJ oculto]",
 	]);
 	expect(await describedTo(ctx)).toEqual(["Honorários CPF 52998224725"]);
+});
+
+const statuses = (parts: { status: string }[]) =>
+	parts.map(({ status }) => status);
+const closingPreview = (id: string, endsOn: string) =>
+	call("GET", `/agreements/${id}/closing-preview?endsOn=${endsOn}`);
+
+test("encerrar contrato mensal que já terminou não cria dívida nem muda o fim", async () => {
+	now = new Date("2026-11-20T15:00:00Z");
+	const { id, installments } = await agree({
+		kind: "monthly",
+		amountCents: 50_000,
+		firstDueOn: "2026-01-10",
+		endsOn: "2026-06-10",
+	});
+	expect(installments).toHaveLength(6);
+	const before = (await summary("2026-11")).overdueCents;
+	expect(before).toBe(300_000);
+
+	expect((await closingPreview(id, "2026-11-20")).body).toEqual({
+		endsOn: "2026-06-10",
+		cancelledCents: 0,
+		installments: [],
+	});
+	const { body } = await call("POST", `/agreements/${id}/close`, {
+		endsOn: "2026-11-20",
+	});
+	expect(body).toMatchObject({ status: "closed", endsOn: "2026-06-10" });
+	expect(body.installments).toHaveLength(6);
+	expect((await summary("2026-11")).overdueCents).toBe(before);
+});
+
+test("encerrar mensal cancela pelo mês do contrato, não pelo vencimento renegociado", async () => {
+	now = new Date("2026-11-20T15:00:00Z");
+	const { id, installments } = await agree({
+		kind: "monthly",
+		amountCents: 50_000,
+		firstDueOn: "2026-10-10",
+	});
+	const move = (index: number, dueOn: string) =>
+		call("POST", `/installments/${installments[index].id}/due-date`, { dueOn });
+	// Novembro foi trabalhado e só o pagamento ficou para janeiro; dezembro não chega a existir.
+	await move(1, "2027-01-15");
+	await move(2, "2026-11-25");
+	await pay(installments[2].id, 10_000, "2026-11-20");
+
+	const preview = (await closingPreview(id, "2026-11-30")).body;
+	expect(preview.endsOn).toBe("2026-11-30");
+	expect(preview.installments).toHaveLength(12);
+	expect(preview.installments[0]).toEqual({
+		id: installments[2].id,
+		description: "Ação de cobrança (12/2026)",
+		dueOn: "2026-11-25",
+		openCents: 40_000,
+	});
+	expect(preview.cancelledCents).toBe(40_000 + 11 * 50_000);
+	// Ver a prévia não muda nada.
+	expect((await call("GET", `/agreements/${id}`)).body.status).toBe("active");
+
+	const { body } = await call("POST", `/agreements/${id}/close`, {
+		endsOn: "2026-11-30",
+	});
+	const cancelled = body.installments.filter(
+		(part: { status: string }) => part.status === "cancelled",
+	);
+	const idsOf = (parts: { id: string }[]) =>
+		parts.map((part) => part.id).sort();
+	expect(idsOf(cancelled)).toEqual(idsOf(preview.installments));
+	expect(
+		body.installments.find(
+			(part: { id: string }) => part.id === installments[1].id,
+		),
+	).toMatchObject({ status: "open", openCents: 50_000 });
+});
+
+test("encerrar nunca cancela honorários de êxito já lançados", async () => {
+	const { id } = await agree({ kind: "success_fee", successFeeBps: 3_000 });
+	await call("POST", `/agreements/${id}/success-fee`, {
+		idempotencyKey: randomUUID(),
+		baseCents: 100_000,
+		dueOn: "2026-04-14",
+	});
+	expect((await closingPreview(id, "2026-03-15")).body.installments).toEqual(
+		[],
+	);
+	const { body } = await call("POST", `/agreements/${id}/close`, {
+		endsOn: "2026-03-15",
+	});
+	expect(body.installments).toMatchObject([
+		{ status: "open", openCents: 30_000 },
+	]);
+});
+
+test("encerrar parcelado mantém a parcela adiada que já tinha vencido", async () => {
+	const { id, installments } = await agree({
+		kind: "installments",
+		amountCents: 40_000,
+		count: 4,
+		firstDueOn: "2026-02-10",
+	});
+	const move = (index: number, dueOn: string) =>
+		call("POST", `/installments/${installments[index].id}/due-date`, { dueOn });
+	await move(1, "2026-08-01");
+	await move(3, "2026-03-14");
+	const preview = await closingPreview(id, "2026-03-15");
+	expect(
+		preview.body.installments.map((part: { id: string }) => part.id),
+	).toEqual([installments[2].id]);
+	const { body } = await call("POST", `/agreements/${id}/close`, {
+		endsOn: "2026-03-15",
+	});
+	expect(statuses(body.installments).sort()).toEqual([
+		"cancelled",
+		"open",
+		"overdue",
+		"overdue",
+	]);
+	expect((await closingPreview(id, "2026-03-15")).status).toBe(409);
+});
+
+test("contrato, êxito e despesa enviados em dobro são gravados uma vez só", async () => {
+	const twice = (url: string, payload: Record<string, unknown>) =>
+		Promise.all([1, 2, 3].map(() => call("POST", url, payload)));
+	const agreementRequest = {
+		idempotencyKey: randomUUID(),
+		clientId,
+		description: "Êxito",
+		terms: { kind: "success_fee", successFeeBps: 1_000 },
+	};
+	const created = await twice("/agreements", agreementRequest);
+	expect(created.map(({ status }) => status)).toEqual([201, 201, 201]);
+	const { id } = created[0]?.body ?? {};
+	expect(new Set(created.map(({ body }) => body.id))).toEqual(new Set([id]));
+	expect((await call("GET", "/agreements")).body.total).toBe(1);
+
+	const charge = {
+		idempotencyKey: randomUUID(),
+		baseCents: 100_000,
+		dueOn: "2026-04-10",
+	};
+	const url = `/agreements/${id}/success-fee`;
+	expect(
+		(await twice(url, charge)).map(({ body }) => body.installments.length),
+	).toEqual([1, 1, 1]);
+	// Cobrança nova, com chave nova, continua valendo.
+	const second = { ...charge, idempotencyKey: randomUUID() };
+	expect((await call("POST", url, second)).body.installments).toHaveLength(2);
+
+	const expense = {
+		idempotencyKey: randomUUID(),
+		description: "Custas",
+		amountCents: 500,
+		spentOn: "2026-03-01",
+	};
+	const spent = await twice("/expenses", expense);
+	expect(new Set(spent.map(({ body }) => body.id)).size).toBe(1);
+	expect((await call("GET", "/expenses")).body.total).toBe(1);
+
+	const audited = (await database.pendingEvents("finance"))
+		.filter((event) => event.tenantId === ctx.tenantId)
+		.map((event) => (event.payload as { action: string }).action);
+	expect(audited).toEqual([
+		"agreement.created",
+		"agreement.success_fee_charged",
+		"agreement.success_fee_charged",
+		"expense.registered",
+	]);
+
+	// Dados diferentes, ou outra operação, com chave já usada: recusado.
+	for (const [target, payload] of [
+		["/agreements", { ...agreementRequest, description: "Outro" }],
+		[url, { ...charge, baseCents: 200_000 }],
+		["/expenses", { ...expense, amountCents: 501 }],
+		["/expenses", { ...expense, idempotencyKey: charge.idempotencyKey }],
+	] as const) {
+		expect((await call("POST", target, payload)).status, target).toBe(409);
+	}
+	for (const [target, payload] of [
+		["/agreements", agreementRequest],
+		[url, charge],
+		["/expenses", expense],
+	] as const) {
+		const { idempotencyKey: _, ...withoutKey } = payload;
+		expect((await call("POST", target, withoutKey)).status, target).toBe(400);
+	}
+});
+
+test("envio que falhou libera a chave para tentar de novo", async () => {
+	const { id } = await agree({ kind: "success_fee", successFeeBps: 1 });
+	const idempotencyKey = randomUUID();
+	const charge = (baseCents: number) =>
+		call("POST", `/agreements/${id}/success-fee`, {
+			idempotencyKey,
+			baseCents,
+			dueOn: "2026-04-10",
+		});
+	expect((await charge(1)).status).toBe(422);
+	expect((await charge(100_000)).status).toBe(200);
 });

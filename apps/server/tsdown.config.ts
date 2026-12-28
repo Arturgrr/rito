@@ -3,7 +3,7 @@ import { defineConfig } from "tsdown";
 import { moduleMigrations } from "./src/migrations.ts";
 
 export default defineConfig({
-	entry: ["./src/index.ts", "./src/migrate.ts"],
+	entry: ["./src/index.ts", "./src/migrate.ts", "./src/recover-access.ts"],
 	format: "esm",
 	platform: "node",
 	outDir: "./dist",

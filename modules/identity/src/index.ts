@@ -56,6 +56,7 @@ export interface IdentityInstance extends ModuleInstance<IdentityApi> {
 	readonly auth: Auth;
 	readonly resolveSession: SessionResolver;
 	readonly agentContext: IdentityService["agentContext"];
+	readonly recoverAccess: IdentityService["recoverAccess"];
 	close(): Promise<void>;
 }
 
@@ -77,6 +78,8 @@ export function createIdentity(input: {
 		secret: input.env.BETTER_AUTH_SECRET,
 		database: drizzle({ client: pool }),
 		schema,
+		onCredentialsHardened: ({ userId, sessions }) =>
+			service.revokeAccess(userId, { sessions }),
 		sendPasswordReset: ({ email, name, url }) =>
 			input.mailer.send({
 				to: email,
@@ -117,6 +120,7 @@ export function createIdentity(input: {
 		auth,
 		resolveSession,
 		agentContext: service.agentContext,
+		recoverAccess: service.recoverAccess,
 		close: () => pool.end(),
 	};
 }

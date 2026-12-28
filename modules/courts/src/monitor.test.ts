@@ -142,6 +142,7 @@ test("sincronizar agora não repete consulta recém-feita", async () => {
 });
 
 test("tela mostra os alvos e deixa encerrar um registro ilegível conferido", async () => {
+	office.addOab();
 	office.addCase();
 	office.courts.items = [
 		djenItem(),
@@ -193,6 +194,7 @@ test("DataJud grava andamentos uma vez, com datas certas, e diz a idade do dado"
 });
 
 test("DataJud com partes sem resposta é falha, não processo inexistente", async () => {
+	office.addOab();
 	office.addCase();
 	office.courts.datajud = () =>
 		jsonResponse(
@@ -255,13 +257,14 @@ test("a chave do DataJud vai só no cabeçalho e não aparece na situação", as
 
 test("sem chave do DataJud o DJEN funciona e a situação explica", async () => {
 	office = createOffice(database);
+	office.addOab();
 	office.addCase();
 	office.courts.items = [djenItem()];
 	await office.sync();
 	expect((await status("djen"))?.status).toBe("ok");
 	expect(await status("datajud")).toMatchObject({
 		status: "never_ran",
-		detail: expect.stringContaining("DATAJUD_API_KEY"),
+		detail: expect.stringContaining("desligada"),
 	});
 	expect(await office.instance.health?.()).toMatchObject({
 		status: "ok",
@@ -282,4 +285,165 @@ test("agente lê a situação, sem número de processo", async () => {
 		.run(asAgent(office.ctx), {});
 	expect(result).toMatchObject({ freshness: { reliable: false } });
 	expect(JSON.stringify(result)).not.toContain(CNJ);
+});
+
+const failingEvents = async () =>
+	(await office.events("courts.sync_failing")).map(
+		({ payload }) => (payload as { detail: string }).detail,
+	);
+/** Anda no tempo rodando as rotinas de hora em hora. */
+async function live(hours: number) {
+	for (let hour = 0; hour < hours; hour++) {
+		office.clock.advanceHours(1);
+		await office.sync().catch(() => {});
+		await watch().catch(() => {});
+	}
+}
+
+test("aviso aberto por motivo menor não cala uma queda total", async () => {
+	office = createOffice(database);
+	office.addOab();
+	office.addCase();
+	office.courts.items = [djenItem({ data_disponibilizacao: "amanhã" })];
+	await office.sync();
+	await live(3);
+	expect(await failingEvents()).toEqual([
+		expect.stringContaining("conferir à mão"),
+	]);
+	office.courts.intercept = down;
+	await live(16);
+	const details = await failingEvents();
+	expect(details).toHaveLength(2);
+	expect(details[1]).toContain("Nenhuma consulta ao DJEN está funcionando");
+	expect(await office.events("courts.sync_recovered")).toHaveLength(0);
+});
+
+test("falha que piora avisa de novo, e a que dura é lembrada uma vez por dia", async () => {
+	office = createOffice(database);
+	office.addOab();
+	const cnj = (n: number) => `${String(n).padStart(7, "0")}0020268130001`;
+	for (let n = 1; n <= 8; n++) office.addCase({ cnjNumber: cnj(n) });
+	const refused = new Set([cnj(1)]);
+	let oabRefused = false;
+	office.courts.intercept = ({ url }) => {
+		const number = url.searchParams.get("numeroProcesso");
+		return (number ? refused.has(number) : oabRefused)
+			? new Response("", { status: 400 })
+			: null;
+	};
+	await office.sync();
+	await live(20);
+	expect(await failingEvents()).toEqual([
+		expect.stringContaining("Parte dos processos"),
+	]);
+	await live(8);
+	expect(await failingEvents()).toHaveLength(2);
+
+	refused.add(cnj(2));
+	await live(16);
+	expect(await failingEvents()).toHaveLength(3);
+	oabRefused = true;
+	await live(10);
+	const details = await failingEvents();
+	expect(details).toHaveLength(4);
+	expect(details[3]).toContain("consulta pela OAB");
+
+	refused.clear();
+	oabRefused = false;
+	await live(14);
+	expect(await office.events("courts.sync_recovered")).toHaveLength(1);
+	expect(await failingEvents()).toHaveLength(4);
+});
+
+test("sem OAB cadastrada o DJEN não parece confiável, e o agente fica sabendo", async () => {
+	office = createOffice(database);
+	const app = await createModuleTestApp(office.instance, () => office.ctx);
+	const coverage = async () => (await app.inject("/sync")).json().coverage;
+	expect(await coverage()).toBe("none");
+	office.addCase();
+	await office.sync();
+	expect(await coverage()).toBe("proceedings_only");
+	expect(await status("djen")).toMatchObject({
+		status: "never_ran",
+		detail: expect.stringContaining("Nenhuma OAB"),
+	});
+	const forAgent = () =>
+		office.tool("get_sync_status").run(asAgent(office.ctx), {});
+	expect(await forAgent()).toMatchObject({
+		coverage: "proceedings_only",
+		freshness: { reliable: false },
+	});
+	office.addOab();
+	await office.sync();
+	expect(await forAgent()).toMatchObject({
+		coverage: "oab",
+		freshness: { reliable: true },
+	});
+});
+
+test("sem conseguir listar OABs ou processos, a situação não fica em dia", async () => {
+	office = createOffice(database);
+	office.addOab();
+	await office.sync();
+	expect((await status("djen"))?.status).toBe("ok");
+	office.broken.identity = true;
+	expect(await status("djen")).toMatchObject({
+		status: "failing",
+		detail: expect.stringContaining("quais OABs e processos"),
+	});
+	await live(3);
+	expect(await failingEvents()).toHaveLength(1);
+	office.broken.identity = false;
+	await live(7);
+	expect(await office.events("courts.sync_recovered")).toHaveLength(1);
+});
+
+test("registro ilegível já conferido volta a ser pendência se o conteúdo mudar", async () => {
+	office = createOffice(database);
+	office.addOab();
+	const broken = djenItem({ data_disponibilizacao: "amanhã" });
+	office.courts.items = [broken];
+	await office.sync();
+	const app = await createModuleTestApp(office.instance, () => office.ctx);
+	const problems = async () => (await app.inject("/sync")).json().problems;
+	const [first] = await problems();
+	await app.inject({
+		method: "POST",
+		url: `/sync/problems/${first.id}/resolve`,
+	});
+	office.clock.advanceHours(7);
+	await office.sync();
+	expect(await problems()).toEqual([]);
+	broken.data_disponibilizacao = "depois de amanhã";
+	office.clock.advanceHours(7);
+	await office.sync();
+	expect(await problems()).toMatchObject([
+		{ kind: "unreadable", raw: expect.stringContaining("depois de") },
+	]);
+});
+
+test("OAB que volta depois de meses não aparece em dia antes de ser consultada", async () => {
+	office = createOffice(database);
+	office.addOab();
+	await office.sync();
+	const [oab] = office.oabs.splice(0);
+	office.clock.advanceHours(24 * 60);
+	await office.runJob("schedule-sync");
+	if (oab) office.oabs.push(oab);
+	await office.runJob("schedule-sync");
+	expect(await status("djen")).toMatchObject({
+		status: "never_ran",
+		lastSuccessAt: null,
+	});
+});
+
+test("a pessoa não lê nome de variável de ambiente", async () => {
+	office.addCase();
+	office.courts.datajud = () => new Response("", { status: 401 });
+	await office.sync();
+	expect((await status("datajud"))?.detail).not.toContain("DATAJUD_API_KEY");
+	office = createOffice(database);
+	const off = await status("datajud");
+	expect(off?.detail).toContain("desligada");
+	expect(off?.detail).not.toContain("DATAJUD_API_KEY");
 });

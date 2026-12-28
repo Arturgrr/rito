@@ -2,6 +2,7 @@ import {
 	type AuditInput,
 	auditEntryRecorded,
 	type EventDefinition,
+	type ModuleDatabase,
 	type RequestContext,
 } from "@rito/module-kit";
 import { DrizzleQueryError, sql } from "drizzle-orm";
@@ -79,7 +80,11 @@ async function withoutValues<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-export function createModuleDb(pool: Pool, module: string): ModuleDb {
+export function createModuleDb(
+	pool: Pool,
+	{ name: module, agentInsertable }: ModuleDatabase,
+): ModuleDb {
+	const agentsOnlyRead = Object.keys(agentInsertable ?? {}).length === 0;
 	const db = drizzle({ client: pool });
 	const role = moduleRole(module);
 	const { outbox, inbox } = messagingTables(pgSchema(module));
@@ -91,6 +96,10 @@ export function createModuleDb(pool: Pool, module: string): ModuleDb {
 				set_config('role', ${role}, true),
 				set_config('app.tenant_id', ${ctx.tenantId}, true),
 				set_config('app.actor_kind', ${ctx.actor.kind}, true)`);
+				// Vale também para tabela sem RLS, como as de login.
+				if (ctx.actor.kind === "agent" && agentsOnlyRead) {
+					await tx.execute(sql`set transaction read only`);
+				}
 				const publish: UnitOfWork["publish"] = async (event, payload) => {
 					await tx.insert(outbox).values({
 						tenantId: ctx.tenantId,

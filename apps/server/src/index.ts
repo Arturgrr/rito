@@ -18,6 +18,8 @@ const app = await buildApp({
 	publicUrl: env.server.PUBLIC_URL,
 	identity,
 	modules: mounted,
+	jobs,
+	trustedProxies: env.server.TRUSTED_PROXIES,
 	checkReady: async () => {
 		await pool.query("select 1");
 	},

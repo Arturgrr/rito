@@ -113,16 +113,18 @@ export function deadlineReminder(
 
 export type AppointmentStage = "day" | "soon";
 
+/** Dia inteiro começa à meia-noite; 15 horas antes são 9h da véspera. */
+const ALL_DAY_HOURS = 15;
+
 export function appointmentStage(
 	item: Pick<AppointmentSummary, "startsAt" | "endsAt">,
 	now: Date,
 ): AppointmentStage | null {
 	const startsAt = new Date(item.startsAt);
+	const allDay = isAllDay(startsAt, new Date(item.endsAt));
 	const hours = (startsAt.getTime() - now.getTime()) / 3_600_000;
-	if (hours <= 0 || hours > 24) return null;
-	return hours <= 2 && !isAllDay(startsAt, new Date(item.endsAt))
-		? "soon"
-		: "day";
+	if (hours <= 0 || hours > (allDay ? ALL_DAY_HOURS : 24)) return null;
+	return hours <= 2 && !allDay ? "soon" : "day";
 }
 
 export function appointmentReminder(
@@ -144,9 +146,16 @@ export function appointmentReminder(
 			state: startsAt.toISOString(),
 		},
 		needsRecheck: true,
+		// Pode ter vindo de agente, e ninguém confirmou.
+		inAppOnly: item.status === "proposed",
 		expiresAt: startsAt,
 	};
 }
+
+export const failedTasksText = (count: number) => ({
+	title: `O Rito não conseguiu concluir ${plural(count, "tarefa interna", "tarefas internas")}`,
+	consequence: "Prazos ou avisos podem estar faltando.",
+});
 
 /**
  * Frase simples para quem não é da área técnica. `null` se não há problema. Fonte opcional que nunca rodou

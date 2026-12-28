@@ -2,7 +2,7 @@
   "type": "base",
   "version": "10",
   "dialect": "postgres",
-  "id": "c2bf6eb6-0008-4970-94ee-546a004dead2",
+  "id": "9b3f833c-22a3-49f3-af02-1cb1ae6b694a",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -150,7 +150,7 @@
         "n|rel|courts.source_alerts",
         "n|type|courts.source_alerts",
         "n|rel|courts.source_alerts_pkey",
-        "n|rel|courts.source_alerts_source_uq"
+        "n|rel|courts.source_alerts_cause_uq"
       ],
       "reads": [
         "n|sch|courts"
@@ -880,7 +880,7 @@
       "schema": "courts",
       "table": "notice_communications",
       "name": "number",
-      "type": "integer",
+      "type": "bigint",
       "typeSchema": null,
       "notNull": false,
       "dimensions": 0,
@@ -1412,6 +1412,19 @@
     {
       "schema": "courts",
       "table": "notices",
+      "name": "seal_reported_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
       "name": "republication_of",
       "type": "uuid",
       "typeSchema": null,
@@ -1646,10 +1659,62 @@
     {
       "schema": "courts",
       "table": "source_alerts",
+      "name": "cause",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
       "name": "since",
       "type": "timestamp with time zone",
       "typeSchema": null,
       "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "affected",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "notified_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "ended_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -1815,6 +1880,19 @@
     {
       "schema": "courts",
       "table": "sync_cursors",
+      "name": "covered_from",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
       "name": "covered_through",
       "type": "date",
       "typeSchema": null,
@@ -1868,6 +1946,32 @@
       "schema": "courts",
       "table": "sync_cursors",
       "name": "failures",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "outage",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "skipped",
       "type": "integer",
       "typeSchema": null,
       "notNull": true,
@@ -1972,6 +2076,19 @@
       "schema": "courts",
       "table": "sync_problems",
       "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "kind",
       "type": "text",
       "typeSchema": null,
       "notNull": true,
@@ -2655,11 +2772,12 @@
     {
       "schema": "courts",
       "table": "source_alerts",
-      "name": "source_alerts_source_uq",
+      "name": "source_alerts_cause_uq",
       "nameExplicit": true,
       "columns": [
         "tenant_id",
-        "source"
+        "source",
+        "cause"
       ],
       "nullsNotDistinct": false,
       "entityType": "uniques"
@@ -2698,6 +2816,7 @@
       "columns": [
         "tenant_id",
         "source",
+        "kind",
         "external_key"
       ],
       "nullsNotDistinct": false,

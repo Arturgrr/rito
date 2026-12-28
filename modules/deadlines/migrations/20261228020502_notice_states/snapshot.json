@@ -1,0 +1,204 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "eb94b1a8-32d3-4ef8-997c-7824486caf6d",
+  "prevIds": [
+    "228f70c0-85e3-4f25-85a2-619e51a42288"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "deadlines",
+        "notice_states"
+      ],
+      "writes": [
+        "s|tbl|deadlines.notice_states",
+        "n|tbl|deadlines.notice_states",
+        "e|tbl|deadlines.notice_states",
+        "n|rel|deadlines.notice_states",
+        "n|type|deadlines.notice_states",
+        "n|rel|deadlines.notice_states_pkey",
+        "n|rel|deadlines.notice_states_notice_uq"
+      ],
+      "reads": [
+        "n|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "deadlines",
+        "deadlines",
+        "notice_changed_at"
+      ],
+      "writes": [
+        "s|col|deadlines.deadlines.notice_changed_at",
+        "n|col|deadlines.deadlines.notice_changed_at",
+        "e|col|deadlines.deadlines.notice_changed_at"
+      ],
+      "reads": [
+        "n|tbl|deadlines.deadlines",
+        "n|sch|deadlines"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "name": "notice_states",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "notice_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "proposed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "changed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "linked_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "linked_case_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "notice_states_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "notice_states_notice_uq",
+        "nameExplicit": true,
+        "columns": [
+          "tenant_id",
+          "notice_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"deadlines\",\"deadlines\",\"notice_changed_at\"]"
+    }
+  ]
+}

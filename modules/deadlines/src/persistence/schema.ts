@@ -25,6 +25,23 @@ import {
 export const schema = pgSchema("deadlines");
 export const { outbox, inbox } = messagingTables(schema);
 
+type Counting = "business_days" | "calendar_days";
+
+/** O que a publicação diz sobre o prazo, para refazer a conta quando o caso ou um feriado mudar. */
+export interface StoredTerm {
+	/** `provisional`: não há prazo claro; é só o primeiro dia útil depois da publicação. */
+	kind: "days" | "hours" | "provisional";
+	/** Dias ou horas; 0 em `provisional`. */
+	amount: number;
+	/** `both`: o texto fala nos dois. `null`: não diz. */
+	counting: Counting | "both" | null;
+	/** O texto ou o órgão têm sinais de matéria penal. */
+	criminalSigns: boolean;
+	courtCode: string;
+	availableOn: CivilDate;
+	publishedOn: CivilDate;
+}
+
 /** Entrada e resultado da conta, guardados juntos para uma pessoa poder refazer e conferir. */
 export interface StoredCalculation {
 	input: {
@@ -32,12 +49,23 @@ export interface StoredCalculation {
 		availableOn?: CivilDate | undefined;
 		publishedOn?: CivilDate | undefined;
 		days: number;
-		counting: "business_days" | "calendar_days";
+		counting: Counting;
 		doubled: boolean;
 		recess?: "suspends" | "runs" | undefined;
 		locality?: string | undefined;
 	};
-	result: DeadlineComputation;
+	result: DeadlineComputation & {
+		/** A outra data possível, quando a regra que vale depende do caso. */
+		alternative: {
+			dueOn: CivilDate;
+			counting: Counting;
+			recess: "suspends" | "runs";
+		} | null;
+	};
+	/** Só em prazo que veio de publicação. */
+	term?: StoredTerm;
+	/** Se o caso era penal quando a conta foi feita. `null`: não deu para saber. */
+	criminalCase?: boolean | null;
 }
 
 const actorColumns = () => ({
@@ -71,8 +99,6 @@ export const deadlines = schema.table(
 		/** Número do processo da publicação, para ligar ao caso quando ele for cadastrado depois. */
 		cnjNumber: text("cnj_number"),
 		noticeId: uuid("notice_id"),
-		/** Última mudança da publicação já aplicada, para ignorar evento atrasado. */
-		noticeChangedAt: instant("notice_changed_at"),
 		/** Publicação original, quando esta veio de uma republicação. Liga as duas propostas. */
 		republicationOf: uuid("republication_of"),
 		...actorColumns(),
@@ -122,6 +148,7 @@ export const deadlineHistory = schema.table(
 				"reopened",
 				"case_linked",
 				"closure_removed",
+				"recalculated",
 				"notice_rectified",
 				"notice_cancelled",
 				"notice_reactivated",
@@ -143,6 +170,29 @@ export const deadlineHistory = schema.table(
 			foreignColumns: [deadlines.tenantId, deadlines.id],
 		}),
 		index("deadline_history_deadline_idx").on(table.tenantId, table.deadlineId),
+	],
+);
+
+/**
+ * O que já aconteceu com cada publicação. Os eventos podem chegar repetidos ou fora de ordem, e a linha
+ * também serve de trava: quem mexe nos prazos de uma publicação a segura até o fim da transação.
+ */
+export const noticeStates = schema.table(
+	"notice_states",
+	{
+		id: idColumn(),
+		tenantId: tenantIdColumn(),
+		noticeId: uuid("notice_id").notNull(),
+		/** As propostas já foram criadas. */
+		proposedAt: instant("proposed_at"),
+		/** Última alteração do tribunal já aplicada. */
+		changedAt: instant("changed_at"),
+		/** Uma pessoa escolheu o caso da publicação (ou nenhum). Vale mais que o número do processo. */
+		linkedAt: instant("linked_at"),
+		linkedCaseId: uuid("linked_case_id"),
+	},
+	(table) => [
+		unique("notice_states_notice_uq").on(table.tenantId, table.noticeId),
 	],
 );
 

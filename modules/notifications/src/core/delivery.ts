@@ -5,17 +5,19 @@ import type {
 	DeadlinesApi,
 	IdentityApi,
 	Member,
+	SystemApi,
 } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
 import type { Mailer } from "@rito/mailer";
 import {
+	AppError,
 	CircuitBreaker,
 	type CivilDate,
 	type Logger,
 	type RequestContext,
 	today,
 } from "@rito/module-kit";
-import { and, asc, eq, inArray, lte, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import {
 	deliveries,
 	notifications,
@@ -59,6 +61,7 @@ export function createDeliveryService(input: {
 		deadlines: DeadlinesApi;
 		agenda: AgendaApi;
 		courts: CourtsApi;
+		system: SystemApi;
 	};
 	mailer: Mailer;
 	push: PushSender | null;
@@ -246,7 +249,7 @@ export function createDeliveryService(input: {
 		} catch (error) {
 			mailFailing = true;
 			logger.error({ err: error }, "email delivery failed");
-			return { error: messageOf(error), retry: true };
+			return { error: reasonOf(error), retry: true };
 		}
 	}
 
@@ -256,9 +259,22 @@ export function createDeliveryService(input: {
 		batchId: string,
 		on: CivilDate,
 	): Promise<Outcome> {
-		const digest = composeDigest(
-			await gatherDigest(deps, ctx, { on, now: now(), logger }),
+		// Há no máximo um aviso não lido por processo.
+		const movements = await db.run(ctx, ({ tx }) =>
+			tx.$count(
+				notifications,
+				and(
+					eq(notifications.userId, member.userId),
+					eq(notifications.category, "movement"),
+					eq(notifications.inApp, true),
+					isNull(notifications.readAt),
+				),
+			),
 		);
+		const digest = composeDigest({
+			...(await gatherDigest(deps, ctx, { on, now: now(), logger })),
+			movements,
+		});
 		if (digest.quiet && isWeekend(on)) return "cancelled";
 		return mail(member.email, batchId, renderEmail({ ...digest, publicUrl }));
 	}
@@ -309,8 +325,9 @@ export function createDeliveryService(input: {
 			return "sent";
 		}
 		const failure = results.find((result) => result.status === "rejected");
+		if (failure) logger.error({ err: failure.reason }, "push delivery failed");
 		return failure
-			? { error: messageOf(failure.reason), retry: true }
+			? { error: reasonOf(failure.reason), retry: true }
 			: { error: "Nenhum aparelho com aviso ativo.", retry: false };
 	}
 
@@ -441,5 +458,11 @@ async function withTimeout<T>(work: Promise<T>): Promise<T> {
 	}
 }
 
-const messageOf = (error: unknown) =>
-	error instanceof Error ? error.message : "Falha sem descrição.";
+/** Vai para a tela de envios: só frase nossa, sem código entre parênteses. O erro inteiro fica no log. */
+function reasonOf(error: unknown): string {
+	if (error instanceof AppError) return error.message;
+	const message = error instanceof Error ? error.message : "";
+	return /^O serviço de (?:e-mail|push) /.test(message)
+		? message.replace(/ \([^)]*\)/g, "")
+		: "O envio falhou por um problema no Rito.";
+}

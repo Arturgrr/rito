@@ -7,7 +7,7 @@ import {
 	notFound,
 	type RequestContext,
 } from "@rito/module-kit";
-import { and, asc, count, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { agreements, installments, payments } from "../persistence/schema.ts";
 import {
 	installmentView,
@@ -24,8 +24,10 @@ import {
 } from "./money.ts";
 import { addMonths, assertPlausible, formatDate } from "./months.ts";
 import { assertFinanceAccess, type Shared } from "./shared.ts";
+import { type Submission, submitOnce } from "./submissions.ts";
 
 type Agreement = typeof agreements.$inferSelect;
+type Installment = typeof installments.$inferSelect;
 type NewInstallment = Pick<
 	typeof installments.$inferInsert,
 	"number" | "label" | "amountCents" | "dueOn"
@@ -52,7 +54,7 @@ export type FeeTerms =
 			endsOn: CivilDate | null;
 	  };
 
-export interface NewAgreement {
+export interface NewAgreement extends Submission {
 	clientId: string;
 	caseId: string | null;
 	description: string;
@@ -110,11 +112,17 @@ export function createAgreements(shared: Shared) {
 			.from(agreements)
 			.where(eq(agreements.id, id))
 			.for("update");
-		if (!row) throw notFound("Contrato de honorários");
-		if (row.status !== "active") {
-			throw new AppError("conflict", "Este contrato já foi encerrado.");
-		}
-		return row;
+		return assertActive(row);
+	}
+
+	function assertClosingDate(endsOn: CivilDate): void {
+		const today = shared.today();
+		assertPlausible(endsOn, today);
+		if (endsOn <= addMonths(today, MONTHS_AHEAD)) return;
+		throw new AppError(
+			"invalid_input",
+			"Encerre com no máximo um ano de antecedência.",
+		);
 	}
 
 	async function generateMonthly(
@@ -216,37 +224,44 @@ export function createAgreements(shared: Shared) {
 		async create(ctx: RequestContext, data: NewAgreement) {
 			assertHuman(ctx, "agreement.create");
 			assertFinanceAccess(ctx);
-			const { terms, ...details } = data;
+			const { terms, idempotencyKey: _, ...details } = data;
 			const { columns, parts } = plan(terms, shared.today());
 			await shared.checkLinks(ctx, data);
-			const id = await db.run(ctx, async ({ tx, audit }) => {
-				const [row] = await tx
-					.insert(agreements)
-					.values({
-						...details,
-						...columns,
-						kind: terms.kind,
-						tenantId: ctx.tenantId,
-					})
-					.returning();
-				if (!row) throw new Error("agreement insert returned nothing");
-				if (parts.length > 0) {
-					await tx.insert(installments).values(
-						parts.map((part) => ({
-							...part,
+			const id = await db.run(ctx, async (uow) => {
+				const { tx, audit } = uow;
+				return submitOnce(uow, ctx, "agreement", data, async (newId) => {
+					const [row] = await tx
+						.insert(agreements)
+						.values({
+							...details,
+							...columns,
+							id: newId,
+							kind: terms.kind,
 							tenantId: ctx.tenantId,
-							agreementId: row.id,
-						})),
+						})
+						.returning();
+					if (!row) throw new Error("agreement insert returned nothing");
+					if (parts.length > 0) {
+						await tx.insert(installments).values(
+							parts.map((part) => ({
+								...part,
+								tenantId: ctx.tenantId,
+								agreementId: newId,
+							})),
+						);
+					}
+					await generateMonthly(
+						tx,
+						row,
+						addMonths(shared.today(), MONTHS_AHEAD),
 					);
-				}
-				await generateMonthly(tx, row, addMonths(shared.today(), MONTHS_AHEAD));
-				await audit({
-					action: "agreement.created",
-					entityType: "agreement",
-					entityId: row.id,
-					summary: `Contrato de honorários criado: ${describeTerms(terms)}.`,
+					await audit({
+						action: "agreement.created",
+						entityType: "agreement",
+						entityId: newId,
+						summary: `Contrato de honorários criado: ${describeTerms(terms)}.`,
+					});
 				});
-				return row.id;
 			});
 			return get(ctx, id);
 		},
@@ -280,50 +295,93 @@ export function createAgreements(shared: Shared) {
 		async chargeSuccessFee(
 			ctx: RequestContext,
 			id: string,
-			data: { baseCents: number; dueOn: CivilDate },
+			data: Submission & { baseCents: number; dueOn: CivilDate },
 		) {
 			assertHuman(ctx, "agreement.charge_success_fee");
 			assertFinanceAccess(ctx);
 			assertPlausible(data.dueOn, shared.today());
-			await db.run(ctx, async ({ tx, audit }) => {
-				const agreement = await lockActive(tx, id);
-				if (!agreement.successFeeBps) {
-					throw new AppError(
-						"unprocessable",
-						"Este contrato não tem honorários de êxito.",
+			await db.run(ctx, async (uow) => {
+				const { tx, audit } = uow;
+				await submitOnce(uow, ctx, `success_fee:${id}`, data, async (newId) => {
+					const agreement = await lockActive(tx, id);
+					if (!agreement.successFeeBps) {
+						throw new AppError(
+							"unprocessable",
+							"Este contrato não tem honorários de êxito.",
+						);
+					}
+					const amountCents = percentOf(
+						data.baseCents,
+						agreement.successFeeBps,
 					);
-				}
-				const amountCents = percentOf(data.baseCents, agreement.successFeeBps);
-				if (amountCents === 0) {
-					throw new AppError(
-						"unprocessable",
-						"O percentual sobre este valor dá menos de um centavo.",
-					);
-				}
-				const [last] = await tx
-					.select({ number: max(installments.number) })
-					.from(installments)
-					.where(eq(installments.agreementId, id));
-				const label = `${formatBasisPoints(agreement.successFeeBps)} de ${formatCents(data.baseCents)}`;
-				await tx.insert(installments).values({
-					tenantId: ctx.tenantId,
-					agreementId: id,
-					number: (last?.number ?? 0) + 1,
-					label,
-					amountCents,
-					dueOn: data.dueOn,
-				});
-				await audit({
-					action: "agreement.success_fee_charged",
-					entityType: "agreement",
-					entityId: id,
-					summary: `Honorários de êxito lançados: ${label}, ${formatCents(amountCents)}, vencimento ${formatDate(data.dueOn)}.`,
+					if (amountCents === 0) {
+						throw new AppError(
+							"unprocessable",
+							"O percentual sobre este valor dá menos de um centavo.",
+						);
+					}
+					const [last] = await tx
+						.select({ number: max(installments.number) })
+						.from(installments)
+						.where(eq(installments.agreementId, id));
+					const label = `${formatBasisPoints(agreement.successFeeBps)} de ${formatCents(data.baseCents)}`;
+					await tx.insert(installments).values({
+						id: newId,
+						tenantId: ctx.tenantId,
+						agreementId: id,
+						number: (last?.number ?? 0) + 1,
+						label,
+						amountCents,
+						dueOn: data.dueOn,
+					});
+					await audit({
+						action: "agreement.success_fee_charged",
+						entityType: "agreement",
+						entityId: id,
+						summary: `Honorários de êxito lançados: ${label}, ${formatCents(amountCents)}, vencimento ${formatDate(data.dueOn)}.`,
+					});
 				});
 			});
 			return get(ctx, id);
 		},
 
-		/** O que venceu até `endsOn` continua devido; só as parcelas em aberto depois disso caem. */
+		/** O que `close` faria com a mesma data, para a pessoa conferir antes. Não grava nada. */
+		async previewClosing(ctx: RequestContext, id: string, chosen: CivilDate) {
+			assertNotAgent(ctx, "agreement.preview_closing");
+			assertFinanceAccess(ctx);
+			assertClosingDate(chosen);
+			const today = shared.today();
+			return db.run(ctx, async ({ tx }) => {
+				const [agreement] = await tx
+					.select()
+					.from(agreements)
+					.where(eq(agreements.id, id));
+				const active = assertActive(agreement);
+				const endsOn = effectiveEnd(active, chosen);
+				const open = await tx
+					.select()
+					.from(installments)
+					.where(and(eq(installments.agreementId, id), openWhere()))
+					.orderBy(asc(installments.dueOn), asc(installments.number));
+				const dropped = open.filter((part) =>
+					fallsWithClosing(active, part, endsOn),
+				);
+				return {
+					endsOn,
+					cancelledCents: openTotal(dropped),
+					installments: dropped.map((part) => {
+						const view = installmentView(part, active, today);
+						return {
+							id: view.id,
+							description: view.description,
+							dueOn: view.dueOn,
+							openCents: view.openCents,
+						};
+					}),
+				};
+			});
+		},
+
 		async close(
 			ctx: RequestContext,
 			id: string,
@@ -331,41 +389,43 @@ export function createAgreements(shared: Shared) {
 		) {
 			assertHuman(ctx, "agreement.close");
 			assertFinanceAccess(ctx);
-			const today = shared.today();
-			const { endsOn } = data;
-			assertPlausible(endsOn, today);
-			if (endsOn > addMonths(today, MONTHS_AHEAD)) {
-				throw new AppError(
-					"invalid_input",
-					"Encerre com no máximo um ano de antecedência.",
-				);
-			}
+			assertClosingDate(data.endsOn);
 			await db.run(ctx, async ({ tx, audit }) => {
 				const agreement = await lockActive(tx, id);
+				const endsOn = effectiveEnd(agreement, data.endsOn);
 				await generateMonthly(tx, { ...agreement, endsOn }, endsOn);
 				await tx
 					.update(agreements)
 					.set({ status: "closed", endsOn })
 					.where(eq(agreements.id, id));
-				const dropped = await tx
-					.update(installments)
-					.set({
-						cancelledAt: shared.now(),
-						cancelReason: data.reason ?? "Contrato encerrado",
-					})
-					.where(
-						and(
-							eq(installments.agreementId, id),
-							gt(installments.dueOn, endsOn),
-							openWhere(),
-						),
-					)
-					.returning({ id: installments.id });
+				const open = await tx
+					.select()
+					.from(installments)
+					.where(and(eq(installments.agreementId, id), openWhere()))
+					.orderBy(asc(installments.id))
+					.for("update");
+				const dropped = open.filter((part) =>
+					fallsWithClosing(agreement, part, endsOn),
+				);
+				if (dropped.length > 0) {
+					await tx
+						.update(installments)
+						.set({
+							cancelledAt: shared.now(),
+							cancelReason: data.reason ?? "Contrato encerrado",
+						})
+						.where(
+							inArray(
+								installments.id,
+								dropped.map((part) => part.id),
+							),
+						);
+				}
 				await audit({
 					action: "agreement.closed",
 					entityType: "agreement",
 					entityId: id,
-					summary: `Contrato de honorários encerrado em ${formatDate(endsOn)}; ${dropped.length} parcela(s) futura(s) cancelada(s).`,
+					summary: `Contrato de honorários encerrado em ${formatDate(endsOn)}; ${dropped.length} parcela(s) cancelada(s), somando ${formatCents(openTotal(dropped))}.`,
 				});
 			});
 			return get(ctx, id);
@@ -395,6 +455,40 @@ export function createAgreements(shared: Shared) {
 			}
 		},
 	};
+}
+
+function assertActive(row: Agreement | undefined): Agreement {
+	if (!row) throw notFound("Contrato de honorários");
+	if (row.status === "active") return row;
+	throw new AppError("conflict", "Este contrato já foi encerrado.");
+}
+
+/** Contrato que já tinha fim não é esticado: encerrar depois criaria meses que ninguém contratou. */
+function effectiveEnd(agreement: Agreement, chosen: CivilDate): CivilDate {
+	const { endsOn } = agreement;
+	return endsOn && endsOn < chosen ? endsOn : chosen;
+}
+
+/**
+ * Diz se a parcela cai junto com o contrato. Vale o vencimento original, porque adiar o pagamento não
+ * muda o mês trabalhado. Na dúvida a parcela fica: cobrança a mais aparece na tela, a menos some.
+ */
+function fallsWithClosing(
+	agreement: Agreement,
+	part: Installment,
+	endsOn: CivilDate,
+): boolean {
+	// Êxito lançado já foi ganho.
+	if (agreement.kind === "success_fee" || !agreement.firstDueOn) return false;
+	if (addMonths(agreement.firstDueOn, part.number - 1) <= endsOn) return false;
+	return agreement.kind === "monthly" || part.dueOn > endsOn;
+}
+
+function openTotal(parts: readonly Installment[]): number {
+	return parts.reduce(
+		(sum, part) => sum + part.amountCents - part.paidCents,
+		0,
+	);
 }
 
 function plan(terms: FeeTerms, today: CivilDate) {

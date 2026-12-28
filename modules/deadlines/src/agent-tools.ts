@@ -1,7 +1,12 @@
 import { deadlineStatus } from "@rito/contracts";
-import { type AgentTool, civilDate, defineAgentTool } from "@rito/module-kit";
+import {
+	type AgentTool,
+	civilDate,
+	defineAgentTool,
+	plausibleDate,
+} from "@rito/module-kit";
 import { z } from "zod";
-import { calculationInput } from "./core/calculate.ts";
+import { type Computation, calculationInput } from "./core/calculate.ts";
 import type { DeadlineService, DeadlineView } from "./core/deadline-service.ts";
 import type { TaskService } from "./core/task-service.ts";
 import { describeDays } from "./core/text.ts";
@@ -60,6 +65,7 @@ export function deadlineTools(services: {
 					notes: found.notes?.slice(0, 1000) ?? null,
 					excerpt: found.excerpt?.slice(0, 600) ?? null,
 					computedDueOn: found.computedDueOn,
+					alternative: found.alternative,
 					calculation: found.calculation && {
 						input: found.calculation.input,
 						...summary(found.calculation.result),
@@ -77,7 +83,11 @@ export function deadlineTools(services: {
 			input: calculationInput,
 			async run(ctx, input) {
 				const { result } = await deadlines.compute(ctx, input);
-				return { ...summary(result), warnings: result.warnings };
+				return {
+					...summary(result),
+					alternative: result.alternative,
+					warnings: result.warnings,
+				};
 			},
 		}),
 		defineAgentTool({
@@ -91,7 +101,7 @@ export function deadlineTools(services: {
 				title: z.string().trim().min(2).max(300),
 				justification: z.string().trim().min(5).max(2000),
 				calculation: calculationInput.optional(),
-				dueOn: civilDate.optional(),
+				dueOn: plausibleDate.optional(),
 			}),
 			async run(ctx, { justification, ...input }) {
 				return brief(
@@ -108,7 +118,7 @@ export function deadlineTools(services: {
 			input: z.object({
 				title: z.string().trim().min(2).max(300),
 				notes: z.string().trim().max(2000).nullable().default(null),
-				dueOn: civilDate.nullable().default(null),
+				dueOn: plausibleDate.nullable().default(null),
 				caseId: z.uuid().nullable().default(null),
 				deadlineId: z.uuid().nullable().default(null),
 			}),
@@ -141,13 +151,7 @@ function brief(view: DeadlineView) {
 	};
 }
 
-function summary(result: {
-	publishedOn: string;
-	startsOn: string;
-	dueOn: string;
-	officialCalendar: boolean;
-	skipped: { date: string; reason: string }[];
-}) {
+function summary(result: Computation) {
 	return {
 		publishedOn: result.publishedOn,
 		startsOn: result.startsOn,

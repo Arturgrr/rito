@@ -3,7 +3,6 @@ import {
 	idColumn,
 	instant,
 	messagingTables,
-	moduleRole,
 	tenantIdColumn,
 	timestamps,
 } from "@rito/db";
@@ -13,8 +12,6 @@ import {
 	check,
 	foreignKey,
 	index,
-	pgPolicy,
-	pgRole,
 	pgSchema,
 	text,
 	unique,
@@ -54,13 +51,6 @@ export const appointments = agendaSchema.table(
 			"appointments_status_ck",
 			sql`${table.status} in ('proposed', 'scheduled', 'done', 'cancelled')`,
 		),
-		// A regra geral deixa o agente inserir nesta tabela; esta limita a inserção a propostas.
-		pgPolicy("agent_only_proposes", {
-			as: "restrictive",
-			for: "insert",
-			to: pgRole(moduleRole("agenda")).existing(),
-			withCheck: sql`coalesce(current_setting('app.actor_kind', true), '') in ('user', 'system') or (status = 'proposed' and proposed_by_client_id is not null)`,
-		}),
 	],
 );
 

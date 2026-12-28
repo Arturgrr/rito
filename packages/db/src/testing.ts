@@ -58,7 +58,11 @@ export async function createTestDatabase(
 		ownerUrl,
 		appUrl,
 		pool,
-		forModule: (module) => createModuleDb(pool, module),
+		forModule(name) {
+			const found = modules.find(({ database }) => database.name === name);
+			if (!found) throw new Error(`Módulo ${name} não está neste banco.`);
+			return createModuleDb(pool, found.database);
+		},
 		asOwner: async (query, values) => (await owner.query(query, values)).rows,
 		async pendingEvents(module) {
 			const { rows } = await owner.query(

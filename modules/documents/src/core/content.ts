@@ -45,9 +45,13 @@ export interface ParsedContent {
 	fields: FieldName[];
 }
 
+export function cleanContent(content: string): string {
+	return stripControl(content.replace(/\r\n?/g, "\n")).trimEnd();
+}
+
 /** Normaliza e confere antes de gravar. Devolve o texto que deve ser gravado. */
 export function normalizeContent(content: string): string {
-	const text = stripControl(content.replace(/\r\n?/g, "\n")).trimEnd();
+	const text = cleanContent(content);
 	if (text.length > CONTENT_MAX_LENGTH) {
 		throw new AppError("invalid_input", "O texto do documento é longo demais.");
 	}

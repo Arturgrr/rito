@@ -70,6 +70,8 @@ export const documents = documentsSchema.table(
 		id: idColumn(),
 		tenantId: tenantIdColumn(),
 		title: text("title").notNull(),
+		/** Título com dado pessoal trocado por `***`. Agente de IA só vê e só pesquisa este. */
+		agentTitle: text("agent_title").notNull(),
 		kind: text("kind", { enum: DOCUMENT_KINDS }).notNull(),
 		caseId: uuid("case_id"),
 		clientId: uuid("client_id"),
@@ -104,7 +106,13 @@ export const documentVersions = documentsSchema.table(
 		tenantId: tenantIdColumn(),
 		documentId: uuid("document_id").notNull(),
 		number: integer("number").notNull(),
+		/** Com `{{oculto.<id>}}` no lugar de dado pessoal. Ver `core/personal-data.ts`. */
 		content: text("content").notNull(),
+		/**
+		 * Valores que apareceram pela primeira vez nesta versão, por id. Os de um marcador podem estar em
+		 * qualquer versão do mesmo documento. Nunca vai para agente.
+		 */
+		hidden: jsonb("hidden").$type<Record<string, string>>().notNull(),
 		note: text("note"),
 		authorKind: text("author_kind", { enum: ["user", "agent"] }).notNull(),
 		/** Nas versões de agente, a pessoa que autorizou o agente. */
@@ -211,6 +219,8 @@ export const files = documentsSchema.table(
 		sha256: text("sha256").notNull(),
 		storageKey: text("storage_key").notNull(),
 		uploadedByUserId: uuid("uploaded_by_user_id").notNull(),
+		/** Vazio enquanto os bytes não chegaram ao armazenamento. Antes disso o arquivo não aparece. */
+		storedAt: instant("stored_at"),
 		deletedAt: instant("deleted_at"),
 		deletedByUserId: uuid("deleted_by_user_id"),
 		/** Os bytes já foram apagados do armazenamento. */

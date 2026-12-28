@@ -337,6 +337,19 @@ describe("prazo em dobro", () => {
 });
 
 describe("calendário que falta", () => {
+	test("suspensão nacional de 12 e 13/11/2026: vale onde há ato do próprio tribunal", () => {
+		// Publicação 06/11. 9, 10 e 11; 12 e 13 suspensos; 16 e 17
+		for (const court of ["TRT3", "TST"]) {
+			expect(business(court, "2026-11-05", 5).dueOn).toBe("2026-11-17");
+		}
+		// Sem ato do tribunal: conta os dois dias, vence antes e avisa. 9 a 13/11
+		for (const court of ["TRF6", "STJ"]) {
+			const result = business(court, "2026-11-05", 5);
+			expect(result.dueOn).toBe("2026-11-13");
+			expect(result.warnings.join(" ")).toContain("12/11/2026");
+		}
+	});
+
 	test("TRF6 de 2027: conta o Carnaval como útil, vence antes e avisa", () => {
 		// 1 a 5 e 8 a 12/02
 		const result = business("TRF6", "2027-01-28", 10);

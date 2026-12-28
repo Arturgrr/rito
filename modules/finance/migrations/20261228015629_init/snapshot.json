@@ -2,7 +2,7 @@
   "type": "base",
   "version": "10",
   "dialect": "postgres",
-  "id": "e7ed4124-268a-4248-b64c-5f9e55cc9af0",
+  "id": "95890e29-ab64-4959-8950-161c49cbd8a9",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -130,8 +130,27 @@
         "e|tbl|finance.payments",
         "n|rel|finance.payments",
         "n|type|finance.payments",
-        "n|rel|finance.payments_pkey",
-        "n|rel|finance.payments_idempotency_uq"
+        "n|rel|finance.payments_pkey"
+      ],
+      "reads": [
+        "n|sch|finance"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "finance",
+        "submissions"
+      ],
+      "writes": [
+        "s|tbl|finance.submissions",
+        "n|tbl|finance.submissions",
+        "e|tbl|finance.submissions",
+        "n|rel|finance.submissions",
+        "n|type|finance.submissions",
+        "n|rel|finance.submissions_pkey",
+        "n|rel|finance.submissions_key_uq"
       ],
       "reads": [
         "n|sch|finance"
@@ -351,6 +370,12 @@
     {
       "schema": "finance",
       "name": "payments",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "finance",
+      "name": "submissions",
       "isRlsEnabled": false,
       "entityType": "tables"
     },
@@ -1046,19 +1071,6 @@
     {
       "schema": "finance",
       "table": "payments",
-      "name": "idempotency_key",
-      "type": "uuid",
-      "typeSchema": null,
-      "notNull": true,
-      "dimensions": 0,
-      "default": null,
-      "generated": null,
-      "identity": null,
-      "entityType": "columns"
-    },
-    {
-      "schema": "finance",
-      "table": "payments",
       "name": "amount_cents",
       "type": "bigint",
       "typeSchema": null,
@@ -1176,6 +1188,97 @@
     {
       "schema": "finance",
       "table": "payments",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "finance",
+      "table": "submissions",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "finance",
+      "table": "submissions",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "finance",
+      "table": "submissions",
+      "name": "idempotency_key",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "finance",
+      "table": "submissions",
+      "name": "fingerprint",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "finance",
+      "table": "submissions",
+      "name": "entity_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "finance",
+      "table": "submissions",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "finance",
+      "table": "submissions",
       "name": "updated_at",
       "type": "timestamp with time zone",
       "typeSchema": null,
@@ -1442,6 +1545,16 @@
     },
     {
       "schema": "finance",
+      "table": "submissions",
+      "name": "submissions_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "finance",
       "table": "agreements",
       "name": "agreements_tenant_id_uq",
       "nameExplicit": true,
@@ -1479,8 +1592,8 @@
     },
     {
       "schema": "finance",
-      "table": "payments",
-      "name": "payments_idempotency_uq",
+      "table": "submissions",
+      "name": "submissions_key_uq",
       "nameExplicit": true,
       "columns": [
         "tenant_id",

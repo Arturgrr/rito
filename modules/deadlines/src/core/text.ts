@@ -18,6 +18,14 @@ export function formatDate(date: CivilDate): string {
 	return `${day}/${month}/${year}`;
 }
 
+const DATE_WARNING =
+	/^(?:O vencimento mudou de |O feriado ".*" foi apagado do Rito|Os feriados cadastrados mudaram |O caso deste prazo )/;
+
+/** Tira os avisos sobre a data anterior, que perdem o sentido quando a data é refeita. */
+export function withoutDateWarnings(warnings: readonly string[]): string[] {
+	return warnings.filter((text) => !DATE_WARNING.test(text));
+}
+
 /** "Carnaval (08/02/2027 a 09/02/2027), Corpus Christi (27/05/2027)" */
 export function describeDays(
 	days: readonly { date: CivilDate; name: string }[],

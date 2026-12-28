@@ -19,7 +19,7 @@
 
 Dockerfile
 **/Dockerfile
-docker-compose.yml
+compose*.yaml
 
 # Env value files stay out of COPY layers; runtime env comes from compose env_file,
 # build-time configuration uses BuildKit secrets; public values use build args
@@ -31,3 +31,10 @@ docker-compose.yml
 local.db
 local.db-*
 .data
+
+legacy
+.nx
+.github
+.data
+**/*.tsbuildinfo
+**/coverage

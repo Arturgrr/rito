@@ -2,6 +2,21 @@ import { type CourtYear, days, recess } from "./types.ts";
 
 const TRF6 = "https://portal.trf6.jus.br";
 
+/**
+ * A portaria vale "em todo o território nacional", mas não achei ato do próprio TRF6 nem do STJ. Conta
+ * como dia útil, com aviso, até alguém confirmar.
+ */
+const CNJ_551 = {
+	source: {
+		title: "Portaria Presidência CNJ 551/2026, publicada pelo TRF2",
+		url: "https://www.trf2.jus.br/sites/default/publico/motivo-ato/2026-11/portaria-presidencia-n-551-de-13-de-novembro-de-2026-cnj.pdf",
+	},
+	days: days(2026, "optional", {
+		"11-12": "prazos suspensos no país pela Portaria CNJ 551/2026",
+		"11-13": "prazos suspensos no país pela Portaria CNJ 551/2026",
+	}),
+};
+
 export const trf6: CourtYear[] = [
 	{
 		courtCode: "TRF6",
@@ -25,9 +40,11 @@ export const trf6: CourtYear[] = [
 				title: "Decisão Presi 309/2026: expediente suspenso em 21/10",
 				url: `${TRF6}/urgente-trf6-suspende-expediente-e-prazos-processuais-devido-a-indisponibilidade-de-sistemas/`,
 			},
+			CNJ_551.source,
 		],
 		days: [
 			...recess(2026),
+			...CNJ_551.days,
 			...days(2026, "closed", {
 				"02-16": "Carnaval",
 				"02-17": "Carnaval",
@@ -82,9 +99,11 @@ export const stj: CourtYear[] = [
 				title: "Portaria STJ/GP 1.010/2025, na página de horários do STJ",
 				url: "https://www.stj.jus.br/sites/portalp/Paginas/Contato-e-ajuda/Fale-conosco/Horarios-de-funcionamento.aspx",
 			},
+			CNJ_551.source,
 		],
 		days: [
 			...recess(2026),
+			...CNJ_551.days,
 			...days(2026, "closed", {
 				"02-16": "Carnaval",
 				"02-17": "Carnaval",

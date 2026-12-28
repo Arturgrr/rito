@@ -81,7 +81,6 @@ CREATE TABLE "finance"."payments" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7(),
 	"tenant_id" uuid NOT NULL,
 	"installment_id" uuid NOT NULL,
-	"idempotency_key" uuid NOT NULL,
 	"amount_cents" bigint NOT NULL,
 	"received_on" date NOT NULL,
 	"method" text NOT NULL,
@@ -92,8 +91,18 @@ CREATE TABLE "finance"."payments" (
 	"reversal_reason" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "payments_idempotency_uq" UNIQUE("tenant_id","idempotency_key"),
 	CONSTRAINT "payments_amount_ck" CHECK ("amount_cents" > 0)
+);
+--> statement-breakpoint
+CREATE TABLE "finance"."submissions" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7(),
+	"tenant_id" uuid NOT NULL,
+	"idempotency_key" uuid NOT NULL,
+	"fingerprint" text NOT NULL,
+	"entity_id" uuid DEFAULT uuidv7() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "submissions_key_uq" UNIQUE("tenant_id","idempotency_key")
 );
 --> statement-breakpoint
 CREATE INDEX "agreements_client_idx" ON "finance"."agreements" ("tenant_id","client_id");--> statement-breakpoint

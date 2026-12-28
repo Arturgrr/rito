@@ -11,10 +11,11 @@ import { expenses } from "../persistence/schema.ts";
 import { formatCents } from "./money.ts";
 import { assertPastOrToday, formatDate } from "./months.ts";
 import { assertFinanceAccess, type Shared } from "./shared.ts";
+import { type Submission, submitOnce } from "./submissions.ts";
 
 type Expense = typeof expenses.$inferSelect;
 
-export interface NewExpense {
+export interface NewExpense extends Submission {
 	description: string;
 	amountCents: number;
 	spentOn: CivilDate;
@@ -101,18 +102,30 @@ export function createExpenses(shared: Shared) {
 				);
 			}
 			await shared.checkLinks(ctx, data);
-			const created = await db.run(ctx, async ({ tx, audit }) => {
+			const { idempotencyKey: _, ...details } = data;
+			const created = await db.run(ctx, async (uow) => {
+				const { tx, audit } = uow;
+				const id = await submitOnce(
+					uow,
+					ctx,
+					"expense",
+					data,
+					async (newId) => {
+						await tx
+							.insert(expenses)
+							.values({ ...details, id: newId, tenantId: ctx.tenantId });
+						await audit({
+							action: "expense.registered",
+							entityType: "expense",
+							entityId: newId,
+							summary: `Despesa de ${formatCents(data.amountCents)} em ${formatDate(data.spentOn)}${data.reimbursable ? ", reembolsável pelo cliente" : ""}.`,
+						});
+					},
+				);
 				const [row] = await tx
-					.insert(expenses)
-					.values({ ...data, tenantId: ctx.tenantId })
-					.returning();
-				if (!row) throw new Error("expense insert returned nothing");
-				await audit({
-					action: "expense.registered",
-					entityType: "expense",
-					entityId: row.id,
-					summary: `Despesa de ${formatCents(row.amountCents)} em ${formatDate(row.spentOn)}${row.reimbursable ? ", reembolsável pelo cliente" : ""}.`,
-				});
+					.select()
+					.from(expenses)
+					.where(eq(expenses.id, id));
 				return row;
 			});
 			return presentOne(ctx, created);

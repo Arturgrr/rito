@@ -24,3 +24,12 @@ export const agentDraftCreated = defineEvent(
 		caseId: z.uuid().nullable(),
 	}),
 );
+
+/** Aprovado ou apagado por uma pessoa: não há mais rascunho esperando revisão. */
+export const documentReviewed = defineEvent(
+	"documents.document_reviewed",
+	z.object({
+		documentId: z.uuid(),
+		outcome: z.enum(["approved", "deleted"]),
+	}),
+);

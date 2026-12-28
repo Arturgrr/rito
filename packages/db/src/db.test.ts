@@ -5,12 +5,16 @@ import { sql } from "drizzle-orm";
 import { pgSchema, text } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
+import { migrateModules } from "./migrate.ts";
 import { DatabaseError } from "./module-db.ts";
 import { drainOutbox } from "./outbox.ts";
 import { createTestDatabase, type TestDatabase } from "./testing.ts";
 
 const fixture = (name: string) => ({
-	database: { name: "sample", agentInsertable: ["notes"] },
+	database: {
+		name: "sample",
+		agentInsertable: { notes: "body <> 'proibido'" },
+	},
 	migrationsFolder: fileURLToPath(
 		new URL(`../test-fixtures/${name}`, import.meta.url),
 	),
@@ -64,6 +68,13 @@ test("no banco, agente de IA só insere onde é permitido e nunca altera ou apag
 			sql`insert into sample.notes (tenant_id, body) values (${user.tenantId}, 'rascunho')`,
 		),
 	);
+	await expect(
+		db.run(agent, ({ tx }) =>
+			tx.execute(
+				sql`insert into sample.notes (tenant_id, body) values (${user.tenantId}, 'proibido')`,
+			),
+		),
+	).rejects.toThrow();
 	await expect(
 		db.run(agent, ({ tx }) => tx.execute(insertThing(user.tenantId, "x"))),
 	).rejects.toThrow();
@@ -142,4 +153,19 @@ test("erro do banco não carrega os valores gravados", async () => {
 		.catch((reason: unknown) => reason);
 	expect(error).toBeInstanceOf(DatabaseError);
 	expect(JSON.stringify(error) + String(error)).not.toContain("123.456");
+});
+
+test("migrar depois de restaurar um backup devolve as filas ao servidor", async () => {
+	const restored = await createTestDatabase([fixture("good")]);
+	try {
+		await restored.asOwner("create table pgboss.job (id int)");
+		await restored.asOwner("alter schema pgboss owner to current_user");
+		await migrateModules({
+			ownerUrl: restored.ownerUrl,
+			modules: [fixture("good")],
+		});
+		await restored.pool.query("alter table pgboss.job add column ok boolean");
+	} finally {
+		await restored.close();
+	}
 });

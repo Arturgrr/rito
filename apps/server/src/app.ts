@@ -9,8 +9,9 @@ import {
 	jsonSchemaTransform,
 	jsonSchemaTransformObject,
 } from "fastify-type-provider-zod";
-import { z } from "zod";
 import { installAccessControl } from "./http/access.ts";
+import { isAuthPathAllowed } from "./http/auth-paths.ts";
+import { systemRoutes } from "./http/system-routes.ts";
 import {
 	keepRawBody,
 	sendWebResponse,
@@ -18,11 +19,15 @@ import {
 } from "./http/web-request.ts";
 import { createAgentEndpoint } from "./mcp/server.ts";
 import type { MountedModule } from "./modules.ts";
+import type { JobRuntime } from "./runtime/jobs.ts";
 
 export interface AppInput {
 	publicUrl: string;
 	identity: IdentityInstance;
 	modules: readonly MountedModule[];
+	jobs: Pick<JobRuntime, "listFailedTasks" | "retryFailedTasks">;
+	/** IPs ou redes dos proxies à frente do Rito. Só deles se aceita X-Forwarded-For. */
+	trustedProxies?: string;
 	/** Erros viram 503 em `/health/ready`. */
 	checkReady: () => Promise<void>;
 	logger?: FastifyServerOptions["logger"];
@@ -43,8 +48,10 @@ export const loggerOptions = (level: string) => ({
 export async function buildApp(input: AppInput) {
 	const app = createHttpApp({
 		logger: input.logger ?? false,
-		// Só confia em X-Forwarded-For vindo da rede interna (proxy do Coolify e o app web).
-		trustProxy: "loopback, linklocal, uniquelocal",
+		// Rede interna: proxy do Coolify e o app web. Com Cloudflare na frente, os IPs dela entram por env.
+		trustProxy: ["loopback, linklocal, uniquelocal", input.trustedProxies]
+			.filter(Boolean)
+			.join(", "),
 		bodyLimit: 1024 * 1024,
 		genReqId: () => crypto.randomUUID(),
 		return503OnClosing: true,
@@ -103,7 +110,12 @@ export async function buildApp(input: AppInput) {
 			method: ["GET", "POST"],
 			url: "/api/auth/*",
 			schema: { hide: true },
-			handler: toAuth,
+			handler: async (request, reply) => {
+				if (!isAuthPathAllowed(request.url)) {
+					throw new AppError("not_found", "Endereço não encontrado.");
+				}
+				return toAuth(request, reply);
+			},
 		});
 		scope.get("/.well-known/*", { schema: { hide: true } }, toAuth);
 
@@ -149,35 +161,14 @@ export async function buildApp(input: AppInput) {
 				{ prefix: `/api/v1/${module.name}` },
 			);
 		}
-		scope.get(
-			"/api/v1/health",
-			{
-				schema: {
-					operationId: "getModulesHealth",
-					summary: "Situação de cada módulo",
-					tags: ["health"],
-					response: {
-						200: z.array(
-							z.object({
-								module: z.string(),
-								status: z.enum(["ok", "degraded"]),
-								detail: z.string().optional(),
-							}),
-						),
-					},
-				},
+		await scope.register(
+			async (child) => {
+				child.addHook("onRoute", (route) => {
+					route.schema = { tags: ["system"], ...route.schema };
+				});
+				await child.register(systemRoutes(input.modules, input.jobs));
 			},
-			() =>
-				Promise.all(
-					input.modules.map(async (module) => {
-						try {
-							const health = await module.health?.();
-							return { module: module.name, status: "ok" as const, ...health };
-						} catch {
-							return { module: module.name, status: "degraded" as const };
-						}
-					}),
-				),
+			{ prefix: "/api/v1/system" },
 		);
 	});
 

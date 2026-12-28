@@ -1,16 +1,20 @@
 import { deadlineProposed, type noticeChanged } from "@rito/contracts";
 import type { UnitOfWork } from "@rito/db";
 import type { CivilDate, RequestContext } from "@rito/module-kit";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
-import { deadlineHistory, deadlines } from "../persistence/schema.ts";
+import {
+	deadlineHistory,
+	deadlines,
+	noticeStates,
+} from "../persistence/schema.ts";
 import {
 	changesBetween,
 	type DeadlineRow,
 	eventOf,
 	moveTasks,
 	publishChange,
-} from "./deadline-service.ts";
+} from "./deadline-changes.ts";
 import type { Proposal } from "./notice-proposals.ts";
 import { formatDate } from "./text.ts";
 
@@ -41,29 +45,44 @@ const REPLACED: Record<Change, Change[]> = {
 	reactivated: ["cancelled", "reactivated"],
 };
 
-/** Uma transação por vez para cada publicação. */
+export type NoticeState = typeof noticeStates.$inferSelect;
+
+/** Segura a publicação até o fim da transação e devolve o que já se sabe dela. */
 export async function lockNotice(
+	ctx: RequestContext,
 	{ tx }: UnitOfWork,
 	noticeId: string,
-): Promise<DeadlineRow[]> {
-	await tx.execute(
-		sql`select pg_advisory_xact_lock(hashtextextended(${noticeId}, 0))`,
-	);
-	return tx
+): Promise<NoticeState> {
+	await tx
+		.insert(noticeStates)
+		.values({ tenantId: ctx.tenantId, noticeId })
+		.onConflictDoNothing();
+	const [state] = await tx
 		.select()
-		.from(deadlines)
-		.where(eq(deadlines.noticeId, noticeId))
-		.orderBy(asc(deadlines.id))
+		.from(noticeStates)
+		.where(eq(noticeStates.noticeId, noticeId))
 		.for("update");
+	if (!state) throw new Error("notice state missing");
+	return state;
+}
+
+export async function updateNotice(
+	{ tx }: UnitOfWork,
+	state: NoticeState,
+	set: Partial<
+		Pick<NoticeState, "proposedAt" | "changedAt" | "linkedAt" | "linkedCaseId">
+	>,
+): Promise<void> {
+	await tx.update(noticeStates).set(set).where(eq(noticeStates.id, state.id));
 }
 
 export async function insertProposal(
 	ctx: RequestContext,
 	{ tx, publish, audit }: UnitOfWork,
 	notice: Notice,
-	input: { proposal: Proposal; caseId: string | null; changedAt: Date | null },
+	input: { proposal: Proposal; caseId: string | null },
 ): Promise<void> {
-	const { proposal, caseId, changedAt } = input;
+	const { proposal, caseId } = input;
 	const [row] = await tx
 		.insert(deadlines)
 		.values({
@@ -74,7 +93,6 @@ export async function insertProposal(
 			caseId,
 			cnjNumber: notice.cnjNumber,
 			noticeId: notice.noticeId,
-			noticeChangedAt: changedAt,
 			republicationOf: notice.republicationOf,
 			createdByKind: "system",
 		})
@@ -115,14 +133,23 @@ export async function applyNoticeChange(
 	const { change, changedAt, proposals, found } = input;
 	const reason = input.reason?.trim().slice(0, 300) || null;
 	const changeWarning = `${CHANGE_WARNING[change]}${reason ? ` Motivo informado pelo tribunal: ${reason}` : ""}`;
-	const rows = await lockNotice(uow, notice.noticeId);
+	const state = await lockNotice(ctx, uow, notice.noticeId);
 
 	// A fila pode entregar fora de ordem. A mudança mais nova já trouxe os dados finais.
-	if (
-		rows.some((row) => row.noticeChangedAt && row.noticeChangedAt > changedAt)
-	) {
-		return;
-	}
+	if (state.changedAt && state.changedAt > changedAt) return;
+	await updateNotice(uow, state, {
+		changedAt,
+		proposedAt: state.proposedAt ?? changedAt,
+	});
+	const rows = await uow.tx
+		.select()
+		.from(deadlines)
+		.where(eq(deadlines.noticeId, notice.noticeId))
+		.orderBy(asc(deadlines.id))
+		.for("update");
+	const noticeCase = state.linkedAt
+		? { caseId: state.linkedCaseId, failed: false }
+		: found;
 
 	const insert = (proposal: Proposal, extra: string[] = []) =>
 		insertProposal(ctx, uow, notice, {
@@ -130,8 +157,7 @@ export async function applyNoticeChange(
 				...proposal,
 				warnings: [changeWarning, ...extra, ...proposal.warnings],
 			},
-			caseId: found.caseId,
-			changedAt,
+			caseId: noticeCase.caseId,
 		});
 
 	/** Mantém o aviso de cancelamento quando ele ainda vale. */
@@ -158,7 +184,6 @@ export async function applyNoticeChange(
 			.set({
 				...set,
 				warnings: [...new Set(set.warnings)],
-				noticeChangedAt: changedAt,
 				version: row.version + 1,
 			})
 			.where(eq(deadlines.id, row.id))
@@ -187,19 +212,20 @@ export async function applyNoticeChange(
 	const pending = rows.filter(
 		(row) => row.status === "proposed" || row.status === "open",
 	);
-	if (rows.length === 0) {
-		// A mudança chegou antes da publicação: registra já, com o aviso.
-		for (const proposal of proposals) await insert(proposal);
-		return;
-	}
 	if (change === "cancelled") {
 		for (const row of pending) await warn(row);
+		// O cancelamento chegou antes da publicação: registra já, com o aviso.
+		if (!state.proposedAt) {
+			for (const proposal of proposals) await insert(proposal);
+		}
 		return;
 	}
 
 	const edited = await editedByPerson(uow, pending);
 	const isUntouched = (row: DeadlineRow) =>
-		row.status === "proposed" && !edited.has(row.id);
+		row.status === "proposed" &&
+		row.createdByKind === "system" &&
+		!edited.has(row.id);
 	const untouched = pending.filter(isUntouched);
 	const kept = pending.filter((row) => !isUntouched(row));
 	const closed = rows.filter((row) => !pending.includes(row));
@@ -234,7 +260,7 @@ export async function applyNoticeChange(
 			computedDueOn: row.computedDueOn ?? proposal.dueOn,
 			cnjNumber: notice.cnjNumber,
 			republicationOf: notice.republicationOf,
-			caseId: nextCase(row, notice, found),
+			caseId: nextCase(row, notice, noticeCase),
 		});
 	}
 	for (const row of leftover) {

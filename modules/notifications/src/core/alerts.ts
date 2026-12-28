@@ -33,6 +33,8 @@ export interface Alert {
 		state?: string;
 	};
 	needsRecheck?: boolean;
+	/** Nunca sai por e-mail nem push, mesmo que a pessoa receba esta categoria por eles. */
+	inAppOnly?: boolean;
 	/** Depois disso não vale mais enviar por e-mail ou push. */
 	expiresAt?: Date;
 }
@@ -71,7 +73,7 @@ export async function raiseAlerts(
 					subjectState: alert.subject.state ?? null,
 					needsRecheck: alert.needsRecheck ?? false,
 					dedupeKey: alert.dedupeKey,
-					inApp: channelsOf(userId, alert.category).inApp,
+					inApp: alert.inAppOnly || channelsOf(userId, alert.category).inApp,
 				})),
 			),
 		)
@@ -90,7 +92,11 @@ export async function raiseAlerts(
 	const expiry = new Map(
 		alerts.map((alert) => [alert.dedupeKey, alert.expiresAt ?? null]),
 	);
+	const kept = new Set(
+		alerts.filter((alert) => alert.inAppOnly).map((alert) => alert.dedupeKey),
+	);
 	const queue = created.flatMap((row) => {
+		if (kept.has(row.dedupeKey)) return [];
 		const wanted = channelsOf(row.userId, row.category);
 		const delivery = {
 			tenantId: ctx.tenantId,

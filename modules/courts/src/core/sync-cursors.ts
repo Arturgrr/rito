@@ -6,9 +6,21 @@ import {
 	type RequestContext,
 	systemContext,
 } from "@rito/module-kit";
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	inArray,
+	isNull,
+	lt,
+	lte,
+	ne,
+	or,
+	sql,
+} from "drizzle-orm";
 import {
 	type AutomaticSource,
+	type problemKind,
 	syncCursors,
 	syncProblems,
 	syncRuns,
@@ -17,9 +29,9 @@ import type { Clock } from "./clock.ts";
 import { datajudIndex } from "./court-codes.ts";
 import type { NoticeStore } from "./notice-store.ts";
 import { oabKey } from "./oab.ts";
-import { isExpectedFailure } from "./source-error.ts";
+import { isExpectedFailure, isOutage, SourcePaused } from "./source-error.ts";
 import { type Cursor, scheduleOf } from "./sync-status.ts";
-import type { UnreadableItem } from "./unreadable.ts";
+import type { ItemToCheck } from "./unreadable.ts";
 
 /** Igual ao tempo máximo do trabalho na fila. */
 export const LEASE_SECONDS = 1_800;
@@ -27,6 +39,13 @@ export const LEASE_SECONDS = 1_800;
 const FORCE_SPACING_MS = 2 * 60_000;
 const FIRST_RETRY_MS = 15 * 60_000;
 const MAX_RETRY_MS = 2 * 3_600_000;
+/** Espera de quem nem chegou a ser consultado porque a fonte estava em pausa. */
+const POSTPONE_MS = 10 * 60_000;
+
+export interface SyncResult {
+	added: number;
+	skipped: number;
+}
 
 export interface Target {
 	source: AutomaticSource;
@@ -115,13 +134,17 @@ export function createSyncCursors(input: {
 	return {
 		expectedTargets,
 
-		/** Deixa os cursores iguais ao que está cadastrado. Alvo que volta retoma de onde tinha parado. */
+		/**
+		 * Deixa os cursores iguais ao que está cadastrado. Alvo que volta retoma de onde tinha parado, mas o
+		 * sucesso antigo não conta: até ser consultado de novo, não está em dia.
+		 */
 		async reconcile(ctx: RequestContext): Promise<ExpectedTargets> {
 			const expected = await expectedTargets(ctx.tenantId);
 			const now = clock.now();
-			await db.run(ctx, async ({ tx }) => {
+			await db.run(ctx, async (uow) => {
+				const { tx } = uow;
 				for (const proceeding of expected.proceedings) {
-					await store.linkByCnj(tx, proceeding);
+					await store.linkByCnj(ctx, uow, proceeding);
 				}
 				const existing = await tx.select().from(syncCursors);
 				const byId = new Map(existing.map((row) => [targetId(row), row]));
@@ -147,8 +170,12 @@ export function createSyncCursors(input: {
 								active: true,
 								activeSince: now,
 								nextAttemptAt: now,
+								lastAttemptAt: null,
+								lastSuccessAt: null,
 								failingSince: null,
 								failures: 0,
+								outage: false,
+								skipped: 0,
 								lastError: null,
 							})
 							.where(eq(syncCursors.id, cursor.id));
@@ -189,24 +216,33 @@ export function createSyncCursors(input: {
 					.select()
 					.from(syncCursors)
 					.where(claimable(clock.now(), force))
+					// Quem espera há mais tempo vai primeiro: alvo que sempre falha não toma a vez dos outros. No empate,
 					// "oab" vem antes de "proceeding": é a consulta que pega processo ainda não cadastrado.
-					.orderBy(asc(syncCursors.targetKind), asc(syncCursors.nextAttemptAt)),
+					.orderBy(
+						sql`${syncCursors.lastAttemptAt} asc nulls first`,
+						asc(syncCursors.targetKind),
+						asc(syncCursors.nextAttemptAt),
+					),
 			);
 		},
 
-		/** Reserva o alvo. `null` se outra consulta está em curso ou se já não precisa. */
+		/** Reserva o alvo e o devolve como estava antes. `null` se já está em consulta ou não precisa. */
 		async claim(ctx: RequestContext, id: string, force: boolean) {
 			const now = clock.now();
 			return db.run(ctx, async ({ tx }) => {
 				const [cursor] = await tx
+					.select()
+					.from(syncCursors)
+					.where(and(eq(syncCursors.id, id), claimable(now, force)))
+					.for("update");
+				if (!cursor) return null;
+				await tx
 					.update(syncCursors)
 					.set({
 						lastAttemptAt: now,
 						leaseUntil: new Date(now.getTime() + LEASE_SECONDS * 1000),
 					})
-					.where(and(eq(syncCursors.id, id), claimable(now, force)))
-					.returning();
-				if (!cursor) return null;
+					.where(eq(syncCursors.id, cursor.id));
 				const [run] = await tx
 					.insert(syncRuns)
 					.values({
@@ -223,16 +259,17 @@ export function createSyncCursors(input: {
 
 		/**
 		 * Executa a consulta reservada e registra o resultado. Falha do tribunal não derruba o trabalho:
-		 * fica no cursor, com nova tentativa marcada. Erro do próprio Rito também fica, e sobe para o log.
+		 * fica no cursor, com nova tentativa marcada. Fonte em pausa só adia: este alvo não chegou a falhar. Erro
+		 * do próprio Rito também fica, e sobe para o log.
 		 */
 		async track(
 			ctx: RequestContext,
 			claimed: { cursor: Cursor; runId: string; startedAt: Date },
-			work: () => Promise<number>,
+			work: () => Promise<SyncResult>,
 		): Promise<void> {
 			const { cursor, runId, startedAt } = claimed;
 			try {
-				const added = await work();
+				const { added, skipped } = await work();
 				await db.run(ctx, async ({ tx }) => {
 					await tx
 						.update(syncCursors)
@@ -240,6 +277,8 @@ export function createSyncCursors(input: {
 							lastSuccessAt: startedAt,
 							failingSince: null,
 							failures: 0,
+							outage: false,
+							skipped,
 							lastError: null,
 							leaseUntil: null,
 							nextAttemptAt: new Date(
@@ -253,6 +292,28 @@ export function createSyncCursors(input: {
 						.where(eq(syncRuns.id, runId));
 				});
 			} catch (error) {
+				if (error instanceof SourcePaused) {
+					const now = clock.now();
+					await db.run(ctx, async ({ tx }) => {
+						await tx
+							.update(syncCursors)
+							.set({
+								lastAttemptAt: cursor.lastAttemptAt,
+								leaseUntil: null,
+								nextAttemptAt: new Date(now.getTime() + POSTPONE_MS),
+							})
+							.where(eq(syncCursors.id, cursor.id));
+						await tx
+							.update(syncRuns)
+							.set({
+								outcome: "postponed",
+								finishedAt: now,
+								error: error.message,
+							})
+							.where(eq(syncRuns.id, runId));
+					});
+					return;
+				}
 				const expected = isExpectedFailure(error);
 				const message = expected ? error.message : "Erro interno do Rito.";
 				logger.warn(
@@ -270,6 +331,7 @@ export function createSyncCursors(input: {
 						.set({
 							failingSince: sql`coalesce(${syncCursors.failingSince}, ${startedAt.toISOString()}::timestamptz)`,
 							failures: sql`${syncCursors.failures} + 1`,
+							outage: isOutage(error),
 							lastError: message,
 							leaseUntil: null,
 							nextAttemptAt: new Date(now.getTime() + delay),
@@ -284,43 +346,114 @@ export function createSyncCursors(input: {
 			}
 		},
 
-		/** Marca o que já foi lido por inteiro, na mesma transação que gravou a janela. Nunca volta atrás. */
-		async advance(uow: UnitOfWork, cursorId: string, through: CivilDate) {
-			await uow.tx
-				.update(syncCursors)
-				.set({
-					coveredThrough: sql`greatest(${syncCursors.coveredThrough}, ${through}::date)`,
-				})
-				.where(eq(syncCursors.id, cursorId));
+		/** Marca um período lido por inteiro, depois de gravado. Nunca volta atrás. */
+		async advance(
+			ctx: RequestContext,
+			cursorId: string,
+			window: { from: CivilDate; to: CivilDate },
+		) {
+			await db.run(ctx, ({ tx }) =>
+				tx
+					.update(syncCursors)
+					.set({
+						// `least` e `greatest` do PostgreSQL ignoram nulo.
+						coveredFrom: sql`least(${syncCursors.coveredFrom}, ${window.from}::date)`,
+						coveredThrough: sql`greatest(${syncCursors.coveredThrough}, ${window.to}::date)`,
+					})
+					.where(eq(syncCursors.id, cursorId)),
+			);
 		},
 
-		/** Guarda o que não deu para ler e encerra o que passou a ser lido. */
+		/**
+		 * Guarda o que uma pessoa precisa conferir e encerra o que voltou a ser lido. O que já foi conferido só
+		 * reabre se o conteúdo mudar. Devolve quantos destes itens continuam abertos.
+		 */
 		async recordProblems(
 			ctx: RequestContext,
 			uow: UnitOfWork,
 			source: AutomaticSource,
-			unreadable: readonly UnreadableItem[],
-			readableKeys: readonly string[],
-		) {
+			found: {
+				kind: (typeof problemKind)[number];
+				items: readonly ItemToCheck[];
+				readable: readonly string[];
+			},
+		): Promise<number> {
+			const { tx } = uow;
+			const { kind, items, readable } = found;
 			const now = clock.now();
-			for (const item of unreadable) {
-				await uow.tx
+			let open = 0;
+			for (const item of items) {
+				await tx
 					.insert(syncProblems)
-					.values({ ...item, tenantId: ctx.tenantId, source, foundAt: now })
-					.onConflictDoNothing();
+					.values({
+						...item,
+						kind,
+						tenantId: ctx.tenantId,
+						source,
+						foundAt: now,
+					})
+					.onConflictDoUpdate({
+						target: [
+							syncProblems.tenantId,
+							syncProblems.source,
+							syncProblems.kind,
+							syncProblems.externalKey,
+						],
+						set: {
+							raw: item.raw,
+							reason: item.reason,
+							foundAt: sql`case when ${syncProblems.resolvedAt} is null then ${syncProblems.foundAt} else excluded.found_at end`,
+							resolvedAt: null,
+							resolvedBy: null,
+						},
+						setWhere: or(
+							ne(syncProblems.raw, item.raw),
+							isNull(syncProblems.resolvedBy),
+						),
+					});
+				const [row] = await tx
+					.select({ id: syncProblems.id })
+					.from(syncProblems)
+					.where(
+						and(
+							eq(syncProblems.source, source),
+							eq(syncProblems.kind, kind),
+							eq(syncProblems.externalKey, item.externalKey),
+							isNull(syncProblems.resolvedAt),
+						),
+					);
+				if (row) open += 1;
 			}
-			if (readableKeys.length > 0) {
-				await uow.tx
+			if (readable.length > 0) {
+				await tx
 					.update(syncProblems)
 					.set({ resolvedAt: now })
 					.where(
 						and(
 							eq(syncProblems.source, source),
+							eq(syncProblems.kind, "unreadable"),
 							isNull(syncProblems.resolvedAt),
-							inArray(syncProblems.externalKey, [...readableKeys]),
+							inArray(syncProblems.externalKey, [...readable]),
 						),
 					);
 			}
+			const present = [
+				...readable,
+				...(kind === "unreadable" ? items.map((item) => item.externalKey) : []),
+			];
+			if (present.length > 0) {
+				// A que tinha sumido voltou. Se sumir de novo, é outra pendência.
+				await tx
+					.delete(syncProblems)
+					.where(
+						and(
+							eq(syncProblems.source, source),
+							eq(syncProblems.kind, "missing"),
+							inArray(syncProblems.externalKey, present),
+						),
+					);
+			}
+			return open;
 		},
 
 		async pruneRuns(ctx: RequestContext) {

@@ -11,7 +11,10 @@ export interface CasesDeps {
 }
 
 export const casesModule = {
-	database: { name: "cases", agentInsertable: ["notes"] },
+	database: {
+		name: "cases",
+		agentInsertable: { notes: "author_kind = 'agent'" },
+	},
 	env: z.object({}),
 	create({ db, deps, logger }) {
 		const service = createCaseService({ db, clients: deps.clients, logger });

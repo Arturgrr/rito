@@ -1,4 +1,4 @@
-import type { ModuleDb, Transaction } from "@rito/db";
+import type { ModuleDb } from "@rito/db";
 import {
 	AppError,
 	assertHuman,
@@ -8,14 +8,15 @@ import {
 	notFound,
 	type RequestContext,
 } from "@rito/module-kit";
-import { and, asc, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import {
 	courtClosures,
 	deadlineHistory,
 	deadlines,
 } from "../persistence/schema.ts";
-import { calculate, type OfficeClosure } from "./calculate.ts";
-import { formatDate } from "./text.ts";
+import { loadClosures } from "./closure-store.ts";
+import { recalculate } from "./notice-term.ts";
+import { formatDate, withoutDateWarnings } from "./text.ts";
 
 export interface ClosureInput {
 	courtCode: string;
@@ -25,23 +26,6 @@ export interface ClosureInput {
 	kind: "closed" | "suspended";
 	reason: string;
 	source: string | null;
-}
-
-export async function loadClosures(
-	tx: Transaction,
-	courtCode: string,
-): Promise<OfficeClosure[]> {
-	return tx
-		.select({
-			startsOn: courtClosures.startsOn,
-			endsOn: courtClosures.endsOn,
-			kind: courtClosures.kind,
-			reason: courtClosures.reason,
-			locality: courtClosures.locality,
-		})
-		.from(courtClosures)
-		.where(eq(courtClosures.courtCode, courtCode))
-		.orderBy(asc(courtClosures.startsOn));
 }
 
 export function createClosureService(db: ModuleDb) {
@@ -107,23 +91,26 @@ export function createClosureService(db: ModuleDb) {
 						and(
 							inArray(deadlines.status, ["proposed", "open"]),
 							isNotNull(deadlines.calculation),
-							gte(deadlines.dueOn, removed.startsOn),
 						),
 					)
 					.for("update");
 				const affected: string[] = [];
 				for (const row of pending) {
 					if (row.calculation?.input.courtCode !== removed.courtCode) continue;
-					const { dueOn } = calculate(row.calculation.input, remaining);
-					if (dueOn >= row.calculation.result.dueOn) continue;
+					const calculation = recalculate(row.calculation, remaining);
+					const { dueOn } = calculation.result;
+					if (dueOn >= row.calculation.result.dueOn || dueOn >= row.dueOn) {
+						continue;
+					}
 					affected.push(row.id);
 					await tx
 						.update(deadlines)
 						.set({
 							version: row.version + 1,
+							calculation,
 							warnings: [
 								`O feriado "${removed.reason}" foi apagado do Rito. Sem ele, este prazo vence em ${formatDate(dueOn)}. Confira e altere a data.`,
-								...row.warnings,
+								...withoutDateWarnings(row.warnings),
 							],
 						})
 						.where(eq(deadlines.id, row.id));

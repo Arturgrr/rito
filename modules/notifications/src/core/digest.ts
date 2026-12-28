@@ -4,8 +4,10 @@ import type {
 	CourtsApi,
 	DeadlineSummary,
 	DeadlinesApi,
+	IdentityApi,
 	NoticeSummary,
 	SyncStatus,
+	SystemApi,
 } from "@rito/contracts";
 import {
 	addDays,
@@ -19,6 +21,7 @@ import type { EmailSection } from "./email.ts";
 import { paths } from "./links.ts";
 import {
 	appointmentText,
+	failedTasksText,
 	noticeCountText,
 	syncProblemText,
 } from "./messages.ts";
@@ -34,6 +37,11 @@ export interface DigestData {
 	appointments: AppointmentSummary[] | null;
 	notices: NoticeSummary[] | null;
 	sync: SyncStatus[] | null;
+	/** Há OAB cadastrada. Sem ela, o Rito não procura as publicações da advogada. */
+	hasOab: boolean | null;
+	failedTasks: number | null;
+	/** Processos com andamento que esta pessoa ainda não leu. */
+	movements: number;
 }
 
 export interface Digest {
@@ -44,10 +52,16 @@ export interface Digest {
 }
 
 export async function gatherDigest(
-	deps: { deadlines: DeadlinesApi; agenda: AgendaApi; courts: CourtsApi },
+	deps: {
+		identity: IdentityApi;
+		deadlines: DeadlinesApi;
+		agenda: AgendaApi;
+		courts: CourtsApi;
+		system: SystemApi;
+	},
 	ctx: RequestContext,
 	input: { on: CivilDate; now: Date; logger: Logger },
-): Promise<DigestData> {
+): Promise<Omit<DigestData, "movements">> {
 	const { on, now, logger } = input;
 	const orNull = async <T>(work: Promise<T>): Promise<T | null> => {
 		try {
@@ -57,35 +71,46 @@ export async function gatherDigest(
 			return null;
 		}
 	};
-	const [deadlines, appointments, notices, sync] = await Promise.all([
-		orNull(deps.deadlines.listPending(ctx, { until: addDays(on, 7) })),
-		orNull(
-			deps.agenda.listBetween(ctx, {
-				from: now.toISOString(),
-				to: endOfDay(addDays(on, 1)).toISOString(),
-			}),
-		),
-		orNull(deps.courts.listUnhandledNotices(ctx, MAX_NOTICES + 1)),
-		orNull(deps.courts.syncStatus(ctx)),
-	]);
+	const [deadlines, appointments, notices, sync, oabs, failed] =
+		await Promise.all([
+			orNull(deps.deadlines.listPending(ctx, { until: addDays(on, 7) })),
+			orNull(
+				deps.agenda.listBetween(ctx, {
+					from: now.toISOString(),
+					to: endOfDay(addDays(on, 1)).toISOString(),
+				}),
+			),
+			orNull(deps.courts.listUnhandledNotices(ctx, MAX_NOTICES + 1)),
+			orNull(deps.courts.syncStatus(ctx)),
+			orNull(deps.identity.listOabRegistrations(ctx)),
+			orNull(deps.system.listFailedTasks(ctx)),
+		]);
 	return {
 		on,
 		deadlines,
 		appointments: appointments?.filter(isUpcoming) ?? null,
 		notices,
 		sync,
+		hasOab: oabs && oabs.length > 0,
+		failedTasks: failed?.length ?? null,
 	};
 }
 
 export function composeDigest(data: DigestData): Digest {
-	const { on, deadlines, appointments, notices, sync } = data;
+	const { on, deadlines, appointments, notices, sync, movements } = data;
 	const byDate = (deadlines ?? []).toSorted((a, b) =>
 		a.dueOn.localeCompare(b.dueOn),
 	);
 	const overdue = byDate.filter(({ dueOn }) => dueOn < on);
 	const dueToday = byDate.filter(({ dueOn }) => dueOn === on);
 	const next = byDate.filter(({ dueOn }) => dueOn > on);
-	const problems = sync?.flatMap((status) => syncProblemText(status) ?? []) ?? [
+	const missingOab = data.hasOab === false;
+	// Sem OAB, "nunca consultado" é só consequência.
+	const watched = sync?.filter(
+		(item) =>
+			!(missingOab && item.source === "djen" && item.status === "never_ran"),
+	);
+	const problems = watched?.flatMap((item) => syncProblemText(item) ?? []) ?? [
 		"Não consegui verificar se as consultas aos tribunais estão em dia. Confira no site do DJEN.",
 	];
 	if (sync?.length === 0) {
@@ -94,6 +119,13 @@ export function composeDigest(data: DigestData): Digest {
 	const failed = (what: string) => [
 		{ text: `Não consegui carregar ${what} agora. Abra o Rito para conferir.` },
 	];
+
+	const internal =
+		data.failedTasks === null
+			? "Não consegui verificar se todas as tarefas internas do Rito foram concluídas."
+			: data.failedTasks > 0
+				? Object.values(failedTasksText(data.failedTasks)).join(". ")
+				: null;
 
 	const sections: EmailSection[] = [];
 	const add = (title: string, lines: EmailSection["lines"]) => {
@@ -114,6 +146,17 @@ export function composeDigest(data: DigestData): Digest {
 		});
 	};
 
+	if (internal) {
+		add("Problema no Rito", [{ text: internal, path: paths.settings }]);
+	}
+	if (missingOab) {
+		add("Cadastre sua OAB", [
+			{
+				text: "Nenhuma OAB cadastrada: o Rito não está procurando suas publicações.",
+				path: paths.oabs,
+			},
+		]);
+	}
 	add(
 		"Consultas aos tribunais com problema",
 		problems.map((text) => ({ text, path: paths.courtSync })),
@@ -143,7 +186,7 @@ export function composeDigest(data: DigestData): Digest {
 				: [
 						{
 							text:
-								problems.length > 0
+								problems.length > 0 || missingOab
 									? "Nenhuma publicação esperando leitura entre as que consegui consultar."
 									: "Nenhuma publicação esperando leitura.",
 						},
@@ -151,6 +194,14 @@ export function composeDigest(data: DigestData): Digest {
 		);
 	} else {
 		add("Publicações", failed("as publicações"));
+	}
+	if (movements > 0) {
+		add("Andamentos", [
+			{
+				text: `Andamento novo em ${plural(movements, "processo", "processos")}, ainda não lido.`,
+				path: paths.home,
+			},
+		]);
 	}
 	add(
 		"Audiências e compromissos de hoje e amanhã",
@@ -165,18 +216,29 @@ export function composeDigest(data: DigestData): Digest {
 			? plural(overdue.length, "prazo vencido", "prazos vencidos")
 			: null,
 		dueToday.length > 0 ? `${dueToday.length} para hoje` : null,
-		problems.length > 0 ? "falha em consulta a tribunal" : null,
+		missingOab ? "cadastre sua OAB" : null,
+		problems.length === 0
+			? null
+			: watched?.length && watched.every(isOkOrNew)
+				? "tribunal ainda não consultado"
+				: "falha em consulta a tribunal",
+		data.failedTasks ? "tarefas internas com falha" : null,
 	].filter((part) => part !== null);
 	return {
 		subject: `Resumo de ${dateText(on)}${urgent.length > 0 ? `: ${urgent.join(", ")}` : ""}`,
 		sections,
 		quiet:
 			problems.length === 0 &&
+			!missingOab &&
+			internal === null &&
 			deadlines?.length === 0 &&
 			notices?.length === 0 &&
 			appointments?.length === 0,
 	};
 }
+
+const isOkOrNew = ({ status }: SyncStatus) =>
+	status === "ok" || status === "never_ran";
 
 export const isWeekend = (date: CivilDate) => [0, 6].includes(weekday(date));
 

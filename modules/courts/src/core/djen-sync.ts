@@ -3,6 +3,7 @@ import {
 	addDays,
 	type CivilDate,
 	daysBetween,
+	type Logger,
 	type RequestContext,
 	today,
 } from "@rito/module-kit";
@@ -15,13 +16,19 @@ import {
 	type DjenPage,
 } from "./djen-client.ts";
 import type { NoticeStore } from "./notice-store.ts";
-import { mentionsLawyer, type OabTarget, oabQueries } from "./oab.ts";
-import { SourceError } from "./source-error.ts";
+import { type OabTarget, oabQueries, ownership } from "./oab.ts";
+import {
+	isOutage,
+	isRefusal,
+	SourceError,
+	SourcePaused,
+} from "./source-error.ts";
 import type { SyncCursors } from "./sync-cursors.ts";
 import type { Cursor } from "./sync-status.ts";
-import type { UnreadableItem } from "./unreadable.ts";
+import type { ItemToCheck } from "./unreadable.ts";
 
-const FIRST_LOOKBACK_DAYS = 30;
+/** Uma intimação de até 3 meses ainda pode ter prazo correndo (suspensão, prazo em dobro, recesso). */
+const FIRST_LOOKBACK_DAYS = 90;
 /** O tribunal pode publicar com atraso ou retificar: os últimos dias são sempre relidos. */
 const OVERLAP_DAYS = 7;
 /** Uma vez por dia relê mais longe, para achar publicação e cancelamento tardios. */
@@ -29,8 +36,12 @@ const DEEP_LOOKBACK_DAYS = 30;
 /** Período gravado de uma vez. Se cair no meio, a próxima consulta continua do último gravado. */
 const WINDOW_DAYS = 10;
 /** Acima disto o período é dividido: página funda é onde a paginação do DJEN falha. */
-const SPLIT_ABOVE = 1_000;
+const MAX_PAGES = 10;
 const MAX_PAGES_ONE_DAY = 100;
+/** Teto de `count`: neste valor ele não informa nada. */
+const COUNT_CAP = 10_000;
+/** Quantas vezes um período com páginas repetidas é dividido antes de desistir. */
+const MAX_UNSTABLE_SPLITS = 2;
 
 interface Window {
 	from: CivilDate;
@@ -38,14 +49,25 @@ interface Window {
 }
 interface Query {
 	filter: DjenFilter;
-	/** O registro tem mesmo o número pedido. */
-	answers(item: CourtCommunication): boolean;
-	accepts(item: CourtCommunication): boolean;
+	/** Só mais uma grafia da mesma OAB: recusa do DJEN não é falha da consulta. */
+	optional: boolean;
+	classify(item: CourtCommunication): "accept" | "skip" | "unrelated";
+}
+/** O que uma execução já viu, somando consultas e períodos. */
+interface Progress {
+	seen: Set<string>;
+	skipped: Set<string>;
+	added: number;
 }
 interface Collected {
 	items: CourtCommunication[];
-	unreadable: UnreadableItem[];
+	unreadable: ItemToCheck[];
+	keys: Set<string>;
+	skipped: string[];
 }
+
+/** O DJEN não atendeu ao filtro pedido. */
+class FilterIgnored extends SourceError {}
 
 export function createDjenSync(input: {
 	db: ModuleDb;
@@ -53,62 +75,57 @@ export function createDjenSync(input: {
 	store: NoticeStore;
 	cursors: SyncCursors;
 	clock: Clock;
+	logger: Logger;
 }) {
-	const { db, client, store, cursors, clock } = input;
+	const { db, client, store, cursors, clock, logger } = input;
 
-	/** Lê todas as páginas de um período. `null` se há resultado demais e dá para dividir o período. */
-	async function readAll(
+	/** Uma leitura das páginas de um período, ou o motivo de ela não servir. */
+	async function readOnce(
 		query: Query,
 		window: Window,
-	): Promise<Collected | null> {
+	): Promise<Collected | "too_many" | "unstable"> {
 		const divisible = window.from < window.to;
-		const maxPages = divisible
-			? SPLIT_ABOVE / DJEN_PAGE_SIZE
-			: MAX_PAGES_ONE_DAY;
-		const collected: Collected = { items: [], unreadable: [] };
-		const seen = new Set<string>();
+		const maxPages = divisible ? MAX_PAGES : MAX_PAGES_ONE_DAY;
+		const result: Collected = {
+			items: [],
+			unreadable: [],
+			keys: new Set(),
+			skipped: [],
+		};
 		let received = 0;
 		let firstPageSize = 0;
 		for (let number = 1; number <= maxPages; number++) {
 			const page = await readPage(query, window, number, firstPageSize);
-			if (divisible && page.count > SPLIT_ABOVE) return null;
 			if (number === 1) firstPageSize = page.received;
 			received += page.received;
-			const fresh = keysOf(page).filter((key) => !seen.has(key));
-			if (page.received > 0 && fresh.length === 0) {
-				throw new SourceError(
-					"O DJEN repetiu a mesma página: não dá para garantir que veio tudo.",
-					false,
-				);
-			}
-			if (page.items.length >= 3 && !page.items.some(query.answers)) {
-				throw new SourceError(
+			for (const key of keysOf(page)) result.keys.add(key);
+			// Repetiu alguma: a ordem mudou entre as páginas, e outra pode ter sido pulada.
+			if (result.keys.size < received) return "unstable";
+			const classes = page.items.map(query.classify);
+			if (classes.length >= 3 && classes.every((c) => c === "unrelated")) {
+				throw new FilterIgnored(
 					"O DJEN respondeu com publicações que não são da consulta feita.",
-					false,
 				);
 			}
-			for (const key of fresh) seen.add(key);
-			collected.items.push(...page.items.filter(query.accepts));
-			collected.unreadable.push(...page.unreadable);
+			for (const [index, item] of page.items.entries()) {
+				if (classes[index] === "skip") result.skipped.push(item.externalId);
+				else result.items.push(item);
+			}
+			result.unreadable.push(...page.unreadable);
 			// Só acabou se a página veio vazia ou menor que a primeira. Uma primeira página com menos de 100 pode
 			// ser o limite do servidor que diminuiu, então confirma com mais uma consulta: quase toda consulta
 			// volta vazia já na primeira e não paga essa.
 			const finished =
 				page.received === 0 || (number > 1 && page.received < firstPageSize);
 			if (!finished) continue;
-			if (page.count > received) {
+			if (page.count > received && page.count < COUNT_CAP) {
 				throw new SourceError(
 					"O DJEN entregou menos publicações do que informou.",
-					false,
 				);
 			}
-			return collected;
+			return result;
 		}
-		if (divisible) return null;
-		throw new SourceError(
-			"Há publicações demais num único dia para ler por completo.",
-			false,
-		);
+		return "too_many";
 	}
 
 	/**
@@ -125,54 +142,98 @@ export function createDjenSync(input: {
 			return await client.page(query.filter, window, number);
 		} catch (error) {
 			const confirming = number === 2 && firstPageSize < DJEN_PAGE_SIZE;
-			const refused =
-				error instanceof SourceError &&
-				[400, 404, 422].includes(error.httpStatus ?? 0);
-			if (!confirming || !refused) throw error;
+			if (!confirming || !isRefusal(error)) throw error;
 			return { items: [], unreadable: [], received: 0, count: 0 };
 		}
 	}
 
+	/** Lê e grava um período de uma consulta, dividindo quando precisa. */
 	async function readWindow(
 		ctx: RequestContext,
-		cursor: Cursor,
-		queries: readonly Query[],
+		query: Query,
 		window: Window,
-	): Promise<number> {
-		const collected: Collected = { items: [], unreadable: [] };
-		for (const query of queries) {
-			const part = await readAll(query, window);
-			if (!part) {
-				const middle = addDays(
-					window.from,
-					Math.floor(daysBetween(window.from, window.to) / 2),
-				);
-				const first = { from: window.from, to: middle };
-				const second = { from: addDays(middle, 1), to: window.to };
-				return (
-					(await readWindow(ctx, cursor, queries, first)) +
-					(await readWindow(ctx, cursor, queries, second))
+		progress: Progress,
+		unstableSplits = 0,
+	): Promise<void> {
+		let result = await readOnce(query, window);
+		if (result === "unstable") result = await readOnce(query, window);
+		if (typeof result === "string") {
+			const splits = unstableSplits + (result === "unstable" ? 1 : 0);
+			if (window.from === window.to || splits > MAX_UNSTABLE_SPLITS) {
+				throw new SourceError(
+					result === "unstable"
+						? "O DJEN repetiu publicações entre as páginas: não dá para garantir que veio tudo."
+						: "Há publicações demais num único dia para ler por completo.",
 				);
 			}
-			collected.items.push(...part.items);
-			collected.unreadable.push(...part.unreadable);
-		}
-		const prepared = await store.prepare(
-			ctx,
-			await store.pending(ctx, collected.items),
-		);
-		return db.run(ctx, async (uow) => {
-			const added = await store.save(ctx, uow, "djen", prepared);
-			await cursors.recordProblems(
-				ctx,
-				uow,
-				"djen",
-				collected.unreadable,
-				collected.items.map((item) => item.externalId),
+			const middle = addDays(
+				window.from,
+				Math.floor(daysBetween(window.from, window.to) / 2),
 			);
-			await cursors.advance(uow, cursor.id, window.to);
+			const first = { from: window.from, to: middle };
+			const second = { from: addDays(middle, 1), to: window.to };
+			await readWindow(ctx, query, first, progress, splits);
+			await readWindow(ctx, query, second, progress, splits);
+			return;
+		}
+		const { items, unreadable, keys, skipped } = result;
+		const prepared = await store.prepare(ctx, await store.pending(ctx, items));
+		progress.added += await db.run(ctx, async (uow) => {
+			const added = await store.save(ctx, uow, "djen", prepared);
+			await cursors.recordProblems(ctx, uow, "djen", {
+				kind: "unreadable",
+				items: unreadable,
+				readable: [...items.map((item) => item.externalId), ...skipped],
+			});
 			return added;
 		});
+		for (const key of keys) progress.seen.add(key);
+		for (const key of skipped) progress.skipped.add(key);
+	}
+
+	/**
+	 * Publicação ativa que já veio por este alvo e agora não veio: ou a resposta está incompleta, ou o tribunal
+	 * a retirou. O Rito não sabe qual, então não dá o período por lido até ela voltar ou alguém conferir.
+	 */
+	async function assertNothingVanished(
+		ctx: RequestContext,
+		cursor: Cursor,
+		window: Window,
+		progress: Progress,
+	) {
+		const known = await store.knownActive(ctx, targetOf(cursor), window);
+		const missing = known.filter((item) => !progress.seen.has(item.key));
+		if (missing.length === 0) return;
+		const open = await db.run(ctx, (uow) =>
+			cursors.recordProblems(ctx, uow, "djen", {
+				kind: "missing",
+				items: missing.map(({ key, ...summary }) => ({
+					externalKey: key,
+					reason: "o DJEN deixou de mostrar esta publicação",
+					raw: JSON.stringify(summary),
+				})),
+				readable: [],
+			}),
+		);
+		if (open === 0) return;
+		throw new SourceError(
+			"O DJEN deixou de mostrar publicação que já tinha mostrado: a resposta pode estar incompleta.",
+		);
+	}
+
+	/** `null` se deu certo. Falha da fonte inteira ou do próprio Rito interrompe a execução. */
+	async function attempt(work: () => Promise<void>): Promise<unknown> {
+		try {
+			await work();
+			return null;
+		} catch (error) {
+			const local =
+				error instanceof SourceError &&
+				!isOutage(error) &&
+				!(error instanceof SourcePaused);
+			if (!local) throw error;
+			return error;
+		}
 	}
 
 	return {
@@ -182,11 +243,39 @@ export function createDjenSync(input: {
 			const { cursor } = claimed;
 			await cursors.track(ctx, claimed, async () => {
 				const queries = queriesFor(cursor);
-				let added = 0;
+				const progress: Progress = {
+					seen: new Set(),
+					skipped: new Set(),
+					added: 0,
+				};
+				// Um período ou uma grafia com problema não impede de gravar o resto, mas a marca de "lido até"
+				// para antes do primeiro problema.
+				let failure: unknown = null;
 				for (const window of windowsFor(cursor, today(clock.now()))) {
-					added += await readWindow(ctx, cursor, queries, window);
+					let windowFailure: unknown = null;
+					for (const query of queries) {
+						const error = await attempt(() =>
+							readWindow(ctx, query, window, progress),
+						);
+						const tolerated =
+							query.optional &&
+							(isRefusal(error) || error instanceof FilterIgnored);
+						if (error && !tolerated) windowFailure ??= error;
+					}
+					windowFailure ??= await attempt(() =>
+						assertNothingVanished(ctx, cursor, window, progress),
+					);
+					failure ??= windowFailure;
+					if (!failure) await cursors.advance(ctx, cursor.id, window);
 				}
-				return added;
+				if (progress.skipped.size > 0) {
+					logger.warn(
+						{ cursorId: cursor.id, externalIds: [...progress.skipped] },
+						"notices of a similar OAB number were left out",
+					);
+				}
+				if (failure) throw failure;
+				return { added: progress.added, skipped: progress.skipped.size };
 			});
 		},
 	};
@@ -217,28 +306,33 @@ function windowsFor(cursor: Cursor, until: CivilDate): Window[] {
 	return windows;
 }
 
-function queriesFor(cursor: Cursor): Query[] {
-	const { targetKey } = cursor;
+function targetOf(cursor: Cursor): { cnjNumber: string } | OabTarget {
 	if (cursor.targetKind === "proceeding") {
+		return { cnjNumber: cursor.targetKey };
+	}
+	const [state = "", number = ""] = cursor.targetKey.split(":");
+	return { state, number, lawyerName: cursor.lawyerName };
+}
+
+function queriesFor(cursor: Cursor): Query[] {
+	const target = targetOf(cursor);
+	if ("cnjNumber" in target) {
 		return [
 			{
-				filter: { cnjNumber: targetKey },
-				answers: (item) => item.cnjNumber === targetKey,
-				accepts: () => true,
+				filter: target,
+				optional: false,
+				classify: (item) =>
+					item.cnjNumber === target.cnjNumber ? "accept" : "unrelated",
 			},
 		];
 	}
-	const [state = "", number = ""] = targetKey.split(":");
-	const target: OabTarget = { state, number, lawyerName: cursor.lawyerName };
-	return oabQueries(number).map((query) => ({
-		filter: { oabNumber: query.number, oabState: state },
-		answers: (item) =>
-			item.lawyers.some(
-				(lawyer) =>
-					lawyer.oabNumber === query.number && lawyer.oabState === state,
-			),
-		accepts: (item) =>
-			!query.mustMatchName ||
-			mentionsLawyer(item.lawyers, target, query.number),
+	return oabQueries(target.number).map(({ number, optional }) => ({
+		filter: { oabNumber: number, oabState: target.state },
+		optional,
+		classify: (item) => {
+			const owner = ownership(item.lawyers, target);
+			if (owner === "homonym") return "skip";
+			return owner === "unrelated" ? "unrelated" : "accept";
+		},
 	}));
 }

@@ -35,7 +35,6 @@ CREATE TABLE "agenda"."appointments" (
 	CONSTRAINT "appointments_status_ck" CHECK ("status" in ('proposed', 'scheduled', 'done', 'cancelled'))
 );
 --> statement-breakpoint
-ALTER TABLE "agenda"."appointments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "agenda"."inbox" (
 	"tenant_id" uuid NOT NULL,
 	"event_id" uuid,
@@ -57,5 +56,4 @@ CREATE TABLE "agenda"."outbox" (
 CREATE INDEX "appointment_changes_appointment_idx" ON "agenda"."appointment_changes" ("tenant_id","appointment_id");--> statement-breakpoint
 CREATE INDEX "appointments_period_idx" ON "agenda"."appointments" ("tenant_id","starts_at");--> statement-breakpoint
 CREATE INDEX "outbox_pending_idx" ON "agenda"."outbox" ("id") WHERE "dispatched_at" is null;--> statement-breakpoint
-ALTER TABLE "agenda"."appointment_changes" ADD CONSTRAINT "appointment_changes_appointment_fk" FOREIGN KEY ("tenant_id","appointment_id") REFERENCES "agenda"."appointments"("tenant_id","id");--> statement-breakpoint
-CREATE POLICY "agent_only_proposes" ON "agenda"."appointments" AS RESTRICTIVE FOR INSERT TO "rito_mod_agenda" WITH CHECK (coalesce(current_setting('app.actor_kind', true), '') in ('user', 'system') or (status = 'proposed' and proposed_by_client_id is not null));
+ALTER TABLE "agenda"."appointment_changes" ADD CONSTRAINT "appointment_changes_appointment_fk" FOREIGN KEY ("tenant_id","appointment_id") REFERENCES "agenda"."appointments"("tenant_id","id");

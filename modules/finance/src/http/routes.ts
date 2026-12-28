@@ -22,6 +22,11 @@ const cents = z.number().int().min(0);
 const description = z.string().trim().min(2).max(200);
 const notes = z.string().trim().min(1).max(2000).nullable();
 const reason = z.string().trim().min(3).max(500);
+const idempotencyKey = z
+	.uuid()
+	.describe(
+		"Gere uma por formulário e mantenha ao reenviar: a repetição devolve o registro original. A mesma chave com dados diferentes é recusada",
+	);
 const reasonBody = z.object({ reason });
 
 const terms = z.discriminatedUnion("kind", [
@@ -200,6 +205,7 @@ export function financeRoutes(service: FinanceService): FastifyPluginAsyncZod {
 					operationId: "createFeeAgreement",
 					summary: "Cria um contrato de honorários e suas parcelas",
 					body: z.object({
+						idempotencyKey,
 						clientId: z.uuid(),
 						caseId: z.uuid().nullable().default(null),
 						description,
@@ -258,6 +264,7 @@ export function financeRoutes(service: FinanceService): FastifyPluginAsyncZod {
 						"O percentual do contrato é aplicado à base; meio centavo arredonda para cima.",
 					params: idParams,
 					body: z.object({
+						idempotencyKey,
 						baseCents: positiveCents,
 						dueOn: civilDate,
 					}),
@@ -272,6 +279,41 @@ export function financeRoutes(service: FinanceService): FastifyPluginAsyncZod {
 				),
 		);
 
+		app.get(
+			"/agreements/:id/closing-preview",
+			{
+				schema: {
+					operationId: "previewFeeAgreementClosing",
+					summary: "Mostra o que seria cancelado ao encerrar o contrato",
+					params: idParams,
+					querystring: z.object({ endsOn: civilDate }),
+					response: {
+						200: z.object({
+							endsOn: civilDate.describe(
+								"Fim que vai valer: o do contrato, se for antes do pedido",
+							),
+							cancelledCents: cents,
+							installments: z.array(
+								installmentBase.pick({
+									id: true,
+									description: true,
+									dueOn: true,
+									openCents: true,
+								}),
+							),
+						}),
+						...errorResponses,
+					},
+				},
+			},
+			(request) =>
+				agreements.previewClosing(
+					ctxOf(request),
+					request.params.id,
+					request.query.endsOn,
+				),
+		);
+
 		app.post(
 			"/agreements/:id/close",
 			{
@@ -279,7 +321,7 @@ export function financeRoutes(service: FinanceService): FastifyPluginAsyncZod {
 					operationId: "closeFeeAgreement",
 					summary: "Encerra o contrato",
 					description:
-						"Cancela as parcelas em aberto que vencem depois de `endsOn`. As que vencem até esse dia continuam devidas.",
+						"Cancela as parcelas em aberto previstas para depois de `endsOn`, pelo vencimento original. As anteriores continuam devidas, mesmo adiadas, e êxito já lançado nunca é cancelado. Se o contrato já tinha um fim anterior, ele é mantido. Confira antes em `closing-preview`.",
 					params: idParams,
 					body: z.object({
 						endsOn: civilDate,
@@ -358,12 +400,8 @@ export function financeRoutes(service: FinanceService): FastifyPluginAsyncZod {
 					operationId: "registerPayment",
 					summary: "Registra um pagamento, inteiro ou parcial",
 					params: idParams,
-					description:
-						"Repetir o envio com a mesma `idempotencyKey` devolve o pagamento original, sem registrar outro. A mesma chave com dados diferentes é recusada.",
 					body: z.object({
-						idempotencyKey: z
-							.uuid()
-							.describe("Gere uma por formulário e mantenha ao reenviar"),
+						idempotencyKey,
 						amountCents: positiveCents,
 						receivedOn: civilDate,
 						method: z.enum(paymentMethods),
@@ -458,6 +496,7 @@ export function financeRoutes(service: FinanceService): FastifyPluginAsyncZod {
 					operationId: "registerExpense",
 					summary: "Registra uma despesa",
 					body: z.object({
+						idempotencyKey,
 						description,
 						amountCents: positiveCents,
 						spentOn: civilDate,

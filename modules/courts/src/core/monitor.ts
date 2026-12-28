@@ -10,6 +10,7 @@ import {
 } from "@rito/module-kit";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import {
+	type AlertCause,
 	type AutomaticSource,
 	automaticSource,
 	datajudSnapshots,
@@ -21,6 +22,8 @@ import type { Clock } from "./clock.ts";
 import type { CourtSecrecy } from "./court-secrecy.ts";
 import type { SyncCursors } from "./sync-cursors.ts";
 import {
+	ALERT_AFTER_MS,
+	type Coverage,
 	type Cursor,
 	type Problem,
 	type SourceStatus,
@@ -36,7 +39,10 @@ export const jobNames = {
 } as const;
 
 export const DATAJUD_OFF =
-	"DataJud desligado: falta DATAJUD_API_KEY no servidor. As publicações do DJEN não dependem dele.";
+	"Consulta ao DataJud desligada neste servidor. As publicações vêm do DJEN e não dependem dele.";
+
+/** Enquanto a falha durar, a pessoa é lembrada uma vez por dia. */
+const REMINDER_MS = 24 * 3_600_000;
 
 /** Última consulta do processo ao DataJud. */
 export const datajudSnapshotReader =
@@ -85,6 +91,16 @@ export function createMonitor(input: {
 			snapshots: await tx.select().from(datajudSnapshots),
 		}));
 		const now = clock.now();
+		// Se não deu para listar, vale o que a rotina já conhecia.
+		const has = (kind: Cursor["targetKind"]) =>
+			(expected.unknown.has(kind) ? stored.cursors : expected.targets).some(
+				(target) => target.source === "djen" && target.targetKind === kind,
+			);
+		const coverage: Coverage = has("oab")
+			? "oab"
+			: has("proceeding")
+				? "proceedings_only"
+				: "none";
 		const keys = new Set(
 			stored.cursors.map((row) => `${row.source} ${row.targetKey}`),
 		);
@@ -94,6 +110,10 @@ export function createMonitor(input: {
 					source,
 					disabled:
 						source === "datajud" && !datajudEnabled ? DATAJUD_OFF : null,
+					unlisted:
+						expected.unknown.has("proceeding") ||
+						(source === "djen" && expected.unknown.has("oab")),
+					coverage,
 					cursors: stored.cursors.filter((row) => row.source === source),
 					missingTargets: expected.targets.filter(
 						(target) =>
@@ -106,37 +126,132 @@ export function createMonitor(input: {
 				now,
 			),
 		);
-		return { sources, cursors: stored.cursors, problems: stored.problems, now };
+		return {
+			sources,
+			coverage,
+			cursors: stored.cursors,
+			problems: stored.problems,
+			now,
+		};
 	}
 
-	/** Avisa uma vez quando a fonte passa da tolerância, e uma vez quando ela volta. */
-	async function updateAlert(ctx: RequestContext, status: SourceStatus) {
+	/**
+	 * Avisa quando um motivo passa da tolerância, quando ele piora (o dobro de alvos) e uma vez por dia enquanto
+	 * dura. Um aviso só por vez, com o motivo mais grave na frente, e outro quando tudo voltou.
+	 */
+	async function updateAlerts(ctx: RequestContext, status: SourceStatus) {
+		const { source, causes } = status;
+		const now = clock.now();
 		await db.run(ctx, async ({ tx, publish }) => {
-			if (status.alarming && status.since) {
-				const [opened] = await tx
-					.insert(sourceAlerts)
-					.values({
-						tenantId: ctx.tenantId,
-						source: status.source,
-						since: status.since,
-					})
-					.onConflictDoNothing()
-					.returning();
-				if (!opened) return;
-				await publish(syncFailing, {
-					source: status.source,
-					since: status.since.toISOString(),
-					detail: status.detail ?? "Consulta sem sucesso.",
-				});
+			const rows = await tx
+				.select()
+				.from(sourceAlerts)
+				.where(eq(sourceAlerts.source, source))
+				.for("update");
+			if (status.settled) {
+				if (rows.length === 0) return;
+				await tx.delete(sourceAlerts).where(eq(sourceAlerts.source, source));
+				if (rows.some((row) => row.notifiedAt)) {
+					await publish(syncRecovered, { source });
+				}
 				return;
 			}
-			if (!status.settled) return;
-			const [closed] = await tx
-				.delete(sourceAlerts)
-				.where(eq(sourceAlerts.source, status.source))
-				.returning();
-			if (closed) await publish(syncRecovered, { source: status.source });
+			const total = causes.some(({ cause }) => cause === "all");
+			// Dentro de uma queda total, a falha de cada parte não é novidade nem se encerra.
+			const covered = (cause: AlertCause) =>
+				total && (cause === "oab" || cause === "partial");
+			const current = causes.filter(({ cause }) => !covered(cause));
+			const totalEndedAt = rows.find(({ cause }) => cause === "all")?.endedAt;
+
+			const ringing: { cause: AlertCause; since: Date; news: boolean }[] = [];
+			for (const { cause, since: seenSince, alarmsAt } of current) {
+				const row = rows.find((candidate) => candidate.cause === cause);
+				const open = row && !row.endedAt ? row : null;
+				// Falha ao listar não guarda desde quando; quem sabe é o registro do aviso.
+				const since = cause === "unlisted" && open ? open.since : seenSince;
+				const delay = since.getTime() - seenSince.getTime();
+				const affected = alarmsAt.filter((at) => {
+					// Depois de uma queda total, cada alvo ganha tempo para voltar antes de virar aviso novo.
+					const from = totalEndedAt
+						? Math.max(
+								at.getTime(),
+								totalEndedAt.getTime() + ALERT_AFTER_MS[source],
+							)
+						: at.getTime();
+					return now.getTime() >= from + delay;
+				}).length;
+				const news =
+					affected > 0 && (!open?.notifiedAt || affected >= 2 * open.affected);
+				if (affected > 0) ringing.push({ cause, since, news });
+				const values = {
+					since,
+					endedAt: null,
+					affected: news || !open ? affected : open.affected,
+					notifiedAt: news ? now : (open?.notifiedAt ?? null),
+				};
+				await tx
+					.insert(sourceAlerts)
+					.values({ ...values, tenantId: ctx.tenantId, source, cause })
+					.onConflictDoUpdate({
+						target: [
+							sourceAlerts.tenantId,
+							sourceAlerts.source,
+							sourceAlerts.cause,
+						],
+						set: values,
+					});
+			}
+			for (const row of rows) {
+				const gone =
+					!covered(row.cause) &&
+					!current.some(({ cause }) => cause === row.cause);
+				if (gone && !row.endedAt) {
+					await tx
+						.update(sourceAlerts)
+						.set({ endedAt: now })
+						.where(eq(sourceAlerts.id, row.id));
+				}
+			}
+
+			const lastNotified = Math.max(
+				0,
+				...rows.map((row) => row.notifiedAt?.getTime() ?? 0),
+			);
+			const reminder = now.getTime() - lastNotified >= REMINDER_MS;
+			const reason =
+				ringing.find(({ news }) => news) ?? (reminder ? ringing[0] : undefined);
+			if (!reason) return;
+			await tx
+				.update(sourceAlerts)
+				.set({ notifiedAt: now })
+				.where(
+					and(
+						eq(sourceAlerts.source, source),
+						eq(sourceAlerts.cause, reason.cause),
+					),
+				);
+			await publish(syncFailing, {
+				source,
+				since: reason.since.toISOString(),
+				detail:
+					`${headline(reason.cause, sourceLabel(source))} ${status.detail ?? ""}`.trim(),
+			});
 		});
+	}
+
+	async function summary(
+		ctx: RequestContext,
+	): Promise<{ sources: SyncStatus[]; coverage: Coverage }> {
+		const { sources, coverage } = await overview(ctx.tenantId);
+		return {
+			coverage,
+			sources: sources.map(({ source, status, lastSuccessAt, detail }) => ({
+				source,
+				status,
+				lastSuccessAt,
+				detail,
+			})),
+		};
 	}
 
 	return {
@@ -160,35 +275,34 @@ export function createMonitor(input: {
 		async watch(ctx: RequestContext): Promise<void> {
 			const expected = await cursors.reconcile(ctx);
 			const { sources } = await overview(ctx.tenantId);
-			for (const status of sources) await updateAlert(ctx, status);
+			for (const status of sources) await updateAlerts(ctx, status);
 			await cursors.pruneRuns(ctx);
 			if (expected.error) throw expected.error;
 		},
 
 		async status(ctx: RequestContext): Promise<SyncStatus[]> {
-			const { sources } = await overview(ctx.tenantId);
-			return sources.map(({ source, status, lastSuccessAt, detail }) => ({
-				source,
-				status,
-				lastSuccessAt,
-				detail,
-			}));
+			return (await summary(ctx)).sources;
 		},
+
+		summary,
 
 		async details(ctx: RequestContext): Promise<{
 			sources: SourceStatus[];
+			coverage: Coverage;
 			targets: (Cursor & { status: SyncStatus["status"] })[];
 			problems: Problem[];
 		}> {
 			assertHuman(ctx, "sync.details");
 			const {
 				sources,
+				coverage,
 				cursors: rows,
 				problems,
 				now,
 			} = await overview(ctx.tenantId);
 			return {
 				sources,
+				coverage,
 				targets: rows.map((row) => ({
 					...row,
 					status: targetStatus(row, now).status,
@@ -221,7 +335,7 @@ export function createMonitor(input: {
 					action: "sync_problem.resolved",
 					entityType: "sync_problem",
 					entityId: id,
-					summary: `Registro ilegível do tribunal (${sourceLabel(row.source)}) foi conferido por uma pessoa.`,
+					summary: `Pendência do ${sourceLabel(row.source)} foi conferida por uma pessoa.`,
 				});
 			});
 		},
@@ -230,3 +344,14 @@ export function createMonitor(input: {
 
 const sourceLabel = (source: AutomaticSource) =>
 	source === "djen" ? "DJEN" : "DataJud";
+
+function headline(cause: AlertCause, source: string): string {
+	const text: Record<AlertCause, string> = {
+		all: `Nenhuma consulta ao ${source} está funcionando.`,
+		oab: `A consulta pela OAB no ${source} não está funcionando: publicação nova pode não aparecer.`,
+		unlisted: "O Rito não conseguiu abrir a lista do que consultar.",
+		partial: `Parte dos processos está sem consulta em dia no ${source}.`,
+		to_check: `Há registro do ${source} para conferir à mão.`,
+	};
+	return text[cause];
+}

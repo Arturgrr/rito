@@ -1,6 +1,7 @@
 import type { SyncStatus } from "@rito/contracts";
 import { daysBetween, today } from "@rito/module-kit";
 import type {
+	AlertCause,
 	AutomaticSource,
 	datajudSnapshots,
 	syncCursors,
@@ -50,19 +51,32 @@ export function targetStatus(cursor: Cursor, now: Date): TargetStatus {
 	return { status: cursor.lastSuccessAt ? "ok" : "never_ran", since: null };
 }
 
+/** Um motivo para não confiar na fonte. */
+export interface Cause {
+	cause: AlertCause;
+	since: Date;
+	/** Quando cada alvo ou registro com este motivo passa da tolerância. */
+	alarmsAt: Date[];
+}
+
 export interface SourceStatus extends SyncStatus {
 	source: AutomaticSource;
-	since: Date | null;
-	/** Vale avisar: já passou da tolerância. */
-	alarming: boolean;
+	/** Do mais grave para o menos grave. */
+	causes: Cause[];
 	/** Tudo consultado, ou nada a consultar. Só então um aviso aberto se encerra. */
 	settled: boolean;
 }
+
+/** O que o DJEN cobre: só a consulta pela OAB acha processo ainda não cadastrado. */
+export type Coverage = "oab" | "proceedings_only" | "none";
 
 export interface SourceSnapshot {
 	source: AutomaticSource;
 	/** `null` se a fonte está em uso; senão, o motivo de estar desligada. */
 	disabled: string | null;
+	/** Outro módulo falhou ao dizer o que consultar: pode haver alvo que o Rito nem conhece. */
+	unlisted: boolean;
+	coverage: Coverage;
 	cursors: readonly Cursor[];
 	/** Alvos cadastrados que a rotina ainda nem conheceu. */
 	missingTargets: number;
@@ -70,50 +84,54 @@ export interface SourceSnapshot {
 	snapshots: readonly Snapshot[];
 }
 
+interface Broken {
+	cursor: Cursor;
+	since: Date;
+	alarmsAt: Date;
+}
+
 /** Situação de uma fonte: vale a do pior alvo, porque um só sem consulta já esconde publicação. */
 export function sourceStatus(input: SourceSnapshot, now: Date): SourceStatus {
 	const { source, cursors, problems } = input;
-	const base = {
-		source,
-		lastSuccessAt: null,
-		since: null,
-		alarming: false,
-		settled: true,
-	};
 	if (input.disabled) {
-		return { ...base, status: "never_ran", detail: input.disabled };
-	}
-	const total = cursors.length + input.missingTargets;
-	if (total === 0 && problems.length === 0) {
 		return {
-			...base,
+			source,
 			status: "never_ran",
-			detail:
-				source === "djen"
-					? "Nada para consultar: cadastre a OAB ou um processo."
-					: "Nenhum processo monitorado em tribunal que está no DataJud.",
+			lastSuccessAt: null,
+			detail: input.disabled,
+			causes: [],
+			settled: true,
 		};
 	}
+	const total = cursors.length + input.missingTargets;
 	const targets = cursors.map((cursor) => ({
 		cursor,
 		...targetStatus(cursor, now),
 	}));
-	const of = (status: Status) =>
-		targets.filter((target) => target.status === status);
-	const failing = of("failing");
-	const late = of("late");
-	const pending = of("never_ran").length + input.missingTargets;
-	const successes = cursors.map((cursor) => cursor.lastSuccessAt);
-	const complete = input.missingTargets === 0 && !successes.includes(null);
-	// A mais antiga: até ali, tudo foi consultado.
-	const oldest = complete ? earliest(successes) : null;
-	const since = earliest([
-		...failing.map((target) => target.since),
-		...late.map((target) => target.since),
-		...problems.map((problem) => problem.foundAt),
-	]);
+	const broken = targets.flatMap(({ cursor, status, since }): Broken[] =>
+		since
+			? [
+					{
+						cursor,
+						since,
+						// O atraso já tem a tolerância embutida no horário em que começa.
+						alarmsAt: status === "late" ? since : afterTolerance(source, since),
+					},
+				]
+			: [],
+	);
+	const failing = targets.filter((target) => target.status === "failing");
+	const late = broken.length - failing.length;
+	const pending =
+		total - targets.filter(({ cursor }) => cursor.lastSuccessAt).length;
+	const causes = causesOf(input, broken, now);
 
 	const details: string[] = [];
+	if (input.unlisted) {
+		details.push(
+			"O Rito não conseguiu saber quais OABs e processos consultar. Pode faltar algum.",
+		);
+	}
 	if (failing.length > 0) {
 		details.push(
 			`${failing.length} de ${total} consultas com falha. ${failing[0]?.cursor.lastError ?? ""}`.trim(),
@@ -121,37 +139,127 @@ export function sourceStatus(input: SourceSnapshot, now: Date): SourceStatus {
 	}
 	if (problems.length > 0) {
 		details.push(
-			`${problems.length} registro(s) que o Rito não conseguiu ler. Confira no site do tribunal.`,
+			`${problems.length} registro(s) para conferir à mão no site do tribunal.`,
 		);
 	}
-	if (late.length > 0) {
-		details.push(`${late.length} de ${total} consultas atrasadas.`);
+	if (late > 0) details.push(`${late} de ${total} consultas atrasadas.`);
+	const waiting = targets.filter(({ status }) => status === "never_ran");
+	const unread = waiting.length + input.missingTargets;
+	if (unread > 0) {
+		details.push(`${unread} de ${total} ainda não consultadas.`);
 	}
-	if (pending > 0) {
-		details.push(`${pending} de ${total} ainda não consultadas.`);
+	const withoutOab = source === "djen" && input.coverage !== "oab";
+	if (total === 0) {
+		details.push(
+			source === "djen"
+				? "Nada para consultar: cadastre a OAB ou um processo."
+				: "Nenhum processo monitorado em tribunal que está no DataJud.",
+		);
+	} else if (withoutOab) {
+		details.push(
+			"Nenhuma OAB cadastrada: só os processos cadastrados são consultados, e publicação de outro processo não aparece.",
+		);
 	}
-	if (source === "datajud") details.push(datajudAge(input.snapshots, now));
+	const skipped = cursors.reduce((sum, cursor) => sum + cursor.skipped, 0);
+	if (skipped > 0) {
+		details.push(
+			`${skipped} publicação(ões) de OAB com número parecido e outro nome ficaram de fora. Confira se o nome cadastrado na OAB está certo.`,
+		);
+	}
+	if (source === "datajud" && total > 0) {
+		details.push(datajudAge(input.snapshots, now));
+	}
 
 	const status: Status =
-		failing.length > 0 || problems.length > 0
+		input.unlisted || failing.length > 0 || problems.length > 0
 			? "failing"
-			: late.length > 0
+			: late > 0
 				? "late"
-				: pending > 0
+				: pending > 0 || total === 0 || withoutOab
 					? "never_ran"
 					: "ok";
-	const waited = since ? now.getTime() - since.getTime() : 0;
 	return {
 		source,
 		status,
-		lastSuccessAt: oldest?.toISOString() ?? null,
+		// A mais antiga: até ali, tudo foi consultado.
+		lastSuccessAt:
+			pending === 0
+				? (earliest(
+						cursors.map((cursor) => cursor.lastSuccessAt),
+					)?.toISOString() ?? null)
+				: null,
 		detail: details.join(" ") || null,
-		since,
-		settled: status === "ok",
-		// O atraso já tem a tolerância embutida no horário em que começa.
-		alarming:
-			late.length > 0 || (since !== null && waited >= ALERT_AFTER_MS[source]),
+		causes,
+		settled: causes.length === 0 && pending === 0,
 	};
+}
+
+const afterTolerance = (source: AutomaticSource, since: Date) =>
+	new Date(since.getTime() + ALERT_AFTER_MS[source]);
+
+function causesOf(
+	{ source, cursors, problems, unlisted }: SourceSnapshot,
+	broken: readonly Broken[],
+	now: Date,
+): Cause[] {
+	const causes: Cause[] = [];
+	const add = (
+		cause: AlertCause,
+		items: readonly { since: Date; alarmsAt: Date }[],
+	) => {
+		const since = earliest(items.map((item) => item.since));
+		if (since) {
+			causes.push({ cause, since, alarmsAt: items.map((i) => i.alarmsAt) });
+		}
+	};
+	const everything = totalFailure(cursors, broken);
+	if (everything) add("all", [everything]);
+	const ofKind = (kind: Cursor["targetKind"]) =>
+		broken.filter(({ cursor }) => cursor.targetKind === kind);
+	add("oab", ofKind("oab"));
+	if (unlisted) {
+		add("unlisted", [{ since: now, alarmsAt: afterTolerance(source, now) }]);
+	}
+	add("partial", ofKind("proceeding"));
+	add(
+		"to_check",
+		problems.map(({ foundAt }) => ({
+			since: foundAt,
+			alarmsAt: afterTolerance(source, foundAt),
+		})),
+	);
+	return causes;
+}
+
+/**
+ * A fonte inteira parou: todos os alvos estão mal, ou a fonte está fora do ar e nenhuma consulta deu certo
+ * desde então. O segundo caso percebe a queda antes de chegar a hora de consultar todos. Um processo sozinho com
+ * erro 500 não basta.
+ */
+function totalFailure(
+	cursors: readonly Cursor[],
+	broken: readonly Broken[],
+): Broken | null {
+	const candidates: Broken[] = [];
+	const bySince = broken.toSorted((a, b) => +a.since - +b.since);
+	const last = bySince.at(-1);
+	// Com um alvo só, falha que é dele diz mais do que "tudo parou".
+	const several = cursors.length > 1 || last?.cursor.outage === true;
+	if (last && several && broken.length === cursors.length) {
+		candidates.push(last);
+	}
+	const newestSuccess = Math.max(
+		0,
+		...cursors.map((cursor) => cursor.lastSuccessAt?.getTime() ?? 0),
+	);
+	const down = bySince.filter(
+		({ cursor, since }) => cursor.outage && since.getTime() > newestSuccess,
+	);
+	const [first] = down;
+	if (first && (down.length > 1 || first.cursor.targetKind === "oab")) {
+		candidates.push(first);
+	}
+	return candidates.toSorted((a, b) => +a.since - +b.since)[0] ?? null;
 }
 
 function datajudAge(snapshots: readonly Snapshot[], now: Date): string {

@@ -1,4 +1,4 @@
-import type { TenantSummary } from "@rito/contracts";
+import type { FailedTask, SystemApi, TenantSummary } from "@rito/contracts";
 import { drainOutbox, pruneOutbox } from "@rito/db";
 import {
 	type EventEnvelope,
@@ -24,7 +24,9 @@ interface JobPayload {
 	payload: Record<string, unknown>;
 }
 
-const DEAD_LETTER = "dead-letter";
+/** Trabalho que falhou de vez fica guardado por 60 dias, para alguém ver e tentar de novo. */
+const KEEP_FAILED_SECONDS = 60 * 24 * 60 * 60;
+const KEEP_DONE_SECONDS = 7 * 24 * 60 * 60;
 const OUTBOX_INTERVAL_MS = 1_000;
 const PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
@@ -37,7 +39,7 @@ const eventQueueName = (module: string, handler: string) =>
  * Filas em cima do próprio PostgreSQL: rotinas com horário, trabalhos avulsos e entrega de eventos.
  * Cada assinante tem sua fila, então a falha de um não segura os outros.
  */
-export class JobRuntime {
+export class JobRuntime implements SystemApi {
 	readonly #boss: PgBoss;
 	readonly #pool: Pool;
 	readonly #logger: Logger;
@@ -81,9 +83,6 @@ export class JobRuntime {
 	): Promise<void> {
 		this.#modules = modules;
 		await this.#boss.start();
-		await this.#boss.createQueue(DEAD_LETTER, {
-			retentionSeconds: 60 * 24 * 60 * 60,
-		});
 		for (const module of modules) {
 			for (const job of module.jobs ?? []) {
 				await this.#startJob(module.name, job, listTenants);
@@ -114,10 +113,56 @@ export class JobRuntime {
 		return this.#draining;
 	}
 
-	/** Trabalhos que esgotaram as tentativas e precisam de atenção. */
-	async deadLetters(): Promise<number> {
-		const [stats] = await this.#boss.getQueueStats(DEAD_LETTER);
-		return stats?.queuedCount ?? 0;
+	/**
+	 * O que esgotou as tentativas neste escritório. Evento perdido sempre conta; rotina com horário só conta
+	 * enquanto não houver uma execução boa depois da falha.
+	 */
+	async listFailedTasks(ctx: RequestContext): Promise<FailedTask[]> {
+		const { rows } = await this.#pool.query<{
+			id: string;
+			name: string;
+			completed_on: Date;
+		}>(
+			`select j.id, j.name, j.completed_on
+			   from pgboss.job j
+			  where j.state = 'failed'
+			    and (j.name like 'event.%' or j.name like 'job.%')
+			    and j.data->>'tenantId' = $1
+			    and (j.name like 'event.%' or not exists (
+			          select 1 from pgboss.job later
+			           where later.name = j.name and later.state = 'completed'
+			             and later.data->>'tenantId' = $1
+			             and later.completed_on > j.completed_on))
+			  order by j.completed_on desc limit 200`,
+			[ctx.tenantId],
+		);
+		return rows.map((row) => {
+			const [, module = "", ...task] = row.name.split(".");
+			return {
+				id: row.id,
+				module,
+				task: task.join("."),
+				failedAt: row.completed_on.toISOString(),
+			};
+		});
+	}
+
+	/** Coloca de novo na fila tudo o que falhou neste escritório. Quem trata evento é idempotente. */
+	async retryFailedTasks(ctx: RequestContext): Promise<number> {
+		const failed = await this.listFailedTasks(ctx);
+		for (const { id, module, task } of failed) {
+			const kind = this.#isEventTask(module, task) ? "event" : "job";
+			await this.#boss.retry(`${kind}.${module}.${task}`, id);
+		}
+		return failed.length;
+	}
+
+	#isEventTask(module: string, task: string): boolean {
+		return this.#modules.some(
+			({ name, subscriptions }) =>
+				name === module &&
+				(subscriptions ?? []).some(({ handler }) => handler === task),
+		);
 	}
 
 	async #startJob(
@@ -132,11 +177,11 @@ export class JobRuntime {
 			retryLimit: job.retryLimit ?? 3,
 			retryBackoff: true,
 			expireInSeconds: job.timeoutSeconds ?? 900,
-			deadLetter: DEAD_LETTER,
+			deleteAfterSeconds: KEEP_DONE_SECONDS,
 		});
 		await this.#boss.work<JobPayload>(
 			name,
-			{ localConcurrency: job.concurrency ?? 1 },
+			{ localConcurrency: job.concurrency ?? 1, burstWhenBatchFull: true },
 			async ([item]) => {
 				if (!item) return;
 				const ctx = systemContext(item.data.tenantId, `${module}.${job.name}`);
@@ -169,9 +214,11 @@ export class JobRuntime {
 			retryBackoff: true,
 			retryDelay: 5,
 			retryDelayMax: 3600,
-			deadLetter: DEAD_LETTER,
+			deleteAfterSeconds: KEEP_FAILED_SECONDS,
 		});
-		await this.#boss.work<EventEnvelope>(name, async ([item]) => {
+		// Sem a rajada, a fila trata um evento a cada 2 s e a primeira leitura do DJEN leva horas.
+		const options = { burstWhenBatchFull: true };
+		await this.#boss.work<EventEnvelope>(name, options, async ([item]) => {
 			if (!item) return;
 			const event = item.data;
 			const ctx: RequestContext = {

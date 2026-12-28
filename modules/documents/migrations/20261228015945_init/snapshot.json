@@ -2,7 +2,7 @@
   "type": "base",
   "version": "10",
   "dialect": "postgres",
-  "id": "a8209ab0-bdfe-4cf1-b3b7-a88471c71e20",
+  "id": "a7bb0157-d3d3-4334-b288-8d65325dc8de",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -770,6 +770,19 @@
     {
       "schema": "documents",
       "table": "document_versions",
+      "name": "hidden",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
       "name": "note",
       "type": "text",
       "typeSchema": null,
@@ -875,6 +888,19 @@
       "schema": "documents",
       "table": "documents",
       "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "agent_title",
       "type": "text",
       "typeSchema": null,
       "notNull": true,
@@ -1173,6 +1199,19 @@
     {
       "schema": "documents",
       "table": "files",
+      "name": "stored_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
       "name": "deleted_at",
       "type": "timestamp with time zone",
       "typeSchema": null,
@@ -1188,6 +1227,19 @@
       "table": "files",
       "name": "deleted_by_user_id",
       "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "purged_at",
+      "type": "timestamp with time zone",
       "typeSchema": null,
       "notNull": false,
       "dimensions": 0,

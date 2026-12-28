@@ -14,17 +14,30 @@ import {
 	notFound,
 	type RequestContext,
 } from "@rito/module-kit";
-import { and, asc, desc, eq, gt, isNull, lte } from "drizzle-orm";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gt,
+	isNotNull,
+	isNull,
+	lte,
+	or,
+} from "drizzle-orm";
 import { files } from "../persistence/schema.ts";
 import type { FileStorage } from "../storage/storage.ts";
 import { newObjectKey } from "../storage/storage.ts";
 import { stripControl } from "./content.ts";
 import { detectFileType } from "./file-type.ts";
-import { assertLinks, type DocumentsDeps } from "./links.ts";
+import { assertLinks, type DocumentsDeps, withLinkNames } from "./links.ts";
+import { matchesText } from "./search.ts";
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 /** Tempo para se arrepender de uma exclusão. */
 const KEEP_DELETED_MS = 30 * 24 * 60 * 60 * 1000;
+/** Bem mais que o envio mais demorado. Depois disso, registro pendente é de envio que caiu. */
+const PENDING_UPLOAD_MS = 24 * 60 * 60 * 1000;
 const PURGE_BATCH = 200;
 
 export interface FileView {
@@ -112,6 +125,7 @@ export function createFileService(input: {
 		async list(
 			ctx: RequestContext,
 			filter: {
+				query?: string;
 				caseId?: string;
 				clientId?: string;
 				page: number;
@@ -120,11 +134,12 @@ export function createFileService(input: {
 		) {
 			assertHuman(ctx, "file.list");
 			const where = and(
-				isNull(files.deletedAt),
+				isAvailable,
+				filter.query ? matchesText(files.name, filter.query) : undefined,
 				filter.caseId ? eq(files.caseId, filter.caseId) : undefined,
 				filter.clientId ? eq(files.clientId, filter.clientId) : undefined,
 			);
-			return run(ctx, async ({ tx }) => ({
+			const found = await run(ctx, async ({ tx }) => ({
 				items: (
 					await tx
 						.select()
@@ -138,6 +153,10 @@ export function createFileService(input: {
 				page: filter.page,
 				pageSize: filter.pageSize,
 			}));
+			return {
+				...found,
+				items: await withLinkNames(deps, ctx, logger, found.items),
+			};
 		},
 
 		async upload(
@@ -175,42 +194,51 @@ export function createFileService(input: {
 					file.close(),
 				);
 				const storageKey = newObjectKey(ctx.tenantId);
-				await onStorage(() =>
-					storage.put(storageKey, { path, size, mediaType }),
-				);
+				// A chave é gravada antes do envio. Se o servidor cair no meio, `purgeDeleted` acha os bytes.
+				const id = await run(ctx, async ({ tx }) => {
+					const [row] = await tx
+						.insert(files)
+						.values({
+							tenantId: ctx.tenantId,
+							caseId,
+							clientId,
+							name,
+							mediaType,
+							sizeBytes: size,
+							sha256,
+							storageKey,
+							uploadedByUserId: userId,
+						})
+						.returning({ id: files.id });
+					if (!row) throw new Error("file insert failed");
+					return row.id;
+				});
 				try {
+					await onStorage(() =>
+						storage.put(storageKey, { path, size, mediaType }),
+					);
 					return await run(ctx, async ({ tx, audit }) => {
 						const [row] = await tx
-							.insert(files)
-							.values({
-								tenantId: ctx.tenantId,
-								caseId,
-								clientId,
-								name,
-								mediaType,
-								sizeBytes: size,
-								sha256,
-								storageKey,
-								uploadedByUserId: userId,
-							})
+							.update(files)
+							.set({ storedAt: now() })
+							.where(and(eq(files.id, id), isNull(files.storedAt)))
 							.returning();
-						if (!row) throw new Error("file insert failed");
+						if (!row) throw new Error("pending file not found");
 						await audit({
 							action: "file.uploaded",
 							entityType: "file",
-							entityId: row.id,
+							entityId: id,
 							summary: "Arquivo anexado.",
 						});
 						return toView(row);
 					});
 				} catch (error) {
-					// Sem o registro no banco ninguém acharia estes bytes de novo.
 					await storage
 						.delete(storageKey)
 						.catch((cleanup) =>
 							logger.error(
-								{ err: cleanup, storageKey },
-								"orphan file left in storage",
+								{ err: cleanup, fileId: id },
+								"failed upload left for the purge job",
 							),
 						);
 					throw error;
@@ -254,8 +282,8 @@ export function createFileService(input: {
 		},
 
 		/**
-		 * Apaga os bytes do que foi excluído há mais de 30 dias. O registro fica, marcado com `purgedAt`. Se
-		 * cair no meio, a próxima vez apaga de novo sem efeito e só então marca.
+		 * Apaga os bytes do que foi excluído há mais de 30 dias, cujo registro fica marcado com `purgedAt`, e
+		 * de envio que caiu no meio, cujo registro some. Se cair aqui, a próxima vez apaga de novo sem efeito.
 		 */
 		async purgeDeleted(ctx: RequestContext): Promise<void> {
 			assertNotAgent(ctx, "file.purge");
@@ -264,25 +292,30 @@ export function createFileService(input: {
 				logger.warn("deleted files not purged: no storage configured");
 				return;
 			}
-			const before = new Date(now().getTime() - KEEP_DELETED_MS);
+			const ago = (ms: number) => new Date(now().getTime() - ms);
+			const expired = or(
+				and(isNull(files.purgedAt), lte(files.deletedAt, ago(KEEP_DELETED_MS))),
+				and(
+					isNull(files.storedAt),
+					lte(files.createdAt, ago(PENDING_UPLOAD_MS)),
+				),
+			);
 			let failed = 0;
 			let last: string | undefined;
 			while (true) {
 				const batch = await run(ctx, ({ tx }) =>
 					tx
-						.select({ id: files.id, storageKey: files.storageKey })
+						.select({
+							id: files.id,
+							storageKey: files.storageKey,
+							storedAt: files.storedAt,
+						})
 						.from(files)
-						.where(
-							and(
-								isNull(files.purgedAt),
-								lte(files.deletedAt, before),
-								last ? gt(files.id, last) : undefined,
-							),
-						)
+						.where(and(expired, last ? gt(files.id, last) : undefined))
 						.orderBy(asc(files.id))
 						.limit(PURGE_BATCH),
 				);
-				for (const { id, storageKey } of batch) {
+				for (const { id, storageKey, storedAt } of batch) {
 					last = id;
 					try {
 						await storage.delete(storageKey);
@@ -292,6 +325,12 @@ export function createFileService(input: {
 						continue;
 					}
 					await run(ctx, async ({ tx, audit }) => {
+						if (!storedAt) {
+							await tx
+								.delete(files)
+								.where(and(eq(files.id, id), isNull(files.storedAt)));
+							return;
+						}
 						const marked = await tx
 							.update(files)
 							.set({ purgedAt: now() })
@@ -316,7 +355,8 @@ export function createFileService(input: {
 	};
 }
 
-const isActive = (id: string) => and(eq(files.id, id), isNull(files.deletedAt));
+const isAvailable = and(isNotNull(files.storedAt), isNull(files.deletedAt));
+const isActive = (id: string) => and(eq(files.id, id), isAvailable);
 
 /** Só para mostrar e sugerir no download; nunca vira caminho. */
 export function safeFileName(name: string): string {

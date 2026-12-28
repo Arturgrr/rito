@@ -2,7 +2,7 @@
   "type": "base",
   "version": "10",
   "dialect": "postgres",
-  "id": "6d1db0b9-6ca0-4502-803e-3772f1120cb4",
+  "id": "ec0c2a1e-f169-4102-ba0d-9e6e3ba102f5",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -182,25 +182,6 @@
         "n|col|agenda.appointments.id",
         "e|uniqueness|agenda.appointments.id.tenant_id"
       ]
-    },
-    {
-      "statementType": "create_policy",
-      "statementTarget": [
-        "table",
-        "agenda",
-        "appointments"
-      ],
-      "writes": [
-        "s|pol|agenda.appointments.agent_only_proposes",
-        "n|pol|agenda.appointments.agent_only_proposes",
-        "e|pol|agenda.appointments.agent_only_proposes"
-      ],
-      "reads": [
-        "n|tbl|agenda.appointments",
-        "n|sch|agenda",
-        "n|role|rito_mod_agenda",
-        "e|rls|agenda.appointments"
-      ]
     }
   ],
   "ddl": [
@@ -217,7 +198,7 @@
     {
       "schema": "agenda",
       "name": "appointments",
-      "isRlsEnabled": true,
+      "isRlsEnabled": false,
       "entityType": "tables"
     },
     {
@@ -872,19 +853,6 @@
       "name": "appointments_status_ck",
       "value": "\"status\" in ('proposed', 'scheduled', 'done', 'cancelled')",
       "entityType": "checks"
-    },
-    {
-      "schema": "agenda",
-      "table": "appointments",
-      "name": "agent_only_proposes",
-      "as": "RESTRICTIVE",
-      "for": "INSERT",
-      "roles": [
-        "rito_mod_agenda"
-      ],
-      "using": null,
-      "withCheck": "coalesce(current_setting('app.actor_kind', true), '') in ('user', 'system') or (status = 'proposed' and proposed_by_client_id is not null)",
-      "entityType": "policies"
     }
   ]
 }

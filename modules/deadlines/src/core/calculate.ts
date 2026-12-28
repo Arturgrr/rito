@@ -7,7 +7,7 @@ import {
 	AppError,
 	addDays,
 	type CivilDate,
-	civilDate,
+	plausibleDate,
 	weekday,
 } from "@rito/module-kit";
 import { z } from "zod";
@@ -26,10 +26,10 @@ import { describeDays, fold, formatDate } from "./text.ts";
 
 export const calculationInput = z.object({
 	courtCode,
-	availableOn: civilDate
+	availableOn: plausibleDate
 		.optional()
 		.describe("Disponibilização no DJEN. Informe esta ou `publishedOn`."),
-	publishedOn: civilDate
+	publishedOn: plausibleDate
 		.optional()
 		.describe("Publicação ou intimação. Informe esta ou `availableOn`."),
 	days: z.number().int().min(1).max(3650),
@@ -62,6 +62,16 @@ export interface OfficeClosure {
 }
 
 type RecessMode = "suspends" | "runs";
+
+/** A outra data possível, quando a regra que vale depende do caso. */
+export interface Alternative {
+	dueOn: CivilDate;
+	counting: z.output<typeof countingRule>;
+	recess: RecessMode;
+}
+export interface Computation extends DeadlineComputation {
+	alternative: Alternative | null;
+}
 type Skipped = DeadlineComputation["skipped"];
 
 export function publicationDate(
@@ -85,7 +95,7 @@ export function publicationDate(
 export function calculate(
 	input: CalculationInput,
 	closures: readonly OfficeClosure[] = [],
-): DeadlineComputation {
+): Computation {
 	const { availableOn, days, counting, doubled = false } = input;
 	const informed = input.publishedOn;
 	const from = availableOn ?? informed;
@@ -136,8 +146,11 @@ export function calculate(
 			`Prazo contado em dobro. Sem a dobra, vence em ${formatDate(countIn(mode, days).dueOn)}. A dobra não vale em Juizado Especial nem quando a lei já dá prazo próprio ao órgão (CPC, arts. 180, 183 e 186).`,
 		);
 	}
+	let alternative: Alternative | null = null;
 	if (some(publishedOn, counted.dueOn, inYearEndSuspension)) {
-		const other = countIn(mode === "runs" ? "suspends" : "runs", total);
+		const recess = mode === "runs" ? "suspends" : "runs";
+		const other = countIn(recess, total);
+		alternative = { dueOn: other.dueOn, counting, recess };
 		const [running, suspended] =
 			mode === "runs" ? [counted, other] : [other, counted];
 		const missing = missingYears(calendar.court, from, suspended.dueOn);
@@ -161,7 +174,45 @@ export function calculate(
 		warnings,
 		officialCalendar:
 			missingYears(calendar.court, from, counted.dueOn).length === 0,
+		alternative,
 	};
+}
+
+/**
+ * Último dia para um ato que precisa vir `days` dias antes de um evento. Contando para trás, o dia não
+ * útil é que adianta a data: aqui todo dia duvidoso conta como fechado.
+ */
+export function dateBefore(
+	input: {
+		courtCode: string;
+		eventOn: CivilDate;
+		days: number;
+		counting: z.output<typeof countingRule>;
+	},
+	closures: readonly OfficeClosure[] = [],
+): CivilDate {
+	const { courtCode: court, eventOn, days, counting } = input;
+	const calendar = createCalendar(court, "suspends", closures);
+	const isOpen = (date: CivilDate) =>
+		!calendar.closed(date) &&
+		!calendar.suspended(date) &&
+		courtDays(court, date).length === 0 &&
+		!usualCourtClosure(date) &&
+		!closures.some(
+			({ startsOn, endsOn }) => startsOn <= date && date <= endsOn,
+		);
+	const previousOpen = (from: CivilDate) => {
+		let date = from;
+		while (!isOpen(date)) date = addDays(date, -1);
+		return date;
+	};
+	if (counting === "calendar_days")
+		return previousOpen(addDays(eventOn, -days));
+	let date = eventOn;
+	for (let counted = 0; counted < days; counted++) {
+		date = previousOpen(addDays(date, -1));
+	}
+	return date;
 }
 
 // --- Calendário efetivo -----------------------------------------------------------------------

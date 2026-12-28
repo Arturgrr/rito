@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { parseNotice } from "./notice-parser.ts";
-import { proposalsFor } from "./notice-proposals.ts";
+import { parseNotice as parse } from "./notice-parser.ts";
+import { type Proposal, proposalsFor } from "./notice-proposals.ts";
 
+const parseNotice = (text: string) => parse(text, "", "2027-03-01");
 const terms = (text: string) =>
 	parseNotice(text).findings.map((finding) => [
 		finding.kind,
@@ -91,6 +92,7 @@ describe("não confunde outros números com prazo", () => {
 		"Condeno ao pagamento de 10 dias-multa.",
 		"pena de 30 dias de detenção",
 		"Audiência às 14 horas na sala 3.",
+		"Tomar ciência da sentença de ID a1b2c3d e do despacho de ID 9f8e15d.",
 		"Processo 5001234-56.2026.8.13.0024, art. 5 da lei.",
 	])("%s", (text) => {
 		expect(terms(text)).toEqual([]);
@@ -104,14 +106,15 @@ describe("não confunde outros números com prazo", () => {
 });
 
 test("texto hostil não trava a leitura", () => {
-	const started = Date.now();
+	// Tempo de processador, não de relógio: com a máquina ocupada o relógio reprova à toa.
+	const started = process.cpuUsage();
 	parseNotice("<".repeat(100_000));
 	parseNotice(`prazo ${"de ".repeat(60_000)}`);
 	parseNotice(`${"vinte e ".repeat(25_000)}dias`);
 	parseNotice(`15 (${" ".repeat(150_000)}`);
 	parseNotice("<style>".repeat(28_000));
 	parseNotice("&#1;".repeat(50_000));
-	expect(Date.now() - started).toBeLessThan(3000);
+	expect(process.cpuUsage(started).user / 1000).toBeLessThan(3000);
 });
 
 describe("propostas", () => {
@@ -128,6 +131,13 @@ describe("propostas", () => {
 	const propose = (text: string, more = {}, criminalCase = false) =>
 		proposalsFor(notice(text, more), { criminalCase, closures: [] });
 
+	/** O que a tela mostra: os avisos do texto e os da conta. */
+	const warningsOf = (proposal: Proposal | undefined) =>
+		[
+			...(proposal?.warnings ?? []),
+			...(proposal?.calculation?.result.warnings ?? []),
+		].join(" ");
+
 	test("cível: dias úteis, com aviso de que o texto não diz", () => {
 		// 3, 4, 5 / 8 a 12 / 15 a 19 / 22 e 23
 		const [proposal] = propose("no prazo de 15 dias, apresentar contestação");
@@ -135,7 +145,7 @@ describe("propostas", () => {
 			title: "Contestação: 15 dias úteis",
 			dueOn: "2027-03-23",
 		});
-		expect(proposal?.warnings.join(" ")).toContain("Contei em dias úteis");
+		expect(warningsOf(proposal)).toContain("Contei em dias úteis");
 	});
 
 	test("matéria penal: dias corridos, com a outra data no aviso", () => {
@@ -146,7 +156,7 @@ describe("propostas", () => {
 			propose("medida da Lei Maria da Penha. Prazo de 15 dias.")[0],
 		]) {
 			expect(proposal?.dueOn).toBe("2027-03-17");
-			expect(proposal?.warnings.join(" ")).toContain("23/03/2027");
+			expect(warningsOf(proposal)).toContain("23/03/2027");
 		}
 	});
 
@@ -156,7 +166,7 @@ describe("propostas", () => {
 		expect(proposal).toMatchObject({
 			title: "Analisar publicação (Intimação)",
 			dueOn: "2027-03-03",
-			calculation: null,
+			calculation: { term: { kind: "provisional" } },
 		});
 		expect(propose("")).toHaveLength(1);
 	});
@@ -178,7 +188,7 @@ describe("propostas", () => {
 	test("sem dizer o tipo de dia, mostra também a data em dias corridos", () => {
 		// 3/03 + 29 = 1/04 (quinta); a Semana Santa acabou em 26/03
 		const [proposal] = propose("pagamento do acordo em 30 dias");
-		expect(proposal?.warnings.join(" ")).toContain("vence em 01/04/2027");
+		expect(warningsOf(proposal)).toContain("vence em 01/04/2027");
 	});
 
 	test("a data provisória não espera o fim do recesso", () => {
@@ -198,7 +208,8 @@ describe("propostas", () => {
 		[48, "2027-03-04", "2027-03-08"],
 		// Publicação quinta 04/03: 72 h acabam no domingo; o último dia útil antes é sexta
 		[72, "2027-03-03", "2027-03-05"],
-		[2, "2027-03-01", "2027-03-03"],
+		// Menos de um dia: vence no dia da publicação
+		[2, "2027-03-01", "2027-03-02"],
 	])("%i horas, disponível em %s", (hours, availableOn, dueOn) => {
 		const [proposal] = propose(`no prazo de ${hours} horas`, {
 			availableOn,
@@ -206,20 +217,20 @@ describe("propostas", () => {
 			publishedOn: "2027-12-31",
 		});
 		expect(proposal?.dueOn).toBe(dueOn);
-		expect(proposal?.warnings.join(" ")).toContain("minuto a minuto");
+		expect(warningsOf(proposal)).toContain("minuto a minuto");
 	});
 
 	test("republicação avisa que o prazo anterior continua como está", () => {
 		const [proposal] = propose("no prazo de 5 dias", {
 			republicationOf: "0197f3f0-0000-7000-8000-000000000001",
 		});
-		expect(proposal?.warnings.join(" ")).toContain("Republicação");
+		expect(warningsOf(proposal)).toContain("Republicação");
 	});
 
 	test("data antiga no texto não vira prazo vencido", () => {
 		const [proposal] = propose("contrato válido até 10/01/2020");
 		expect(proposal?.title).toContain("Analisar publicação");
-		expect(proposal?.warnings.join(" ")).toContain("10/01/2020");
+		expect(warningsOf(proposal)).toContain("10/01/2020");
 	});
 
 	test("publicação informada antes da calculada: usa a mais cedo", () => {
@@ -229,5 +240,75 @@ describe("propostas", () => {
 			publishedOn: "2026-12-07",
 		});
 		expect(proposal?.dueOn).toBe("2026-12-15");
+	});
+
+	test("penal com 'dias úteis' no texto: usa a mais cedo e mostra as duas", () => {
+		const [proposal] = propose("Recurso no prazo de 15 dias úteis.", {
+			court: "1ª Vara Criminal",
+		});
+		expect(proposal?.dueOn).toBe("2027-03-17");
+		expect(proposal?.calculation?.result.alternative).toMatchObject({
+			dueOn: "2027-03-23",
+			counting: "business_days",
+		});
+		expect(warningsOf(proposal)).toContain("mas o texto diz dias úteis");
+		expect(warningsOf(proposal)).toContain("em dias úteis, em 23/03/2027");
+	});
+
+	test.each([
+		"Recebo a denúncia.",
+		"Cite-se o acusado para resposta à acusação.",
+		"Habeas corpus denegado.",
+		"Sentenciado em regime fechado.",
+		"Réu preso.",
+		"Deferida medida protetiva.",
+		"Vara de Tóxicos.",
+		"Violência contra a mulher.",
+		"Execução da pena.",
+		"Vara de Execuções Penais.",
+	])("sinal penal: %s", (sign) => {
+		const [proposal] = propose(`${sign} Prazo de 15 dias.`);
+		expect(proposal?.dueOn).toBe("2027-03-17");
+	});
+
+	test.each([
+		"Impugne o preço da avaliação.",
+		"Execução de título extrajudicial.",
+		"Vara de Execuções Fiscais.",
+		"Cláusula penal do contrato.",
+	])("não é sinal penal: %s", (text) => {
+		const [proposal] = propose(`${text} Prazo de 15 dias.`);
+		expect(proposal?.dueOn).toBe("2027-03-23");
+	});
+
+	test("contradição com a unidade dentro do parêntese: usa o menor e avisa", () => {
+		const [proposal] = propose("no prazo de 5 (dez dias)");
+		expect(proposal?.dueOn).toBe("2027-03-09");
+		expect(warningsOf(proposal)).toContain("não batem");
+	});
+
+	test("prazo antes da audiência: conta para trás, ou fica provisório sem a data", () => {
+		// Até 18/03: 17, 16, 15, 12 e 11
+		const [known] = propose(
+			"Rol de testemunhas em até 5 dias úteis antes da audiência designada para 18/03/2027.",
+		);
+		expect(known).toMatchObject({ dueOn: "2027-03-11", calculation: null });
+		const [late] = propose(
+			"Quesitos em 10 dias antes da perícia designada para 08/03/2027.",
+		);
+		expect(late?.dueOn).toBe("2027-03-03");
+		expect(warningsOf(late)).toContain("Trate como urgente");
+		const [unknown] = propose("Quesitos até 10 dias antes da perícia.");
+		expect(unknown?.dueOn).toBe("2027-03-03");
+		expect(warningsOf(unknown)).toContain("não achou a data dele");
+	});
+
+	test("sem saber a área do caso: supõe a data mais cedo", () => {
+		const [proposal] = proposalsFor(notice("Prazo de 15 dias úteis."), {
+			criminalCase: null,
+			closures: [],
+		});
+		expect(proposal?.dueOn).toBe("2027-03-17");
+		expect(warningsOf(proposal)).toContain("Não consegui consultar o caso");
 	});
 });

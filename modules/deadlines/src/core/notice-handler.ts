@@ -1,24 +1,27 @@
 import {
 	type CasesApi,
 	noticeChanged,
+	noticeLinked,
 	noticeReceived,
 	proceedingRegistered,
 } from "@rito/contracts";
 import type { ModuleDb, Transaction } from "@rito/db";
 import {
+	type JobQueue,
 	type Logger,
 	type RequestContext,
 	type Subscription,
 	subscribe,
 } from "@rito/module-kit";
-import { and, asc, eq, sql } from "drizzle-orm";
-import { deadlineHistory, deadlines } from "../persistence/schema.ts";
-import { loadClosures } from "./closure-service.ts";
-import { moveTasks, publishChange } from "./deadline-service.ts";
+import { eq } from "drizzle-orm";
+import { deadlines } from "../persistence/schema.ts";
+import { RECHECK_CASES, type SyncCases } from "./case-sync.ts";
+import { loadClosures } from "./closure-store.ts";
 import {
 	applyNoticeChange,
 	insertProposal,
 	lockNotice,
+	updateNotice,
 } from "./notice-changes.ts";
 import { type NoticeInput, proposalsFor } from "./notice-proposals.ts";
 
@@ -26,8 +29,10 @@ export function noticeSubscriptions(input: {
 	db: ModuleDb;
 	cases: CasesApi;
 	logger: Logger;
+	jobs: JobQueue;
+	syncCases: SyncCases;
 }): Subscription[] {
-	const { db, cases, logger } = input;
+	const { db, cases, logger, jobs, syncCases } = input;
 
 	/** O módulo de casos fora do ar não pode atrasar o prazo: segue sem o caso e avisa. */
 	async function findCase(
@@ -44,27 +49,36 @@ export function noticeSubscriptions(input: {
 			return { caseId, criminal: found?.area === "criminal", failed: false };
 		} catch (error) {
 			logger.error({ err: error }, "case lookup failed for notice");
-			return { caseId: notice.caseId, criminal: false, failed: true };
+			return { caseId: notice.caseId, criminal: null, failed: true };
 		}
 	}
 
-	async function propose(
+	const propose = async (
 		tx: Transaction,
 		notice: NoticeInput,
-		found: { criminal: boolean; failed: boolean },
-	) {
-		const proposals = proposalsFor(notice, {
+		found: { criminal: boolean | null },
+	) =>
+		proposalsFor(notice, {
 			criminalCase: found.criminal,
 			closures: await loadClosures(tx, notice.courtCode),
 		});
-		if (!found.failed) return proposals;
-		return proposals.map((proposal) => ({
-			...proposal,
-			warnings: [
-				...proposal.warnings,
-				"Não consegui consultar o caso deste processo. Confira se é matéria penal, em que o prazo corre em dias corridos e vence antes.",
-			],
-		}));
+
+	/** Roda depois de gravar, e também quando o evento é repetido. */
+	async function recheck(
+		ctx: RequestContext,
+		noticeId: string,
+		found: { failed: boolean },
+	) {
+		if (found.failed) {
+			await jobs.enqueue(
+				ctx,
+				RECHECK_CASES,
+				{},
+				{ startAfterSeconds: 60, singletonKey: "cases-unavailable" },
+			);
+			return;
+		}
+		await syncCases(ctx, eq(deadlines.noticeId, noticeId));
 	}
 
 	return [
@@ -73,15 +87,17 @@ export function noticeSubscriptions(input: {
 			const found = await findCase(ctx, notice);
 			await db.runOnce(ctx, event, "propose-deadlines", async (uow) => {
 				// A mesma publicação em outro evento não pode duplicar nem mexer no que já foi decidido.
-				if ((await lockNotice(uow, notice.noticeId)).length > 0) return;
+				const state = await lockNotice(ctx, uow, notice.noticeId);
+				if (state.proposedAt) return;
+				await updateNotice(uow, state, { proposedAt: new Date() });
 				for (const proposal of await propose(uow.tx, notice, found)) {
 					await insertProposal(ctx, uow, notice, {
 						proposal,
-						caseId: found.caseId,
-						changedAt: null,
+						caseId: state.linkedAt ? state.linkedCaseId : found.caseId,
 					});
 				}
 			});
+			await recheck(ctx, notice.noticeId, found);
 		}),
 
 		subscribe(noticeChanged, "apply-notice-change", async (ctx, event) => {
@@ -96,49 +112,28 @@ export function noticeSubscriptions(input: {
 					found,
 				}),
 			);
+			await recheck(ctx, notice.noticeId, found);
 		}),
 
 		// Liga a publicação que chegou antes do cadastro do processo, e acompanha o processo que uma pessoa
 		// mudou de caso. Também é o que esconde do agente o prazo de um processo que se descobre sigiloso.
-		subscribe(proceedingRegistered, "link-proceeding", async (ctx, event) => {
-			const { cnjNumber } = event.payload;
-			// Pergunta o caso de agora: dois eventos fora de ordem não podem devolver o prazo ao caso antigo.
-			const current = await cases.findProceedingByCnj(ctx, cnjNumber);
-			const caseId = current?.caseId ?? event.payload.caseId;
-			await db.runOnce(ctx, event, "link-proceeding", async (uow) => {
-				const { tx } = uow;
-				const rows = await tx
-					.select()
-					.from(deadlines)
-					.where(
-						and(
-							eq(deadlines.cnjNumber, cnjNumber),
-							eq(deadlines.caseSetByPerson, false),
-							sql`${deadlines.caseId} is distinct from ${caseId}`,
-						),
-					)
-					.orderBy(asc(deadlines.id))
-					.for("update");
-				for (const row of rows) {
-					const [linked] = await tx
-						.update(deadlines)
-						.set({ caseId, version: row.version + 1 })
-						.where(eq(deadlines.id, row.id))
-						.returning();
-					if (!linked) throw new Error("deadline link failed");
-					await moveTasks(tx, row, caseId);
-					await tx.insert(deadlineHistory).values({
-						tenantId: ctx.tenantId,
-						deadlineId: row.id,
-						action: "case_linked",
-						actorKind: "system",
-						changes: { caseId: { from: row.caseId, to: caseId } },
-					});
-					if (row.status === "proposed" || row.status === "open") {
-						await publishChange(uow, row, linked);
-					}
-				}
-			});
+		// Sem `runOnce`: `syncCases` pergunta o caso de agora, então repetir ou trocar a ordem dá no mesmo.
+		subscribe(proceedingRegistered, "link-proceeding", (ctx, event) =>
+			syncCases(ctx, eq(deadlines.cnjNumber, event.payload.cnjNumber)),
+		),
+
+		subscribe(noticeLinked, "follow-notice-link", async (ctx, event) => {
+			const { noticeId, caseId } = event.payload;
+			// Escolha de uma pessoa vale mais que o número do processo; a automática é só o processo mesmo.
+			if (event.actor.kind === "user") {
+				const linkedAt = new Date(event.occurredAt);
+				await db.runOnce(ctx, event, "follow-notice-link", async (uow) => {
+					const state = await lockNotice(ctx, uow, noticeId);
+					if (state.linkedAt && state.linkedAt > linkedAt) return;
+					await updateNotice(uow, state, { linkedAt, linkedCaseId: caseId });
+				});
+			}
+			await syncCases(ctx, eq(deadlines.noticeId, noticeId), { caseId });
 		}),
 	];
 }

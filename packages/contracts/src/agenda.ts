@@ -39,6 +39,11 @@ const appointmentEvent = z.object({
 	title: z.string(),
 	startsAt: z.iso.datetime({ offset: true }),
 });
+/** Um agente propôs; ninguém confirmou. O título é texto do agente. */
+export const appointmentProposed = defineEvent(
+	"agenda.appointment_proposed",
+	appointmentEvent,
+);
 export const appointmentScheduled = defineEvent(
 	"agenda.appointment_scheduled",
 	appointmentEvent,

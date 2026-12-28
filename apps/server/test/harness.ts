@@ -41,6 +41,7 @@ export async function startServer(
 		publicUrl: PUBLIC_URL,
 		identity,
 		modules,
+		jobs,
 		checkReady: async () => {
 			await database.pool.query("select 1");
 		},

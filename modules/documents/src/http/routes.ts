@@ -2,12 +2,12 @@ import multipart from "@fastify/multipart";
 import { documentStatus } from "@rito/contracts";
 import {
 	AppError,
-	civilDate,
 	ctxOf,
 	errorResponses,
 	idParams,
 	pageOf,
 	pageQuery,
+	plausibleDate,
 } from "@rito/module-kit";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
@@ -21,13 +21,16 @@ import {
 	content,
 	createDocumentBody,
 	documentKind,
-	documentView,
+	documentListItem,
 	documentWithContent,
 	fieldView,
+	fileListItem,
 	fileView,
 	previewView,
 	templateBody,
 	templateView,
+	textPreviewBody,
+	textPreviewView,
 	updateDocumentBody,
 	versionView,
 } from "./schemas.ts";
@@ -72,7 +75,7 @@ export function documentsRoutes(service: {
 						caseId: z.uuid().optional(),
 						clientId: z.uuid().optional(),
 					}),
-					response: { 200: pageOf(documentView), ...errorResponses },
+					response: { 200: pageOf(documentListItem), ...errorResponses },
 				},
 			},
 			(request) => documents.list(ctxOf(request), request.query),
@@ -251,7 +254,7 @@ export function documentsRoutes(service: {
 					summary: "Registra, ou corrige, o protocolo feito fora do Rito",
 					params: idParams,
 					body: z.object({
-						filedOn: civilDate,
+						filedOn: plausibleDate,
 						protocolNumber: z.string().trim().min(1).max(100),
 					}),
 					response: noContent,
@@ -307,6 +310,20 @@ export function documentsRoutes(service: {
 				sendAsAttachment(reply, fileName, DOCX, data.length);
 				return reply.send(data);
 			},
+		);
+
+		app.post(
+			"/preview",
+			{
+				bodyLimit: TEXT_BODY_LIMIT,
+				schema: {
+					operationId: "previewDocumentText",
+					summary: "Prévia de um texto que ainda não foi salvo",
+					body: textPreviewBody,
+					response: { 200: textPreviewView, ...errorResponses },
+				},
+			},
+			(request) => documents.previewText(ctxOf(request), request.body),
 		);
 
 		app.get(
@@ -415,10 +432,11 @@ export function documentsRoutes(service: {
 					operationId: "listFiles",
 					summary: "Arquivos anexados a casos e clientes",
 					querystring: pageQuery.extend({
+						query: z.string().trim().min(1).max(100).optional(),
 						caseId: z.uuid().optional(),
 						clientId: z.uuid().optional(),
 					}),
-					response: { 200: pageOf(fileView), ...errorResponses },
+					response: { 200: pageOf(fileListItem), ...errorResponses },
 				},
 			},
 			(request) => files.list(ctxOf(request), request.query),

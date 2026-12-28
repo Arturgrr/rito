@@ -10,8 +10,8 @@ import type { Clock } from "./clock.ts";
 import { toCourtCode } from "./court-codes.ts";
 import { normalized, storable, toPlainText } from "./plain-text.ts";
 import { RequestSpacer, retryAfterMs } from "./request-spacer.ts";
-import { SourceError } from "./source-error.ts";
-import { hashOf, type UnreadableItem, unreadableItem } from "./unreadable.ts";
+import { isOutage, SourceError, SourcePaused } from "./source-error.ts";
+import { hashOf, type ItemToCheck, unreadableItem } from "./unreadable.ts";
 
 const ENDPOINT = "https://comunicaapi.pje.jus.br/api/v1/comunicacao";
 export const DJEN_PAGE_SIZE = 100;
@@ -51,10 +51,13 @@ export interface CourtCommunication {
 
 export interface DjenPage {
 	items: CourtCommunication[];
-	unreadable: UnreadableItem[];
+	unreadable: ItemToCheck[];
 	/** Registros recebidos, legíveis ou não. */
 	received: number;
-	/** Medido em 27/12/2026: vem igual ao tamanho da página, não ao total. Não serve para saber se acabou. */
+	/**
+	 * Não é o total confiável: medido ao vivo, já veio igual ao tamanho da página e já veio 10000 com 100
+	 * registros. Só serve de alarme quando promete mais do que chegou, abaixo desse teto.
+	 */
 	count: number;
 }
 
@@ -123,7 +126,7 @@ export const isSecret = (text: string, partyNames: readonly string[] = []) =>
 	SECRET.test(normalized(text)) ||
 	partyNames.some((name) => /segredo|sigilo/.test(normalized(name)));
 
-export function readItem(raw: unknown): CourtCommunication | UnreadableItem {
+export function readItem(raw: unknown): CourtCommunication | ItemToCheck {
 	const parsed = rawItem.safeParse(raw);
 	if (!parsed.success) {
 		const fields = parsed.error.issues.map((issue) => issue.path.join("."));
@@ -185,7 +188,7 @@ export function safeLink(link: string | null): string | null {
 	return link && /^https?:\/\//i.test(link) && URL.canParse(link) ? link : null;
 }
 
-function unreadable(raw: unknown, reason: string): UnreadableItem {
+function unreadable(raw: unknown, reason: string): ItemToCheck {
 	const id = z
 		.object({ id: z.union([z.number(), z.string().min(1).max(100)]) })
 		.safeParse(raw);
@@ -205,6 +208,7 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 	const breaker = new CircuitBreaker({
 		service: "O DJEN",
 		cooldownMs: 5 * 60_000,
+		isOutage,
 		now: () => clock.now().getTime(),
 	});
 
@@ -219,7 +223,11 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 			body = await response.text();
 		} catch (cause) {
 			spacer.pause(10_000);
-			throw new SourceError("O DJEN não respondeu.", true, { cause });
+			throw new SourceError("O DJEN não respondeu.", {
+				retryable: true,
+				outage: true,
+				cause,
+			});
 		}
 		if (response.status === 429) {
 			const pause =
@@ -228,15 +236,19 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 			spacer.pause(pause);
 			throw new SourceError(
 				"O DJEN pediu para esperar (limite de consultas).",
-				pause <= MAX_PAUSE_MS,
+				{ retryable: pause <= MAX_PAUSE_MS, outage: true },
 			);
 		}
 		if (!response.ok) {
-			if (response.status >= 500) spacer.pause(10_000);
+			const serverFault = response.status >= 500;
+			if (serverFault) spacer.pause(10_000);
 			throw new SourceError(
 				`O DJEN respondeu com erro (HTTP ${response.status}).`,
-				response.status >= 500,
-				{ httpStatus: response.status },
+				{
+					retryable: serverFault,
+					outage: serverFault,
+					httpStatus: response.status,
+				},
 			);
 		}
 		return readPage(body);
@@ -251,6 +263,11 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 			window: { from: CivilDate; to: CivilDate },
 			page: number,
 		): Promise<DjenPage> {
+			if (breaker.isOpen) {
+				return Promise.reject(
+					new SourcePaused("O DJEN está fora do ar no momento."),
+				);
+			}
 			const query = new URLSearchParams({
 				...("cnjNumber" in filter
 					? { numeroProcesso: filter.cnjNumber }
@@ -279,11 +296,11 @@ function readPage(body: string): DjenPage {
 	try {
 		json = JSON.parse(body);
 	} catch (cause) {
-		throw new SourceError(changed, true, { cause });
+		throw new SourceError(changed, { retryable: true, cause });
 	}
 	const parsed = envelope.safeParse(json);
 	if (!parsed.success) {
-		throw new SourceError(changed, false, { cause: parsed.error });
+		throw new SourceError(changed, { cause: parsed.error });
 	}
 	const page: DjenPage = {
 		items: [],
@@ -298,7 +315,7 @@ function readPage(body: string): DjenPage {
 	}
 	// Um ou outro registro estranho é problema do registro; todos estranhos é o formato que mudou.
 	if (page.received >= 3 && page.items.length === 0) {
-		throw new SourceError(changed, false);
+		throw new SourceError(changed);
 	}
 	return page;
 }

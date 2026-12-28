@@ -12,46 +12,59 @@ export interface OabTarget {
 
 export interface OabQuery {
 	number: string;
-	/** Este número também pode ser de outra pessoa: só vale resultado com nome parecido. */
-	mustMatchName: boolean;
+	/** Só mais uma grafia possível: se o DJEN não a aceitar, as outras bastam. */
+	optional: boolean;
 }
 
+/** `001053-b` e `1053B` são o mesmo registro. */
+const compact = (number: string) =>
+	number
+		.toUpperCase()
+		.replace(/[^\dA-Z]/g, "")
+		.replace(/^0+/, "");
+const digitsOf = (number: string) => compact(number).replace(/\D/g, "");
+
 /**
- * O DJEN compara o número exatamente como o tribunal gravou. Com letra, a forma comum é `1234-B`, mas há
- * tribunal que omite a letra, e aí `1234` pode ser outro advogado. Número curto pode vir com zeros.
+ * O DJEN ignora zero à esquerda na busca, então número só com dígitos pede uma consulta. Com letra, a forma
+ * gravada é `1234-B`, mas há tribunal que omite a letra, e a busca por `1234` não trouxe `1234-B`.
  */
 export function oabQueries(number: string): OabQuery[] {
-	const [, digits = number, letter = ""] = /^(\d+)([A-Z]?)$/.exec(number) ?? [];
-	if (letter) {
-		return [
-			{ number: `${digits}-${letter}`, mustMatchName: false },
-			{ number: `${digits}${letter}`, mustMatchName: false },
-			{ number: digits, mustMatchName: true },
-		];
-	}
-	const padded = digits.padStart(6, "0");
+	const digits = digitsOf(number);
+	const letter = compact(number).slice(digits.length);
+	if (!letter) return [{ number: digits, optional: false }];
 	return [
-		{ number: digits, mustMatchName: false },
-		...(padded === digits ? [] : [{ number: padded, mustMatchName: false }]),
+		{ number: `${digits}-${letter}`, optional: false },
+		{ number: `${digits}${letter}`, optional: true },
+		{ number: digits, optional: false },
 	];
 }
 
-/** Basta um nome ou sobrenome em comum: na dúvida, a publicação entra. */
-export function mentionsLawyer(
+/**
+ * De quem é a publicação. `homonym` tem os mesmos dígitos, mas letra diferente ou ausente e nome sem nada em
+ * comum: é de outro registro. `unrelated` nem os dígitos tem. Sem advogado informado, vale como nossa.
+ */
+export function ownership(
 	lawyers: readonly NoticeLawyer[],
 	target: OabTarget,
-	queried: string,
-): boolean {
-	if (!target.lawyerName) return true;
+): "exact" | "likely" | "homonym" | "unrelated" {
+	if (lawyers.length === 0) return "likely";
+	const sameDigits = lawyers.filter(
+		({ oabState, oabNumber }) =>
+			oabState?.toUpperCase() === target.state &&
+			digitsOf(oabNumber ?? "") === digitsOf(target.number),
+	);
+	if (sameDigits.length === 0) return "unrelated";
+	const exact = sameDigits.some(
+		({ oabNumber }) => compact(oabNumber ?? "") === compact(target.number),
+	);
+	if (exact) return "exact";
+	if (!target.lawyerName) return "likely";
+	// Basta um nome ou sobrenome em comum: na dúvida, a publicação entra.
 	const expected = nameParts(target.lawyerName);
-	const sameNumber = lawyers.filter(
-		(lawyer) =>
-			lawyer.oabState === target.state && lawyer.oabNumber === queried,
+	const similar = sameDigits.some(({ name }) =>
+		nameParts(name).some((part) => expected.includes(part)),
 	);
-	if (sameNumber.length === 0) return true;
-	return sameNumber.some((lawyer) =>
-		nameParts(lawyer.name).some((part) => expected.includes(part)),
-	);
+	return similar ? "likely" : "homonym";
 }
 
 function nameParts(name: string): string[] {
