@@ -1,0 +1,24 @@
+{
+	"name": "@rito/api-client",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check-types": "tsc --noEmit",
+		"test": "vitest run --passWithNoTests",
+		"generate": "openapi-typescript openapi.json -o src/schema.d.ts"
+	},
+	"dependencies": {
+		"openapi-fetch": "^0.17.0"
+	},
+	"devDependencies": {
+		"@rito/config": "workspace:*",
+		"@types/node": "catalog:",
+		"openapi-typescript": "^7.13.0",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

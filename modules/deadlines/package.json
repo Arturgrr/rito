@@ -1,0 +1,31 @@
+{
+	"name": "@rito/deadlines",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check-types": "tsc --noEmit",
+		"test": "vitest run --passWithNoTests",
+		"db:generate": "drizzle-kit generate"
+	},
+	"dependencies": {
+		"@rito/contracts": "workspace:*",
+		"@rito/db": "workspace:*",
+		"@rito/module-kit": "workspace:*",
+		"drizzle-orm": "catalog:",
+		"fastify": "catalog:",
+		"fastify-type-provider-zod": "catalog:",
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"@rito/config": "workspace:*",
+		"@types/node": "catalog:",
+		"@types/pg": "catalog:",
+		"drizzle-kit": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

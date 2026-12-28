@@ -1,0 +1,23 @@
+{
+	"name": "@rito/mailer",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check-types": "tsc --noEmit",
+		"test": "vitest run --passWithNoTests"
+	},
+	"dependencies": {
+		"resend": "^6.51.2",
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"@rito/config": "workspace:*",
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

@@ -1,0 +1,29 @@
+{
+	"name": "@rito/auth",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check-types": "tsc --noEmit",
+		"test": "vitest run --passWithNoTests"
+	},
+	"dependencies": {
+		"@better-auth/cimd": "1.7.32",
+		"@better-auth/core": "1.7.32",
+		"@better-auth/drizzle-adapter": "1.7.32",
+		"@better-auth/mcp": "1.7.32",
+		"@better-auth/oauth-provider": "1.7.32",
+		"better-auth": "catalog:",
+		"drizzle-orm": "catalog:",
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"@rito/config": "workspace:*",
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

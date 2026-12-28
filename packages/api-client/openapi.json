@@ -1,0 +1,862 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "Rito API",
+		"version": "1.0.0",
+		"description": "API do Rito. Usa a sessão do navegador. Agentes de IA entram por `/mcp`, com permissões próprias."
+	},
+	"components": {
+		"schemas": {
+			"ErrorInput": {
+				"type": "object",
+				"properties": {
+					"code": {
+						"type": "string"
+					},
+					"message": {
+						"type": "string"
+					},
+					"requestId": {
+						"type": "string"
+					},
+					"details": {
+						"type": "object",
+						"propertyNames": {
+							"type": "string"
+						},
+						"additionalProperties": {}
+					}
+				},
+				"required": [
+					"code",
+					"message",
+					"requestId"
+				],
+				"description": "Erro padrão da API"
+			},
+			"Error": {
+				"type": "object",
+				"properties": {
+					"code": {
+						"type": "string"
+					},
+					"message": {
+						"type": "string"
+					},
+					"requestId": {
+						"type": "string"
+					},
+					"details": {
+						"type": "object",
+						"propertyNames": {
+							"type": "string"
+						},
+						"additionalProperties": {}
+					}
+				},
+				"required": [
+					"code",
+					"message",
+					"requestId"
+				],
+				"additionalProperties": false,
+				"description": "Erro padrão da API"
+			}
+		}
+	},
+	"paths": {
+		"/identity/setup": {
+			"get": {
+				"operationId": "getSetupStatus",
+				"summary": "Diz se falta a configuração inicial",
+				"tags": [
+					"identity"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"needed": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"needed"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "runSetup",
+				"summary": "Cria o primeiro usuário e o escritório",
+				"tags": [
+					"identity"
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"setupToken": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 200
+									},
+									"officeName": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 200
+									},
+									"name": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 200
+									},
+									"email": {
+										"type": "string",
+										"maxLength": 200,
+										"format": "email",
+										"pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+									},
+									"password": {
+										"type": "string",
+										"minLength": 12,
+										"maxLength": 200
+									}
+								},
+								"required": [
+									"setupToken",
+									"officeName",
+									"name",
+									"email",
+									"password"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"204": {
+						"description": "Default Response"
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/identity/me": {
+			"get": {
+				"operationId": "getMe",
+				"summary": "Usuário conectado",
+				"tags": [
+					"identity"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"user": {
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string",
+													"format": "uuid",
+													"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+												},
+												"name": {
+													"type": "string"
+												},
+												"email": {
+													"type": "string",
+													"format": "email",
+													"pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+												}
+											},
+											"required": [
+												"id",
+												"name",
+												"email"
+											],
+											"additionalProperties": false
+										},
+										"tenant": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"id": {
+															"type": "string",
+															"format": "uuid",
+															"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+														},
+														"name": {
+															"type": "string"
+														}
+													},
+													"required": [
+														"id",
+														"name"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"role": {
+											"anyOf": [
+												{
+													"type": "string",
+													"enum": [
+														"owner",
+														"admin",
+														"member"
+													]
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"twoFactorEnabled": {
+											"type": "boolean"
+										},
+										"emailConfigured": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"user",
+										"tenant",
+										"role",
+										"twoFactorEnabled",
+										"emailConfigured"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/identity/members": {
+			"get": {
+				"operationId": "listMembers",
+				"summary": "Pessoas do escritório",
+				"tags": [
+					"identity"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"userId": {
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											"name": {
+												"type": "string"
+											},
+											"email": {
+												"type": "string"
+											},
+											"role": {
+												"type": "string",
+												"enum": [
+													"owner",
+													"admin",
+													"member"
+												]
+											}
+										},
+										"required": [
+											"userId",
+											"name",
+											"email",
+											"role"
+										],
+										"additionalProperties": false
+									}
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/identity/oab-registrations": {
+			"get": {
+				"operationId": "listOabRegistrations",
+				"summary": "OABs monitoradas no DJEN",
+				"tags": [
+					"identity"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											"userId": {
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											"lawyerName": {
+												"type": "string"
+											},
+											"number": {
+												"type": "string",
+												"pattern": "^\\d{1,7}[A-Z]?$"
+											},
+											"state": {
+												"type": "string",
+												"enum": [
+													"AC",
+													"AL",
+													"AP",
+													"AM",
+													"BA",
+													"CE",
+													"DF",
+													"ES",
+													"GO",
+													"MA",
+													"MT",
+													"MS",
+													"MG",
+													"PA",
+													"PB",
+													"PR",
+													"PE",
+													"PI",
+													"RJ",
+													"RN",
+													"RS",
+													"RO",
+													"RR",
+													"SC",
+													"SP",
+													"SE",
+													"TO"
+												]
+											}
+										},
+										"required": [
+											"id",
+											"userId",
+											"lawyerName",
+											"number",
+											"state"
+										],
+										"additionalProperties": false
+									}
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "addOabRegistration",
+				"summary": "Passa a monitorar uma OAB",
+				"tags": [
+					"identity"
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"lawyerName": {
+										"type": "string",
+										"minLength": 3,
+										"maxLength": 200
+									},
+									"number": {
+										"type": "string"
+									},
+									"state": {
+										"type": "string",
+										"enum": [
+											"AC",
+											"AL",
+											"AP",
+											"AM",
+											"BA",
+											"CE",
+											"DF",
+											"ES",
+											"GO",
+											"MA",
+											"MT",
+											"MS",
+											"MG",
+											"PA",
+											"PB",
+											"PR",
+											"PE",
+											"PI",
+											"RJ",
+											"RN",
+											"RS",
+											"RO",
+											"RR",
+											"SC",
+											"SP",
+											"SE",
+											"TO"
+										]
+									}
+								},
+								"required": [
+									"lawyerName",
+									"number",
+									"state"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string",
+											"format": "uuid",
+											"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+										},
+										"userId": {
+											"type": "string",
+											"format": "uuid",
+											"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+										},
+										"lawyerName": {
+											"type": "string"
+										},
+										"number": {
+											"type": "string",
+											"pattern": "^\\d{1,7}[A-Z]?$"
+										},
+										"state": {
+											"type": "string",
+											"enum": [
+												"AC",
+												"AL",
+												"AP",
+												"AM",
+												"BA",
+												"CE",
+												"DF",
+												"ES",
+												"GO",
+												"MA",
+												"MT",
+												"MS",
+												"MG",
+												"PA",
+												"PB",
+												"PR",
+												"PE",
+												"PI",
+												"RJ",
+												"RN",
+												"RS",
+												"RO",
+												"RR",
+												"SC",
+												"SP",
+												"SE",
+												"TO"
+											]
+										}
+									},
+									"required": [
+										"id",
+										"userId",
+										"lawyerName",
+										"number",
+										"state"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/identity/oab-registrations/{id}": {
+			"delete": {
+				"operationId": "removeOabRegistration",
+				"summary": "Deixa de monitorar uma OAB",
+				"tags": [
+					"identity"
+				],
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+						},
+						"in": "path",
+						"name": "id",
+						"required": true
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Default Response"
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/identity/agent-connections": {
+			"get": {
+				"operationId": "listAgentConnections",
+				"summary": "Agentes de IA autorizados pelo usuário",
+				"tags": [
+					"identity"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"clientId": {
+												"type": "string"
+											},
+											"name": {
+												"type": "string"
+											},
+											"scopes": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"connectedAt": {
+												"type": [
+													"string",
+													"null"
+												]
+											}
+										},
+										"required": [
+											"clientId",
+											"name",
+											"scopes",
+											"connectedAt"
+										],
+										"additionalProperties": false
+									}
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "revokeAgentConnection",
+				"summary": "Revoga o acesso de um agente de IA",
+				"tags": [
+					"identity"
+				],
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 2000
+						},
+						"in": "query",
+						"name": "clientId",
+						"required": true
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Default Response"
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/health": {
+			"get": {
+				"operationId": "getModulesHealth",
+				"summary": "Situação de cada módulo",
+				"tags": [
+					"health"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"module": {
+												"type": "string"
+											},
+											"status": {
+												"type": "string",
+												"enum": [
+													"ok",
+													"degraded"
+												]
+											},
+											"detail": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"module",
+											"status"
+										],
+										"additionalProperties": false
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"servers": [
+		{
+			"url": "/api/v1"
+		}
+	],
+	"tags": [
+		{
+			"name": "identity"
+		}
+	]
+}

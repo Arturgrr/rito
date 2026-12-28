@@ -1,0 +1,32 @@
+{
+	"name": "rito",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"engines": {
+		"node": ">=26"
+	},
+	"scripts": {
+		"dev": "nx run-many -t dev",
+		"build": "nx run-many -t build",
+		"check-types": "nx run-many -t check-types",
+		"test": "nx run-many -t test --parallel=4",
+		"check": "biome check .",
+		"check:fix": "biome check --write .",
+		"check:boundaries": "depcruise --config .dependency-cruiser.cjs apps packages modules && node scripts/check-workspace.ts",
+		"verify": "pnpm check && pnpm check:boundaries && pnpm check-types && pnpm test",
+		"db:up": "docker compose -f compose.dev.yaml up -d --wait",
+		"db:down": "docker compose -f compose.dev.yaml down",
+		"db:migrate": "pnpm --filter server db:migrate",
+		"openapi:generate": "pnpm --filter server openapi:generate && pnpm --filter @rito/api-client generate"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.12",
+		"@rito/config": "workspace:*",
+		"@types/node": "catalog:",
+		"dependency-cruiser": "^18.9.1",
+		"nx": "^24.2.1",
+		"typescript": "catalog:"
+	},
+	"packageManager": "pnpm@10.33.2"
+}

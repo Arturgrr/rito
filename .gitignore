@@ -42,9 +42,17 @@ Thumbs.db
 .documentos-privados/
 
 # Índice de legislação baixado (npm run legislacao)
-api/dados/
+legacy/api/dados/
 
 # Backups cifrados locais (nunca vão para o Git)
 backups/
 *.ritobkp
 *.ritobkp.*.parcial
+
+# Monorepo
+.nx/
+.output/
+.tanstack/
+*.tsbuildinfo
+coverage/
+/.data/
