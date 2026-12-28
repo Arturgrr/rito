@@ -1,10 +1,5 @@
 import { expect, test } from "vitest";
-import {
-	compactDocument,
-	isValidCnpj,
-	isValidCpf,
-	maskDocument,
-} from "./brazilian-documents.ts";
+import { compactTaxId, isValidCnpj, isValidCpf, maskTaxId } from "./tax-id.ts";
 
 test("CPF: confere os dois dígitos e recusa sequência repetida", () => {
 	expect(isValidCpf("12345678909")).toBe(true);
@@ -20,12 +15,12 @@ test("CNPJ: aceita o numérico e o alfanumérico novo", () => {
 	expect(isValidCnpj("11222333000182")).toBe(false);
 	expect(isValidCnpj("00000000000000")).toBe(false);
 	// Exemplo publicado pela Receita Federal.
-	expect(isValidCnpj(compactDocument("12.abc.345/01de-35"))).toBe(true);
+	expect(isValidCnpj(compactTaxId("12.abc.345/01de-35"))).toBe(true);
 	expect(isValidCnpj("12ABC34501DE36")).toBe(false);
 	expect(isValidCnpj("12ABC34501DEA5")).toBe(false);
 });
 
 test("a máscara nunca mostra o documento inteiro", () => {
-	expect(maskDocument("12345678909")).toBe("***.456.789-**");
-	expect(maskDocument("12ABC34501DE35")).toBe("**.ABC.345/****-**");
+	expect(maskTaxId("12345678909")).toBe("***.456.789-**");
+	expect(maskTaxId("12ABC34501DE35")).toBe("**.ABC.345/****-**");
 });

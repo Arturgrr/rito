@@ -43,16 +43,47 @@ module.exports = {
 			},
 		},
 		{
-			name: "regra-de-negocio-nao-conhece-http",
+			name: "controller-e-ferramenta-so-chamam-usecase",
+			comment:
+				"Controller e ferramenta MCP validam, chamam um usecase e respondem. Nem uma leitura simples vai direto ao repository.",
 			severity: "error",
-			from: { path: "^modules/[^/]+/src/core/" },
-			to: { path: "^modules/[^/]+/src/http/|node_modules/(@fastify|fastify)" },
+			from: {
+				path: "^modules/[^/]+/src/(http|mcp|jobs|events)/",
+				pathNot: "\\.test\\.ts$",
+			},
+			to: {
+				path: "^modules/[^/]+/src/(repositories|database|providers)/|^packages/db/|node_modules/drizzle-orm",
+			},
 		},
 		{
-			name: "banco-nao-conhece-regra-nem-http",
+			name: "usecase-nao-conhece-entrada",
 			severity: "error",
-			from: { path: "^modules/[^/]+/src/persistence/" },
-			to: { path: "^modules/[^/]+/src/(http|core)/" },
+			from: { path: "^modules/[^/]+/src/usecases/", pathNot: "\\.test\\.ts$" },
+			to: {
+				path: "^modules/[^/]+/src/(http|mcp|jobs|events)/|node_modules/(@fastify|fastify)",
+			},
+		},
+		{
+			name: "so-repository-consulta-o-banco",
+			comment:
+				"Usecase abre a transação e chama o repository; consulta e tabela ficam nele. Tipo da tabela pode ser importado do repository.",
+			severity: "error",
+			from: {
+				path: "^modules/[^/]+/src/(usecases|providers)/",
+				pathNot: "\\.test\\.ts$",
+			},
+			to: { path: "^modules/[^/]+/src/database/|node_modules/drizzle-orm" },
+		},
+		{
+			name: "repository-nao-tem-regra",
+			severity: "error",
+			from: {
+				path: "^modules/[^/]+/src/(repositories|database)/",
+				pathNot: "\\.test\\.ts$",
+			},
+			to: {
+				path: "^modules/[^/]+/src/(usecases|http|mcp|jobs|events|providers)/|node_modules/(@fastify|fastify)",
+			},
 		},
 		{
 			name: "sem-ciclo",

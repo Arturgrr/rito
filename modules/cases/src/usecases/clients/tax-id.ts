@@ -1,11 +1,10 @@
 import type { ClientSummary } from "@rito/contracts";
-
-type ClientKind = ClientSummary["kind"];
+import { z } from "zod";
 
 const CNPJ_WEIGHTS = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 
 /** Tira a pontuação e passa para maiúsculas: é assim que o documento é guardado e comparado. */
-export const compactDocument = (value: string) =>
+export const compactTaxId = (value: string) =>
 	value.toUpperCase().replace(/[^0-9A-Z]/g, "");
 
 export function isValidCpf(cpf: string): boolean {
@@ -34,12 +33,20 @@ function weightedSum(text: string, weight: (index: number) => number): number {
 	);
 }
 
-export function isValidDocument(kind: ClientKind, document: string): boolean {
-	return kind === "person" ? isValidCpf(document) : isValidCnpj(document);
-}
+/** Confere o CPF ou CNPJ, com ou sem pontuação, e devolve do jeito que é guardado. */
+export const taxIdSchema = {
+	person: z
+		.string()
+		.transform(compactTaxId)
+		.refine(isValidCpf, "CPF inválido. Confira os números."),
+	company: z
+		.string()
+		.transform(compactTaxId)
+		.refine(isValidCnpj, "CNPJ inválido. Confira os números e letras."),
+} satisfies Record<ClientSummary["kind"], z.ZodType<string>>;
 
 /** Mostra só o miolo, como os portais públicos fazem: dá para reconhecer, não dá para usar. */
-export function maskDocument(document: string): string {
+export function maskTaxId(document: string): string {
 	return document.length === 11
 		? `***.${document.slice(3, 6)}.${document.slice(6, 9)}-**`
 		: `**.${document.slice(2, 5)}.${document.slice(5, 8)}/****-**`;

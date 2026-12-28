@@ -10,28 +10,25 @@ import {
 	testContext,
 } from "@rito/module-kit/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { casesModule } from "../index.ts";
-import {
-	type ClientInput,
-	type ClientService,
-	createClientService,
-} from "./core/client-service.ts";
+import { casesModule } from "../../index.ts";
+import type { ClientInput } from "./client-rules.ts";
+import { type ClientUseCases, createClientUseCases } from "./index.ts";
 
 const CPF = "123.456.789-09";
 const CNPJ = "12.ABC.345/01DE-35";
 
 let database: TestDatabase;
-let service: ClientService;
+let useCases: ClientUseCases;
 beforeAll(async () => {
 	database = await createTestDatabase([
 		{
 			database: casesModule.database,
 			migrationsFolder: fileURLToPath(
-				new URL("../../migrations", import.meta.url),
+				new URL("../../../migrations", import.meta.url),
 			),
 		},
 	]);
-	service = createClientService({ db: database.forModule("cases") });
+	useCases = createClientUseCases({ db: database.forModule("cases") });
 });
 afterAll(() => database?.close());
 
@@ -56,28 +53,39 @@ const appFor = (ctx: RequestContext) =>
 test("um escritório não vê nem altera cliente de outro, e pode ter o mesmo CPF", async () => {
 	const a = testContext();
 	const b = testContext();
-	const created = await service.create(a, person({ document: CPF }));
+	const created = await useCases.createClient.execute(
+		a,
+		person({ document: CPF }),
+	);
 
-	await expect(service.get(b, created.id)).rejects.toMatchObject({
-		code: "not_found",
-	});
-	await expect(service.api.require(b, created.id)).rejects.toMatchObject({
+	await expect(useCases.getClient.execute(b, created.id)).rejects.toMatchObject(
+		{
+			code: "not_found",
+		},
+	);
+	await expect(
+		useCases.getClientSummary.execute(b, created.id),
+	).rejects.toMatchObject({
 		code: "not_found",
 	});
 	await expect(
-		service.update(b, created.id, { name: "Outro" }),
+		useCases.updateClient.execute(b, created.id, { name: "Outro" }),
 	).rejects.toMatchObject({ code: "not_found" });
-	expect(await service.api.getByIds(b, [created.id])).toEqual([]);
-	expect(await service.api.search(b, "conceicao", 10)).toEqual([]);
+	expect(await useCases.getClientSummaries.execute(b, [created.id])).toEqual(
+		[],
+	);
+	expect(await useCases.searchClients.execute(b, "conceicao", 10)).toEqual([]);
 	await expect(
-		service.create(b, person({ document: CPF })),
+		useCases.createClient.execute(b, person({ document: CPF })),
 	).resolves.toMatchObject({ document: "12345678909" });
 });
 
 test("documento repetido no escritório é conflito, inclusive com dois cadastros ao mesmo tempo", async () => {
 	const ctx = testContext();
 	const attempts = await Promise.allSettled(
-		[1, 2, 3].map(() => service.create(ctx, person({ document: CPF }))),
+		[1, 2, 3].map(() =>
+			useCases.createClient.execute(ctx, person({ document: CPF })),
+		),
 	);
 	expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
 	for (const attempt of attempts) {
@@ -85,35 +93,48 @@ test("documento repetido no escritório é conflito, inclusive com dois cadastro
 			expect(attempt.reason).toMatchObject({ code: "conflict" });
 		}
 	}
-	const other = await service.create(ctx, person());
+	const other = await useCases.createClient.execute(ctx, person());
 	await expect(
-		service.update(ctx, other.id, { document: "12345678909" }),
+		useCases.updateClient.execute(ctx, other.id, { document: "12345678909" }),
 	).rejects.toMatchObject({ code: "conflict" });
 	// Sem documento não há conflito.
-	await expect(service.create(ctx, person())).resolves.toBeDefined();
+	await expect(
+		useCases.createClient.execute(ctx, person()),
+	).resolves.toBeDefined();
 });
 
 test("trocar o tipo do cliente confere de novo o documento já gravado", async () => {
 	const ctx = testContext();
-	const created = await service.create(ctx, person({ document: CPF }));
+	const created = await useCases.createClient.execute(
+		ctx,
+		person({ document: CPF }),
+	);
 	await expect(
-		service.update(ctx, created.id, { kind: "company" }),
+		useCases.updateClient.execute(ctx, created.id, { kind: "company" }),
 	).rejects.toMatchObject({ code: "invalid_input" });
 	await expect(
-		service.update(ctx, created.id, { kind: "company", document: CNPJ }),
+		useCases.updateClient.execute(ctx, created.id, {
+			kind: "company",
+			document: CNPJ,
+		}),
 	).resolves.toMatchObject({ kind: "company", document: "12ABC34501DE35" });
 });
 
 test("busca sem acento, em qualquer ordem, e por pedaço do documento", async () => {
 	const ctx = testContext();
-	const { id } = await service.create(ctx, person({ document: CPF }));
-	const company = await service.create(ctx, {
+	const { id } = await useCases.createClient.execute(
+		ctx,
+		person({ document: CPF }),
+	);
+	const company = await useCases.createClient.execute(ctx, {
 		kind: "company",
 		name: "100% Pães Ltda.",
 		document: CNPJ,
 	});
 	const found = async (query: string) =>
-		(await service.api.search(ctx, query, 10)).map((client) => client.id);
+		(await useCases.searchClients.execute(ctx, query, 10)).map(
+			(client) => client.id,
+		);
 
 	expect(await found("ARAUJO conceição")).toEqual([id]);
 	expect(await found("456.789")).toEqual([id]);
@@ -126,12 +147,12 @@ test("busca sem acento, em qualquer ordem, e por pedaço do documento", async ()
 
 test("arquivar tira da lista de ativos sem apagar, e dá para voltar", async () => {
 	const ctx = testContext();
-	const { id } = await service.create(ctx, person());
+	const { id } = await useCases.createClient.execute(ctx, person());
 	const list = (archived: "active" | "archived") =>
-		service.list(ctx, { archived, page: 1, pageSize: 10 });
+		useCases.listClients.execute(ctx, { archived, page: 1, pageSize: 10 });
 
-	await service.archive(ctx, id);
-	await expect(service.archive(ctx, id)).rejects.toMatchObject({
+	await useCases.archiveClient.execute(ctx, id);
+	await expect(useCases.archiveClient.execute(ctx, id)).rejects.toMatchObject({
 		code: "conflict",
 	});
 	expect((await list("active")).total).toBe(0);
@@ -140,9 +161,13 @@ test("arquivar tira da lista de ativos sem apagar, e dá para voltar", async () 
 		archived: true,
 	});
 	// Caso antigo ainda precisa encontrar o cliente.
-	expect(await service.api.search(ctx, "conceicao", 5)).toHaveLength(1);
+	expect(
+		await useCases.searchClients.execute(ctx, "conceicao", 5),
+	).toHaveLength(1);
 
-	expect((await service.unarchive(ctx, id)).archivedAt).toBeNull();
+	expect(
+		(await useCases.unarchiveClient.execute(ctx, id)).archivedAt,
+	).toBeNull();
 	const events = (await database.pendingEvents("cases"))
 		.filter((event) => event.tenantId === ctx.tenantId)
 		.map((event) => event.name);
@@ -153,25 +178,38 @@ test("arquivar tira da lista de ativos sem apagar, e dá para voltar", async () 
 test("agente não executa nenhuma ação crítica nem lê a qualificação", async () => {
 	const ctx = testContext();
 	const agent = asAgent(ctx);
-	const { id } = await service.create(ctx, person({ document: CPF }));
-	const contact = await service.addContact(ctx, id, { name: "Filha" });
+	const { id } = await useCases.createClient.execute(
+		ctx,
+		person({ document: CPF }),
+	);
+	const contact = await useCases.addClientContact.execute(ctx, id, {
+		name: "Filha",
+	});
 
 	const forbidden = [
-		() => service.create(agent, person()),
-		() => service.update(agent, id, { name: "Outro nome" }),
-		() => service.archive(agent, id),
-		() => service.unarchive(agent, id),
-		() => service.addContact(agent, id, { name: "Alguém" }),
-		() => service.updateContact(agent, id, contact.id, { name: "Alguém" }),
-		() => service.removeContact(agent, id, contact.id),
-		() => service.get(agent, id),
-		() => service.list(agent, { archived: "all", page: 1, pageSize: 10 }),
-		() => service.api.getQualification(agent, id),
+		() => useCases.createClient.execute(agent, person()),
+		() => useCases.updateClient.execute(agent, id, { name: "Outro nome" }),
+		() => useCases.archiveClient.execute(agent, id),
+		() => useCases.unarchiveClient.execute(agent, id),
+		() => useCases.addClientContact.execute(agent, id, { name: "Alguém" }),
+		() =>
+			useCases.updateClientContact.execute(agent, id, contact.id, {
+				name: "Alguém",
+			}),
+		() => useCases.removeClientContact.execute(agent, id, contact.id),
+		() => useCases.getClient.execute(agent, id),
+		() =>
+			useCases.listClients.execute(agent, {
+				archived: "all",
+				page: 1,
+				pageSize: 10,
+			}),
+		() => useCases.getClientQualification.execute(agent, id),
 	];
 	for (const attempt of forbidden) {
 		await expect(attempt()).rejects.toMatchObject({ code: "human_required" });
 	}
-	expect(await service.get(ctx, id)).toMatchObject({
+	expect(await useCases.getClient.execute(ctx, id)).toMatchObject({
 		name: "Conceição Araújo",
 		contacts: [{ name: "Filha" }],
 	});
@@ -190,7 +228,7 @@ test("agente recebe o documento oculto e não descobre o CPF por tentativa", asy
 	const run = (name: string, input: unknown) =>
 		tools.find((tool) => tool.name === name)?.run(agent, input);
 
-	const { id } = await service.create(
+	const { id } = await useCases.createClient.execute(
 		ctx,
 		person({
 			name: "José Lima 12345678909",
@@ -217,7 +255,7 @@ test("agente recebe o documento oculto e não descobre o CPF por tentativa", asy
 
 test("trilha diz qual cliente; CPF não vai para ela, para os eventos nem para a mensagem de erro", async () => {
 	const ctx = testContext();
-	const { id } = await service.create(
+	const { id } = await useCases.createClient.execute(
 		ctx,
 		person({
 			name: "Conceição Araújo 12345678909",
@@ -225,9 +263,11 @@ test("trilha diz qual cliente; CPF não vai para ela, para os eventos nem para a
 			address: "Rua Reservada, 10",
 		}),
 	);
-	await service.update(ctx, id, { document: "529.982.247-25" });
-	const contact = await service.addContact(ctx, id, { name: "Rita" });
-	await service.removeContact(ctx, id, contact.id);
+	await useCases.updateClient.execute(ctx, id, { document: "529.982.247-25" });
+	const contact = await useCases.addClientContact.execute(ctx, id, {
+		name: "Rita",
+	});
+	await useCases.removeClientContact.execute(ctx, id, contact.id);
 	const events = JSON.stringify(
 		(await database.pendingEvents("cases")).filter(
 			(event) => event.tenantId === ctx.tenantId,
@@ -240,8 +280,8 @@ test("trilha diz qual cliente; CPF não vai para ela, para os eventos nem para a
 	expect(events).not.toMatch(/12345678909|52998224725|Reservada|Rita/);
 
 	// O PostgreSQL recusa o caractere nulo; o erro cru do Drizzle traria todos os valores.
-	const error: unknown = await service
-		.create(ctx, person({ name: "Ana\0", document: CPF }))
+	const error: unknown = await useCases.createClient
+		.execute(ctx, person({ name: "Ana\0", document: CPF }))
 		.catch((reason: unknown) => reason);
 	expect(error).toBeInstanceOf(Error);
 	expect(error).toMatchObject({ message: expect.stringContaining("22021") });

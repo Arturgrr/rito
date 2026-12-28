@@ -3,11 +3,12 @@ import type { ModuleDb } from "@rito/db";
 import type { ModuleDefinition } from "@rito/module-kit";
 import { z } from "zod";
 import { caseTools } from "./agent-tools.ts";
-import { clientTools } from "./clients/agent-tools.ts";
-import { createClientService } from "./clients/core/client-service.ts";
-import { clientsRoutes } from "./clients/http/routes.ts";
 import { createCaseService } from "./core/case-service.ts";
+import { clientsRoutes } from "./http/routes/clients.ts";
 import { casesRoutes } from "./http/routes.ts";
+import { getClientTool } from "./mcp/tools/getClient-tool.ts";
+import { searchClientsTool } from "./mcp/tools/searchClients-tool.ts";
+import { createClientUseCases } from "./usecases/clients/index.ts";
 
 /** Clientes, casos, processos, andamentos e notas. */
 export const casesModule = {
@@ -18,12 +19,24 @@ export const casesModule = {
 	},
 	env: z.object({}),
 	create({ db, logger }) {
-		const clients = createClientService({ db });
-		const cases = createCaseService({ db, clients: clients.api, logger });
+		const clients = createClientUseCases({ db });
+		const clientsApi: ClientsApi = {
+			getByIds: (ctx, ids) => clients.getClientSummaries.execute(ctx, ids),
+			require: (ctx, id) => clients.getClientSummary.execute(ctx, id),
+			getQualification: (ctx, id) =>
+				clients.getClientQualification.execute(ctx, id),
+			search: (ctx, query, limit) =>
+				clients.searchClients.execute(ctx, query, limit),
+		};
+		const cases = createCaseService({ db, clients: clientsApi, logger });
 		return {
-			api: { cases: cases.api, clients: clients.api },
+			api: { cases: cases.api, clients: clientsApi },
 			routes: { clients: clientsRoutes(clients), cases: casesRoutes(cases) },
-			agentTools: [...clientTools(clients), ...caseTools(cases)],
+			agentTools: [
+				searchClientsTool(clients.searchClients),
+				getClientTool(clients.describeClientForAgent),
+				...caseTools(cases),
+			],
 		};
 	},
 } satisfies ModuleDefinition<

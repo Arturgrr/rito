@@ -23,44 +23,58 @@ Na dúvida entre conveniência e segurança do prazo, vence o prazo.
    aconteceu: publique um evento de `@rito/contracts`. Quem assina usa `db.runOnce`.
 3. Falha de um módulo ou serviço externo não derruba os outros: tempo limite, nova tentativa, `CircuitBreaker`.
 4. Variáveis de ambiente do módulo ficam no `env` (Zod) dele.
-5. Layout:
+5. Um módulo é um **assunto do escritório**, não uma tabela. São seis:
+
+| Módulo          | Assunto                                                                      | Rotas em `/api/v1`              |
+| --------------- | ---------------------------------------------------------------------------- | ------------------------------- |
+| `identity`      | Escritório, login, 2FA, OAB, conexão do agente de IA, trilha de auditoria     | `identity`, `audit`             |
+| `cases`         | Clientes, casos, processos, andamentos, notas                                | `clients`, `cases`              |
+| `docket`        | A pauta: publicações, prazos, tarefas, compromissos, calendário forense       | `courts`, `deadlines`, `agenda` |
+| `documents`     | Peças, modelos, versões, anexos                                              | `documents`                     |
+| `finance`       | Honorários, parcelas, pagamentos, despesas                                   | `finance`                       |
+| `notifications` | Avisos, e-mail, notificação no aparelho, lembretes                           | `notifications`                 |
+
+### Layout
 
 ```
 modules/<nome>/
   drizzle.config.ts            # não mexa
   migrations/                  # geradas por `pnpm db:generate --name <motivo>`, nunca editadas depois de publicadas
-  src/index.ts                 # única porta: definição do módulo e tipo das dependências
-  src/core/*.ts                # regra de negócio. Sem Fastify
-  src/persistence/schema.ts    # tabelas Drizzle. Sem regra
-  src/http/routes.ts           # valida com Zod, chama o core, devolve
-  src/agent-tools.ts           # ferramentas do agente de IA (MCP)
-  src/**/*.test.ts             # junto do código; testes rodam sem os outros módulos
+  src/index.ts                 # única porta: definição do módulo; cria os usecases e liga com rotas, ferramentas e rotinas
+  src/http/controllers/<assunto>/createClient-controller.ts   # uma rota por arquivo, com o nome do operationId
+  src/http/routes/<assunto>.ts                                # só registra os controllers
+  src/http/schemas/*.ts                                       # Zod usado por mais de um controller
+  src/mcp/tools/searchClients-tool.ts                         # uma ferramenta por arquivo
+  src/usecases/<assunto>/createClient-usecase.ts              # uma ação por arquivo: TODA a regra de negócio
+  src/usecases/<assunto>/index.ts                             # cria os usecases do assunto
+  src/repositories/client-repository.ts                       # único lugar com consulta SQL/Drizzle. Sem regra
+  src/database/schema/*.ts                                    # tabelas Drizzle
+  src/providers/djen-provider.ts                              # serviço de fora: tribunal, S3, push
+  src/events/*.ts  src/jobs/*.ts                              # assinatura de evento e rotina agendada: só chamam usecase
+  src/testing/*.ts                                            # apoio de teste
 ```
 
-```ts
-// src/index.ts
-export interface CasesDeps {
-	clients: ClientsApi;
-}
-export const casesModule = {
-	database: { name: "cases", agentInsertable: ["notes"] },
-	env: z.object({}),
-	create({ db, deps, logger, jobs, env }) {
-		const service = createCaseService({ db, clients: deps.clients });
-		return {
-			api: service.api,
-			routes: casesRoutes(service),
-			agentTools: caseTools(service),
-		};
-	},
-} satisfies ModuleDefinition<ModuleDb, z.ZodObject, CasesDeps, CasesApi>;
+Pasta só existe quando tem o que guardar. `usecases/clients` do módulo `cases` é o exemplo a seguir.
+
+```
+controller, ferramenta, evento, rotina → usecase → repository → banco
+                                              └──→ provider   → serviço de fora
 ```
 
-`modules/identity` é um exemplo real de serviço, rotas e schema (a montagem dele é diferente porque cuida do login).
+- **Controller** valida com Zod, chama **um** usecase e responde. Ferramenta MCP faz o mesmo.
+- **Usecase** é uma classe com `execute(ctx, ...)`. Começa com `assertHuman` se for ação crítica, abre a transação com
+  `db.run`, cria os repositories com o `tx` e publica evento e trilha. Pode usar outro usecase do módulo.
+- **Repository** é uma classe que recebe o `tx`. Devolve linha ou `undefined`; quem decide o erro é o usecase. Recebe
+  filtro com nome de negócio, nunca um pedaço de SQL.
+- **Não há pasta `domain`.** Formato e validação são do Zod; tipo de registro é do Drizzle (`$inferSelect`, `$inferInsert`),
+  exportado pelo repository. Conta pura usada por mais de um usecase (cálculo de prazo, leitura de publicação) fica num
+  arquivo ao lado deles, com nome que diz o que faz.
+
+`modules/identity` monta diferente porque cuida do login.
 
 ## Banco
 
-- Todo acesso passa por `db.run(ctx, async ({ tx, publish, audit }) => ...)`. A transação já entra com o papel do módulo e
+- Todo acesso passa por `db.run(ctx, async ({ tx, publish, audit }) => ...)`, aberto pelo usecase. A transação já entra com o papel do módulo e
   o escritório do contexto; não filtre por `tenant_id` nas consultas, o RLS faz isso. Nos INSERTs informe `tenantId: ctx.tenantId`.
 - Toda tabela usa `idColumn()`, `tenantIdColumn()` e `timestamps()` de `@rito/db`, e o schema exporta `messagingTables(schema)`.
 - Chave estrangeira só dentro do módulo e sempre composta: `unique(tenant_id, id)` na tabela pai e
@@ -75,7 +89,7 @@ export const casesModule = {
 
 - Toda rota declara com Zod `params`, `querystring`, `body` e `response` (com `...errorResponses`), mais `operationId`
   único em inglês camelCase e `summary` em português. O OpenAPI sai daí; a documentação fica em `/api/docs` (Scalar).
-- As rotas são `FastifyPluginAsyncZod`, montadas em `/api/v1/<módulo>`. O acesso padrão exige login com 2FA; não mude sem motivo.
+- As rotas são `FastifyPluginAsyncZod`, montadas em `/api/v1/<assunto>`. O acesso padrão exige login com 2FA; não mude sem motivo.
 - `ctxOf(request)` dá o contexto. Erro previsto é `AppError`, com mensagem curta em português para a pessoa.
 - Lista devolve `pageOf(item)` com `pageQuery`. Depois de mudar rota: `pnpm openapi:generate`.
 - Campos opcionais em resposta são `nullable`, não ausentes. Data civil é `civilDate`; instante é ISO com fuso.
@@ -117,7 +131,7 @@ com limite de itens e tamanho, CPF/CNPJ sempre mascarado, e dado de caso sigilos
 - TypeScript estrito e apagável pelo Node: sem `enum`, `namespace` ou propriedade no construtor. Imports relativos com `.ts`.
 - Código em inglês. Texto para a pessoa, comentários e nomes de teste em português simples.
 - Comentário só para o motivo que o código não mostra. Sem `any`, sem `as` para calar erro, sem código morto nem opção "para o futuro".
-- Teste o comportamento que importa, com banco real (`createTestDatabase` de `@rito/db/testing`), não a implementação.
+- Teste é **Vitest**, junto do código (`*.test.ts`), e nada mais: sem `node:test`, Jest ou outro. Teste o comportamento que importa, com banco real (`createTestDatabase` de `@rito/db/testing`), não a implementação.
   Serviço externo entra por `fetch` injetado e resposta gravada; teste não acessa a internet.
 - O repositório é público: nada de dado real de cliente, processo, OAB ou segredo, nem em teste.
 
