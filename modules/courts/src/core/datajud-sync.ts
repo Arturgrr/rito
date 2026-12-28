@@ -107,7 +107,7 @@ export function createDatajudSync(input: {
 						"O DataJud respondeu incompleto: podem faltar andamentos.",
 					);
 				}
-				return { added, skipped: 0 };
+				return added;
 			});
 		},
 	};

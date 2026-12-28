@@ -42,11 +42,6 @@ const MAX_RETRY_MS = 2 * 3_600_000;
 /** Espera de quem nem chegou a ser consultado porque a fonte estava em pausa. */
 const POSTPONE_MS = 10 * 60_000;
 
-export interface SyncResult {
-	added: number;
-	skipped: number;
-}
-
 export interface Target {
 	source: AutomaticSource;
 	targetKind: Cursor["targetKind"];
@@ -175,7 +170,6 @@ export function createSyncCursors(input: {
 								failingSince: null,
 								failures: 0,
 								outage: false,
-								skipped: 0,
 								lastError: null,
 							})
 							.where(eq(syncCursors.id, cursor.id));
@@ -265,11 +259,11 @@ export function createSyncCursors(input: {
 		async track(
 			ctx: RequestContext,
 			claimed: { cursor: Cursor; runId: string; startedAt: Date },
-			work: () => Promise<SyncResult>,
+			work: () => Promise<number>,
 		): Promise<void> {
 			const { cursor, runId, startedAt } = claimed;
 			try {
-				const { added, skipped } = await work();
+				const added = await work();
 				await db.run(ctx, async ({ tx }) => {
 					await tx
 						.update(syncCursors)
@@ -278,7 +272,6 @@ export function createSyncCursors(input: {
 							failingSince: null,
 							failures: 0,
 							outage: false,
-							skipped,
 							lastError: null,
 							leaseUntil: null,
 							nextAttemptAt: new Date(

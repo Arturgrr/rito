@@ -30,12 +30,12 @@ import { formatDate, withoutDateWarnings } from "./text.ts";
 export const RECHECK_CASES = "recheck-cases";
 export const pendingDeadlines = inArray(deadlines.status, ["proposed", "open"]);
 
-export type SyncCases = (
-	ctx: RequestContext,
-	where: SQL,
-	/** Caso informado por outro módulo, para quando o processo não estiver cadastrado. */
-	fallback?: { caseId: string | null },
-) => Promise<void>;
+export type SyncCases = (ctx: RequestContext, where: SQL) => Promise<void>;
+
+interface NoticeLink {
+	caseId: string | null;
+	byPerson: boolean;
+}
 
 interface Target {
 	caseId: string | null;
@@ -61,9 +61,9 @@ export function createCaseSync(input: {
 		ctx: RequestContext,
 		rows: readonly {
 			row: DeadlineRow;
-			link: { caseId: string | null } | null;
+			/** Nulo: a publicação nunca mudou de ligação. */
+			link: NoticeLink | null;
 		}[],
-		fallback: { caseId: string | null } | undefined,
 	): Promise<Map<string, Target>> {
 		const known = new Map<string, CaseSummary>();
 		const load = async (ids: (string | null)[]) => {
@@ -84,7 +84,7 @@ export function createCaseSync(input: {
 				caseIds.set(row.id, row.caseId);
 				continue;
 			}
-			if (link) {
+			if (link?.byPerson) {
 				caseIds.set(row.id, link.caseId);
 				continue;
 			}
@@ -104,14 +104,7 @@ export function createCaseSync(input: {
 				);
 			}
 			const proceeding = cnjNumber ? proceedings.get(cnjNumber) : null;
-			caseIds.set(
-				row.id,
-				proceeding
-					? proceeding.caseId
-					: fallback
-						? fallback.caseId
-						: row.caseId,
-			);
+			caseIds.set(row.id, (proceeding ?? link ?? row).caseId);
 		}
 		await load([...caseIds.values()]);
 		return new Map(
@@ -125,7 +118,7 @@ export function createCaseSync(input: {
 		);
 	}
 
-	return async (ctx, where, fallback) => {
+	return async (ctx, where) => {
 		for (let round = 0; round < MAX_ROUNDS; round++) {
 			const rows = await db.run(ctx, ({ tx }) =>
 				tx
@@ -133,6 +126,7 @@ export function createCaseSync(input: {
 						row: getColumns(deadlines),
 						linkedAt: noticeStates.linkedAt,
 						linkedCaseId: noticeStates.linkedCaseId,
+						linkedByPerson: noticeStates.linkedByPerson,
 					})
 					.from(deadlines)
 					.leftJoin(noticeStates, eq(noticeStates.noticeId, deadlines.noticeId))
@@ -146,11 +140,12 @@ export function createCaseSync(input: {
 			);
 			const targets = await findTargets(
 				ctx,
-				rows.map(({ row, linkedAt, linkedCaseId }) => ({
+				rows.map(({ row, linkedAt, linkedCaseId, linkedByPerson }) => ({
 					row,
-					link: linkedAt ? { caseId: linkedCaseId } : null,
+					link: linkedAt
+						? { caseId: linkedCaseId, byPerson: linkedByPerson === true }
+						: null,
 				})),
-				fallback,
 			);
 			const changes = rows.flatMap(({ row }) => {
 				const target = targets.get(row.id);

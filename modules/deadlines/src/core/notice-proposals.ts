@@ -1,7 +1,11 @@
 import type { CivilDate } from "@rito/module-kit";
 import type { StoredCalculation, StoredTerm } from "../persistence/schema.ts";
 import { dateBefore } from "./calculate.ts";
-import { parseNotice, type TermFinding } from "./notice-parser.ts";
+import {
+	type ParsedNotice,
+	parseNotice,
+	type TermFinding,
+} from "./notice-parser.ts";
 import { computeTerm, type TermContext, termLabel } from "./notice-term.ts";
 import { formatDate } from "./text.ts";
 
@@ -28,28 +32,50 @@ export interface Proposal {
 	warnings: string[];
 }
 
-/** Transforma uma publicação em propostas de prazo. Sempre devolve ao menos uma. */
-export function proposalsFor(
+/** Atos do processo: contam em dias úteis sem dúvida, fora da matéria penal. */
+const PROCEDURAL = new Set([
+	"Contrarrazões",
+	"Contestação",
+	"Embargos",
+	"Alegações finais",
+	"Contraminuta",
+	"Impugnação",
+	"Réplica",
+	"Emenda à inicial",
+	"Recurso",
+	"Especificar provas",
+	"Quesitos",
+]);
+
+type TermOf = (
+	term: Pick<StoredTerm, "kind" | "amount" | "counting"> & { act?: string },
+) => StoredCalculation;
+
+/**
+ * Transforma uma publicação em propostas de prazo; sempre ao menos uma. Em duas etapas porque ler um
+ * texto grande demora e não pode segurar a transação que busca os feriados.
+ */
+export function readProposals(
 	notice: NoticeInput,
-	context: TermContext,
-): Proposal[] {
+): (context: TermContext) => Proposal[] {
 	const parsed = parseNotice(
 		notice.text,
 		notice.court ?? "",
 		notice.availableOn,
 	);
-	const shared = [...parsed.warnings];
-	if (notice.republicationOf) {
-		shared.unshift(
-			"Republicação: o prazo pode ter recomeçado, ou pode valer o da primeira publicação. O prazo anterior não foi alterado; confira qual vale e, na dúvida, cumpra o que vence antes.",
-		);
-	}
-	const termOf = (
-		term: Pick<StoredTerm, "kind" | "amount" | "counting">,
-	): StoredCalculation =>
+	return (context) => proposalsFrom(notice, parsed, context);
+}
+
+function proposalsFrom(
+	notice: NoticeInput,
+	parsed: ParsedNotice,
+	context: TermContext,
+): Proposal[] {
+	const termOf: TermOf = ({ act = "", ...term }) =>
 		computeTerm(
 			{
 				...term,
+				procedural: PROCEDURAL.has(act),
 				criminalSigns: parsed.criminalSigns,
 				courtCode: notice.courtCode,
 				availableOn: notice.availableOn,
@@ -69,11 +95,12 @@ export function proposalsFor(
 	}).result.dueOn;
 
 	const proposals: Proposal[] = [];
+	const leftovers = [...parsed.warnings];
 	let hasNearTerm = false;
 	for (const finding of parsed.findings) {
 		const [written] = finding.kind === "date" ? finding.dates : [];
 		if (written && written < notice.availableOn) {
-			shared.push(
+			leftovers.push(
 				`O texto cita a data ${formatDate(written)}, anterior à publicação. Ela não virou prazo.`,
 			);
 			continue;
@@ -88,11 +115,11 @@ export function proposalsFor(
 		proposals.push(proposal);
 	}
 	// Um item provisório já obriga a ler a publicação.
-	const hasProvisional = proposals.some(
+	let review = proposals.find(
 		({ calculation }) => calculation?.term?.kind === "provisional",
 	);
-	if (!hasProvisional && (parsed.mustReview || !hasNearTerm)) {
-		proposals.push({
+	if (!review && (parsed.mustReview || !hasNearTerm)) {
+		review = {
 			title: `Analisar publicação${notice.kind ? ` (${notice.kind.slice(0, 60)})` : ""}`,
 			dueOn: provisional.result.dueOn,
 			calculation: provisional,
@@ -101,14 +128,23 @@ export function proposalsFor(
 				proposals.length === 0
 					? "O Rito não achou prazo nesta publicação. Leia o texto e decida."
 					: hasNearTerm
-						? "Sobrou algo no texto que o Rito não entendeu e pode ser outro prazo. Leia o texto inteiro."
+						? "Pode haver outro prazo que o Rito não entendeu. Leia o texto inteiro."
 						: "O Rito só achou prazo longo ou duvidoso nesta publicação. Leia o texto e veja se há prazo mais curto, como o de recurso.",
 			],
-		});
+		};
+		proposals.push(review);
 	}
+	// Um aviso repetido em todos os itens deixa de ser lido: o que vale para a publicação sai uma vez.
+	review?.warnings.push(...leftovers);
+	(review ?? proposals[0])?.warnings.push(...parsed.notes);
+	const shared = notice.republicationOf
+		? [
+				"Republicação: o prazo pode ter recomeçado, ou pode valer o da primeira publicação. O prazo anterior não foi alterado; confira qual vale e, na dúvida, cumpra o que vence antes.",
+			]
+		: [];
 	return proposals.map((proposal) => ({
 		...proposal,
-		warnings: [...new Set([...proposal.warnings, ...shared])],
+		warnings: [...new Set([...shared, ...proposal.warnings])],
 	}));
 }
 
@@ -116,14 +152,13 @@ function proposalFor(
 	finding: TermFinding,
 	context: {
 		notice: NoticeInput;
-		termOf(
-			term: Pick<StoredTerm, "kind" | "amount" | "counting">,
-		): StoredCalculation;
+		termOf: TermOf;
 		provisional: StoredCalculation;
 		closures: TermContext["closures"];
 	},
 ): Proposal {
-	const { excerpt, act, warnings } = finding;
+	const { excerpt, act } = finding;
+	const warnings = [...finding.warnings];
 	const [firstDate] = finding.dates.toSorted();
 	if (finding.kind === "date" && firstDate) {
 		return {
@@ -145,6 +180,7 @@ function proposalFor(
 			kind: finding.kind,
 			amount: finding.amount,
 			counting: finding.counting,
+			act,
 		});
 		return {
 			title: `${act}: ${termLabel(calculation)}`,

@@ -3,8 +3,8 @@ import { type CourtYear, days, recess } from "./types.ts";
 const TRF6 = "https://portal.trf6.jus.br";
 
 /**
- * A portaria vale "em todo o território nacional", mas não achei ato do próprio TRF6 nem do STJ. Conta
- * como dia útil, com aviso, até alguém confirmar.
+ * A portaria vale "em todo o território nacional", mas não achei ato do próprio STJ. Conta como dia
+ * útil, com aviso, até alguém confirmar.
  */
 const CNJ_551 = {
 	source: {
@@ -40,11 +40,18 @@ export const trf6: CourtYear[] = [
 				title: "Decisão Presi 309/2026: expediente suspenso em 21/10",
 				url: `${TRF6}/urgente-trf6-suspende-expediente-e-prazos-processuais-devido-a-indisponibilidade-de-sistemas/`,
 			},
-			CNJ_551.source,
+			{
+				title:
+					"Prazos suspensos em 12 e 13 de novembro (Portaria CNJ 551/2026)",
+				url: `${TRF6}/atencao-trf6-informa-suspensao-dos-prazos-processuais-nos-dias-12-e-13-de-novembro/`,
+			},
 		],
 		days: [
 			...recess(2026),
-			...CNJ_551.days,
+			...days(2026, "suspended", {
+				"11-12": "prazos suspensos pela Portaria CNJ 551/2026",
+				"11-13": "prazos suspensos pela Portaria CNJ 551/2026",
+			}),
 			...days(2026, "closed", {
 				"02-16": "Carnaval",
 				"02-17": "Carnaval",

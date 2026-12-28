@@ -10,25 +10,15 @@ import {
 	type RequestContext,
 	today,
 } from "@rito/module-kit";
-import {
-	and,
-	asc,
-	count,
-	eq,
-	getColumns,
-	lt,
-	lte,
-	type SQL,
-	sql,
-} from "drizzle-orm";
+import { and, asc, count, eq, getColumns, lt, lte, sql } from "drizzle-orm";
 import { deadlines, tasks } from "../persistence/schema.ts";
 import {
 	agentVisibleCases,
 	caseTitles,
-	deadlineVisibility,
-	isMaskedForAgent,
+	readableDeadline,
 	taskVisibility,
 	textFor,
+	type Visible,
 } from "./visibility.ts";
 
 type TaskRow = typeof tasks.$inferSelect;
@@ -94,17 +84,16 @@ export function createTaskService(input: {
 
 	/** Confere o prazo ligado e herda dele o caso, para a tarefa seguir o sigilo do caso. */
 	async function resolveCase(
-		ctx: RequestContext,
 		tx: Transaction,
-		visibility: SQL | undefined,
+		visible: Visible,
 		data: Pick<TaskInput, "caseId" | "deadlineId">,
 	): Promise<string | null> {
 		if (!data.deadlineId) return data.caseId;
 		const [deadline] = await tx
-			.select({ caseId: deadlines.caseId, noticeId: deadlines.noticeId })
+			.select({ caseId: deadlines.caseId })
 			.from(deadlines)
-			.where(and(eq(deadlines.id, data.deadlineId), visibility));
-		if (!deadline || isMaskedForAgent(ctx, deadline)) throw notFound("Prazo");
+			.where(and(eq(deadlines.id, data.deadlineId), readableDeadline(visible)));
+		if (!deadline) throw notFound("Prazo");
 		if (data.caseId && deadline.caseId && data.caseId !== deadline.caseId) {
 			throw new AppError(
 				"unprocessable",
@@ -197,9 +186,9 @@ export function createTaskService(input: {
 		/** Pessoa ou agente. A do agente fica marcada em `createdByKind`. */
 		async add(ctx: RequestContext, data: TaskInput) {
 			if (data.caseId) await cases.require(ctx, data.caseId);
-			const visibility = deadlineVisibility(await visibleTo(ctx));
+			const visible = await visibleTo(ctx);
 			const row = await db.run(ctx, async ({ tx, audit }) => {
-				const caseId = await resolveCase(ctx, tx, visibility, data);
+				const caseId = await resolveCase(tx, visible, data);
 				const [created] = await tx
 					.insert(tasks)
 					.values({
@@ -252,7 +241,7 @@ export function createTaskService(input: {
 					};
 					return {
 						...next,
-						caseId: await resolveCase(ctx, tx, undefined, next),
+						caseId: await resolveCase(tx, "all", next),
 					};
 				},
 			});

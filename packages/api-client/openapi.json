@@ -6068,6 +6068,16 @@
 															"type": "string"
 														}
 													},
+													"basis": {
+														"type": "string",
+														"enum": [
+															"calculated",
+															"hours",
+															"provisional",
+															"notice",
+															"typed"
+														]
+													},
 													"officialCalendar": {
 														"type": [
 															"boolean",
@@ -6218,6 +6228,7 @@
 													"computedDueOn",
 													"overdue",
 													"warnings",
+													"basis",
 													"officialCalendar",
 													"alternative",
 													"excerpt",
@@ -6468,6 +6479,16 @@
 												"type": "string"
 											}
 										},
+										"basis": {
+											"type": "string",
+											"enum": [
+												"calculated",
+												"hours",
+												"provisional",
+												"notice",
+												"typed"
+											]
+										},
 										"officialCalendar": {
 											"type": [
 												"boolean",
@@ -6618,6 +6639,7 @@
 										"computedDueOn",
 										"overdue",
 										"warnings",
+										"basis",
 										"officialCalendar",
 										"alternative",
 										"excerpt",
@@ -6742,6 +6764,16 @@
 																	"type": "string"
 																}
 															},
+															"basis": {
+																"type": "string",
+																"enum": [
+																	"calculated",
+																	"hours",
+																	"provisional",
+																	"notice",
+																	"typed"
+																]
+															},
 															"officialCalendar": {
 																"type": [
 																	"boolean",
@@ -6892,6 +6924,7 @@
 															"computedDueOn",
 															"overdue",
 															"warnings",
+															"basis",
 															"officialCalendar",
 															"alternative",
 															"excerpt",
@@ -6978,6 +7011,16 @@
 																	"type": "string"
 																}
 															},
+															"basis": {
+																"type": "string",
+																"enum": [
+																	"calculated",
+																	"hours",
+																	"provisional",
+																	"notice",
+																	"typed"
+																]
+															},
 															"officialCalendar": {
 																"type": [
 																	"boolean",
@@ -7128,6 +7171,7 @@
 															"computedDueOn",
 															"overdue",
 															"warnings",
+															"basis",
 															"officialCalendar",
 															"alternative",
 															"excerpt",
@@ -7214,6 +7258,16 @@
 																	"type": "string"
 																}
 															},
+															"basis": {
+																"type": "string",
+																"enum": [
+																	"calculated",
+																	"hours",
+																	"provisional",
+																	"notice",
+																	"typed"
+																]
+															},
 															"officialCalendar": {
 																"type": [
 																	"boolean",
@@ -7364,6 +7418,7 @@
 															"computedDueOn",
 															"overdue",
 															"warnings",
+															"basis",
 															"officialCalendar",
 															"alternative",
 															"excerpt",
@@ -7450,6 +7505,16 @@
 																	"type": "string"
 																}
 															},
+															"basis": {
+																"type": "string",
+																"enum": [
+																	"calculated",
+																	"hours",
+																	"provisional",
+																	"notice",
+																	"typed"
+																]
+															},
 															"officialCalendar": {
 																"type": [
 																	"boolean",
@@ -7600,6 +7665,7 @@
 															"computedDueOn",
 															"overdue",
 															"warnings",
+															"basis",
 															"officialCalendar",
 															"alternative",
 															"excerpt",
@@ -7934,6 +8000,16 @@
 											"items": {
 												"type": "string"
 											}
+										},
+										"basis": {
+											"type": "string",
+											"enum": [
+												"calculated",
+												"hours",
+												"provisional",
+												"notice",
+												"typed"
+											]
 										},
 										"officialCalendar": {
 											"type": [
@@ -8403,6 +8479,7 @@
 										"computedDueOn",
 										"overdue",
 										"warnings",
+										"basis",
 										"officialCalendar",
 										"alternative",
 										"excerpt",
@@ -8636,6 +8713,16 @@
 												"type": "string"
 											}
 										},
+										"basis": {
+											"type": "string",
+											"enum": [
+												"calculated",
+												"hours",
+												"provisional",
+												"notice",
+												"typed"
+											]
+										},
 										"officialCalendar": {
 											"type": [
 												"boolean",
@@ -8786,6 +8873,7 @@
 										"computedDueOn",
 										"overdue",
 										"warnings",
+										"basis",
 										"officialCalendar",
 										"alternative",
 										"excerpt",
@@ -8931,6 +9019,16 @@
 												"type": "string"
 											}
 										},
+										"basis": {
+											"type": "string",
+											"enum": [
+												"calculated",
+												"hours",
+												"provisional",
+												"notice",
+												"typed"
+											]
+										},
 										"officialCalendar": {
 											"type": [
 												"boolean",
@@ -9081,6 +9179,7 @@
 										"computedDueOn",
 										"overdue",
 										"warnings",
+										"basis",
 										"officialCalendar",
 										"alternative",
 										"excerpt",
@@ -9224,6 +9323,16 @@
 												"type": "string"
 											}
 										},
+										"basis": {
+											"type": "string",
+											"enum": [
+												"calculated",
+												"hours",
+												"provisional",
+												"notice",
+												"typed"
+											]
+										},
 										"officialCalendar": {
 											"type": [
 												"boolean",
@@ -9374,6 +9483,7 @@
 										"computedDueOn",
 										"overdue",
 										"warnings",
+										"basis",
 										"officialCalendar",
 										"alternative",
 										"excerpt",
@@ -9518,6 +9628,16 @@
 												"type": "string"
 											}
 										},
+										"basis": {
+											"type": "string",
+											"enum": [
+												"calculated",
+												"hours",
+												"provisional",
+												"notice",
+												"typed"
+											]
+										},
 										"officialCalendar": {
 											"type": [
 												"boolean",
@@ -9668,6 +9788,7 @@
 										"computedDueOn",
 										"overdue",
 										"warnings",
+										"basis",
 										"officialCalendar",
 										"alternative",
 										"excerpt",
@@ -9811,6 +9932,16 @@
 												"type": "string"
 											}
 										},
+										"basis": {
+											"type": "string",
+											"enum": [
+												"calculated",
+												"hours",
+												"provisional",
+												"notice",
+												"typed"
+											]
+										},
 										"officialCalendar": {
 											"type": [
 												"boolean",
@@ -9961,6 +10092,7 @@
 										"computedDueOn",
 										"overdue",
 										"warnings",
+										"basis",
 										"officialCalendar",
 										"alternative",
 										"excerpt",
@@ -11902,6 +12034,9 @@
 													"secret": {
 														"type": "boolean"
 													},
+													"ownershipDoubtful": {
+														"type": "boolean"
+													},
 													"republicationOf": {
 														"anyOf": [
 															{
@@ -11935,6 +12070,7 @@
 													"kind",
 													"court",
 													"secret",
+													"ownershipDoubtful",
 													"republicationOf",
 													"handled",
 													"excerpt"
@@ -12159,6 +12295,9 @@
 										"secret": {
 											"type": "boolean"
 										},
+										"ownershipDoubtful": {
+											"type": "boolean"
+										},
 										"republicationOf": {
 											"anyOf": [
 												{
@@ -12476,6 +12615,7 @@
 										"kind",
 										"court",
 										"secret",
+										"ownershipDoubtful",
 										"republicationOf",
 										"handled",
 										"rawNumber",
@@ -12627,6 +12767,9 @@
 										"secret": {
 											"type": "boolean"
 										},
+										"ownershipDoubtful": {
+											"type": "boolean"
+										},
 										"republicationOf": {
 											"anyOf": [
 												{
@@ -12944,6 +13087,7 @@
 										"kind",
 										"court",
 										"secret",
+										"ownershipDoubtful",
 										"republicationOf",
 										"handled",
 										"rawNumber",

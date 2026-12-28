@@ -30,18 +30,18 @@ um ataque de senha pode bloquear o seu login:
    para onde mandar; o endereço no navegador continua sem ela. **Não dê domínio ao `rito-server`.**
 4. Preencha as variáveis abaixo e faça o deploy.
 
-| Variável | O que é | Obrigatória |
-| --- | --- | --- |
-| `PUBLIC_URL` | `https://rito.seudominio.com.br` | sim |
-| `DATABASE_OWNER_URL` | URL interna do banco. Só a migração usa | sim |
-| `DATABASE_URL` | A mesma URL com usuário `rito_app` e uma senha nova (`openssl rand -hex 24`). A migração cria esse usuário | sim |
-| `BETTER_AUTH_SECRET` | `openssl rand -hex 32`. Guarde: se mudar, todos entram e cadastram o 2FA de novo | sim |
-| `SETUP_TOKEN` | `openssl rand -hex 16`. Código do primeiro acesso | só no começo |
-| `DATAJUD_API_KEY` | Chave pública do DataJud, na [página do CNJ](https://datajud-wiki.cnj.jus.br/api-publica/acesso) | recomendada |
-| `RESEND_API_KEY`, `MAIL_FROM` | Conta no [Resend](https://resend.com) com o domínio verificado | recomendada |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Aviso no celular. Gere com `npx web-push generate-vapid-keys`; o último é `mailto:seu-email` | não |
-| `DOCUMENTS_S3_*` | Guarda os anexos em S3. Sem isso, ficam no volume `documents` | não |
-| `TRUSTED_PROXIES` | Redes da Cloudflare separadas por vírgula, se ela estiver na frente | não |
+| Variável                                                 | O que é                                                                                                    | Obrigatória  |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------ |
+| `PUBLIC_URL`                                             | `https://rito.seudominio.com.br`                                                                           | sim          |
+| `DATABASE_OWNER_URL`                                     | URL interna do banco. Só a migração usa                                                                    | sim          |
+| `DATABASE_URL`                                           | A mesma URL com usuário `rito_app` e uma senha nova (`openssl rand -hex 24`). A migração cria esse usuário | sim          |
+| `BETTER_AUTH_SECRET`                                     | `openssl rand -hex 32`. Guarde: se mudar, todos entram e cadastram o 2FA de novo                           | sim          |
+| `SETUP_TOKEN`                                            | `openssl rand -hex 16`. Código do primeiro acesso                                                          | só no começo |
+| `DATAJUD_API_KEY`                                        | Chave pública do DataJud, na [página do CNJ](https://datajud-wiki.cnj.jus.br/api-publica/acesso)           | recomendada  |
+| `RESEND_API_KEY`, `MAIL_FROM`                            | Conta no [Resend](https://resend.com) com o domínio verificado                                             | recomendada  |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Aviso no celular. Gere com `npx web-push generate-vapid-keys`; o último é `mailto:seu-email`               | não          |
+| `DOCUMENTS_S3_*`                                         | Guarda os anexos em S3. Sem isso, ficam no volume `documents`                                              | não          |
+| `TRUSTED_PROXIES`                                        | Redes da Cloudflare separadas por vírgula, se ela estiver na frente                                        | não          |
 
 O DJEN não precisa de chave, mas só responde a endereços do Brasil: o servidor precisa estar aqui.
 

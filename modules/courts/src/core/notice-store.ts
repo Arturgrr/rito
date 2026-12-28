@@ -20,7 +20,6 @@ import {
 	eq,
 	gte,
 	inArray,
-	isNotNull,
 	isNull,
 	lt,
 	lte,
@@ -38,7 +37,7 @@ import {
 import type { Clock } from "./clock.ts";
 import type { CourtSecrecy } from "./court-secrecy.ts";
 import type { CourtCommunication } from "./djen-client.ts";
-import { type OabTarget, ownership } from "./oab.ts";
+import { hasSameOab, type OabTarget } from "./oab.ts";
 
 export type NoticeRow = typeof notices.$inferSelect;
 type Origin = NoticeRow["origin"];
@@ -50,8 +49,12 @@ export interface PreparedCommunication {
 	proceeding: Pick<ProceedingSummary, "id" | "caseId"> | null;
 	/** O segredo que esta comunicação indica já fechou o processo no módulo de casos. */
 	sealReported: boolean;
+	/** Só se sabe que veio por uma OAB parecida. */
+	ownershipDoubtful: boolean;
 }
 
+const SECRET_COPY =
+	"chegou outra cópia desta publicação, com sinal de segredo de justiça.";
 const COPY_RECEIVED =
 	"chegou outra cópia desta publicação depois de ela ter sido tratada, talvez para outra parte.";
 
@@ -116,6 +119,7 @@ export function createNoticeStore(input: {
 		async prepare(
 			ctx: RequestContext,
 			items: readonly CourtCommunication[],
+			doubtful: ReadonlySet<string> = new Set(),
 		): Promise<PreparedCommunication[]> {
 			const dates = new Map<
 				string,
@@ -144,6 +148,7 @@ export function createNoticeStore(input: {
 					item,
 					...date,
 					proceeding,
+					ownershipDoubtful: doubtful.has(item.externalId),
 					sealReported:
 						item.secret &&
 						proceeding !== null &&
@@ -227,6 +232,52 @@ export function createNoticeStore(input: {
 			return added;
 		},
 
+		/** Quais destas comunicações do DJEN já estão gravadas. */
+		async knownKeys(
+			ctx: RequestContext,
+			externalIds: readonly string[],
+		): Promise<Set<string>> {
+			if (externalIds.length === 0) return new Set();
+			const rows = await db.run(ctx, ({ tx }) =>
+				tx
+					.select({ key: noticeCommunications.externalId })
+					.from(noticeCommunications)
+					.where(
+						and(
+							eq(noticeCommunications.source, "djen"),
+							inArray(noticeCommunications.externalId, [...externalIds]),
+						),
+					),
+			);
+			return new Set(rows.map(({ key }) => key));
+		},
+
+		/** Uma consulta trouxe estas com certeza de que são do escritório, mesmo que outra tenha duvidado. */
+		async confirmOwnership(
+			{ tx }: UnitOfWork,
+			externalIds: readonly string[],
+		): Promise<void> {
+			if (externalIds.length === 0) return;
+			const confirmed = tx
+				.select({ id: noticeCommunications.noticeId })
+				.from(noticeCommunications)
+				.where(
+					and(
+						eq(noticeCommunications.source, "djen"),
+						inArray(noticeCommunications.externalId, [...externalIds]),
+					),
+				);
+			await tx
+				.update(notices)
+				.set({ ownershipDoubtful: false })
+				.where(
+					and(
+						eq(notices.ownershipDoubtful, true),
+						inArray(notices.id, confirmed),
+					),
+				);
+		},
+
 		/** As publicações ativas do DJEN que uma consulta deste alvo e período deveria trazer. */
 		async knownActive(
 			ctx: RequestContext,
@@ -259,9 +310,7 @@ export function createNoticeStore(input: {
 			);
 			return rows
 				.filter(
-					({ lawyers }) =>
-						"cnjNumber" in target ||
-						(lawyers.length > 0 && ownership(lawyers, target) === "exact"),
+					({ lawyers }) => "cnjNumber" in target || hasSameOab(lawyers, target),
 				)
 				.map(({ lawyers: _, ...row }) => row);
 		},
@@ -294,8 +343,8 @@ export function createNoticeStore(input: {
 						sql`(${notices.proceedingId}, ${notices.caseId}) is distinct from (${proceeding.id}::uuid, ${proceeding.caseId}::uuid)`,
 					),
 				)
-				.returning({ id: notices.id });
-			for (const { id } of linked) await recordLink(ctx, uow, id, link, null);
+				.returning();
+			for (const row of linked) await recordLink(ctx, uow, row, null);
 		},
 	};
 }
@@ -304,18 +353,26 @@ export function createNoticeStore(input: {
 export async function recordLink(
 	ctx: RequestContext,
 	uow: UnitOfWork,
-	noticeId: string,
-	link: { caseId: string | null; proceedingId: string | null },
+	row: NoticeRow,
 	userId: string | null,
 ) {
 	await uow.tx.insert(noticeHistory).values({
 		tenantId: ctx.tenantId,
-		noticeId,
-		action: link.caseId ? "linked" : "unlinked",
+		noticeId: row.id,
+		action: row.caseId ? "linked" : "unlinked",
 		userId,
 	});
-	await uow.publish(noticeLinked, { noticeId, ...link });
+	await uow.publish(noticeLinked, linkData(row));
 }
+
+const linkData = (row: NoticeRow) => ({
+	noticeId: row.id,
+	caseId: row.caseId,
+	proceedingId: row.proceedingId,
+	// Processo escolhido por pessoa e que mudou de caso: a escolha continua valendo.
+	chosenByPerson: row.linkedBy !== null,
+	secret: row.secret,
+});
 
 /** Uma gravação por vez no escritório: a mesma comunicação pode chegar por duas consultas simultâneas. */
 async function lockNotices(tx: Transaction, ctx: RequestContext) {
@@ -343,32 +400,7 @@ async function saveOne(
 	const copyOf = await findCopy(tx, item);
 	if (copyOf) {
 		await insertCommunication(ctx, tx, origin, item, copyOf);
-		if (item.secret) {
-			// Só esta cópia trouxe o segredo; vale para a publicação inteira.
-			await tx
-				.update(notices)
-				.set({ secret: true, sealReportedAt: null })
-				.where(and(eq(notices.id, copyOf), eq(notices.secret, false)));
-		}
-		const [handled] = await tx
-			.select({ id: notices.id })
-			.from(notices)
-			.where(and(eq(notices.id, copyOf), isNotNull(notices.handledAt)));
-		// Quem tratou não viu esta: pode ser outra parte intimada, com outro prazo.
-		if (handled) {
-			await recordCourtChange(ctx, tx, copyOf, "copy_received", null, null);
-			const [row] = await tx
-				.select()
-				.from(notices)
-				.where(eq(notices.id, copyOf));
-			if (!row) throw new Error("copy without notice");
-			// O aviso da original já se encerrou; só este evento levanta outro.
-			await uow.publish(noticeChanged, {
-				...eventData(row),
-				change: "rectified",
-				reason: COPY_RECEIVED,
-			});
-		}
+		await receiveCopy(ctx, uow, copyOf, item.secret);
 		return "merged";
 	}
 	const noticeId = await insertNotice(ctx, uow, origin, entry, now);
@@ -376,10 +408,49 @@ async function saveOne(
 	return "added";
 }
 
+/** Avisa os outros módulos do que uma cópia muda na publicação que já existia. */
+async function receiveCopy(
+	ctx: RequestContext,
+	uow: UnitOfWork,
+	noticeId: string,
+	secret: boolean,
+) {
+	const { tx } = uow;
+	const load = async () => {
+		const [row] = await tx
+			.select()
+			.from(notices)
+			.where(eq(notices.id, noticeId));
+		if (!row) throw new Error("copy without notice");
+		return row;
+	};
+	const before = await load();
+	const becameSecret = secret && !before.secret;
+	if (becameSecret) {
+		// Só esta cópia trouxe o segredo; vale para a publicação inteira.
+		await tx
+			.update(notices)
+			.set({ secret: true, sealReportedAt: null })
+			.where(eq(notices.id, noticeId));
+	}
+	// Quem tratou não viu esta: pode ser outra parte intimada, com outro prazo. O aviso da original já se
+	// encerrou; só o evento abaixo levanta outro.
+	if (before.handledAt) {
+		await recordCourtChange(ctx, tx, noticeId, "copy_received", null, null);
+	}
+	if (!becameSecret && !before.handledAt) return;
+	await uow.publish(noticeChanged, {
+		...eventData(await load()),
+		change: "rectified",
+		reason: becameSecret ? SECRET_COPY : COPY_RECEIVED,
+	});
+}
+
 /**
  * Cópia: o mesmo ato, no mesmo dia, com texto, órgão, documento e link iguais (uma por parte
  * intimada). Texto genérico ("Vista às partes") com qualquer diferença nisso é outro ato, e link vazio é
- * diferente de link preenchido. Texto igual em outro dia é republicação e vira publicação nova. Sem número de processo não dá para afirmar nada.
+ * diferente de link preenchido. Texto igual em outro dia é republicação e vira publicação nova.
+ * Sem número de processo não dá para afirmar nada.
  */
 async function findCopy(
 	tx: Transaction,
@@ -467,6 +538,7 @@ async function insertNotice(
 			tenantId: ctx.tenantId,
 			origin,
 			status: entry.item.cancelled ? "cancelled" : "active",
+			ownershipDoubtful: entry.ownershipDoubtful,
 			proceedingId: entry.proceeding?.id ?? null,
 			caseId: entry.proceeding?.caseId ?? null,
 			sealReportedAt: entry.sealReported ? now : null,
@@ -491,6 +563,7 @@ const eventData = (row: NoticeRow) => ({
 	kind: row.kind,
 	court: row.court,
 	text: row.text,
+	secret: row.secret,
 	republicationOf: row.republicationOf,
 });
 
@@ -594,7 +667,7 @@ async function rectify(
 			: (entry.proceeding?.id ?? null),
 		caseId: keepLink ? before.caseId : (entry.proceeding?.caseId ?? null),
 	};
-	await tx
+	const [after] = await tx
 		.update(notices)
 		.set({
 			...contentColumns(entry),
@@ -603,7 +676,9 @@ async function rectify(
 			...link,
 			linkedBy: keepLink ? before.linkedBy : null,
 		})
-		.where(eq(notices.id, noticeId));
+		.where(eq(notices.id, noticeId))
+		.returning();
+	if (!after) throw new Error("communication without notice");
 	await recordCourtChange(ctx, tx, noticeId, "rectified", null, {
 		availableOn: before.availableOn,
 		publishedOn: before.publishedOn,
@@ -615,7 +690,10 @@ async function rectify(
 		link.caseId !== before.caseId ||
 		link.proceedingId !== before.proceedingId
 	) {
-		await recordLink(ctx, uow, noticeId, link, null);
+		await recordLink(ctx, uow, after, null);
+	} else if (before.linkedBy && !after.linkedBy) {
+		// O caso é o mesmo (ou continua sem caso), mas a escolha da pessoa deixou de valer.
+		await uow.publish(noticeLinked, linkData(after));
 	}
 	return before.handledAt !== null;
 }

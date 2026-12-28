@@ -24,6 +24,7 @@ import {
 	count,
 	desc,
 	eq,
+	getColumns,
 	gte,
 	inArray,
 	lt,
@@ -53,14 +54,16 @@ import {
 	moveTasks,
 	publishChange,
 } from "./deadline-changes.ts";
+import { lockNotice } from "./notice-changes.ts";
 import { recalculate } from "./notice-term.ts";
 import { formatDate, withoutDateWarnings } from "./text.ts";
 import {
 	agentVisibleCases,
 	caseTitles,
 	deadlineVisibility,
-	isMaskedForAgent,
+	readableDeadline,
 	textFor,
+	type Visible,
 } from "./visibility.ts";
 
 type Status = DeadlineRow["status"];
@@ -75,6 +78,20 @@ export interface DeadlineFilter {
 	overdue?: boolean | undefined;
 }
 
+/**
+ * De onde veio o vencimento. `calculated`: conta de dias, que está em `calculation`. `hours`: prazo em
+ * horas; só o dia mais cedo. `provisional`: sem prazo claro, só para a publicação não passar em branco.
+ * `notice`: a data está escrita na publicação, ou é contada para trás de um ato. `typed`: digitada.
+ */
+export const dateBasis = [
+	"calculated",
+	"hours",
+	"provisional",
+	"notice",
+	"typed",
+] as const;
+export type DateBasis = (typeof dateBasis)[number];
+
 export interface DeadlineView {
 	id: string;
 	title: string;
@@ -84,6 +101,7 @@ export interface DeadlineView {
 	computedDueOn: CivilDate | null;
 	overdue: boolean;
 	warnings: string[];
+	basis: DateBasis;
 	/** Nulo se a data não veio de conta. */
 	officialCalendar: boolean | null;
 	/** A outra data possível, quando a regra depende do caso (úteis ou corridos, recesso). */
@@ -115,6 +133,15 @@ export interface NewDeadline extends DateChoice {
 	noticeId?: string | null | undefined;
 }
 
+/** `readable` falso: o agente sabe que o prazo existe e quando vence, e nada mais. */
+type ReadRow = DeadlineRow & { readable: boolean };
+const columnsFor = (visible: Visible) => ({
+	...getColumns(deadlines),
+	readable: readableDeadline(visible).as("readable"),
+});
+/** Linha que quem pediu acabou de gravar: pessoa, ou agente em caso que ele já podia ver. */
+const own = (row: DeadlineRow): ReadRow => ({ ...row, readable: true });
+
 const PENDING: Status[] = ["proposed", "open"];
 
 export function createDeadlineService(input: {
@@ -130,7 +157,7 @@ export function createDeadlineService(input: {
 
 	async function toViews(
 		ctx: RequestContext,
-		rows: readonly DeadlineRow[],
+		rows: readonly ReadRow[],
 	): Promise<DeadlineView[]> {
 		const titles = await caseTitles(
 			cases,
@@ -173,7 +200,9 @@ export function createDeadlineService(input: {
 		const noticeId = data.noticeId ?? null;
 		const human = origin === "manual";
 		const userId = actorUserId(ctx);
-		const row = await db.run(ctx, async ({ tx, publish, audit }) => {
+		const row = await db.run(ctx, async (uow) => {
+			const { tx, publish, audit } = uow;
+			const state = noticeId ? await lockNotice(ctx, uow, noticeId) : null;
 			// O prazo segue o caso da publicação, a não ser que a pessoa escolha outro.
 			const [sibling] = noticeId
 				? await tx
@@ -213,6 +242,8 @@ export function createDeadlineService(input: {
 						human && data.caseId !== null && data.caseId !== siblingCase,
 					cnjNumber: sibling?.cnjNumber ?? null,
 					noticeId,
+					// Sem notícia da publicação ainda, trata como secreta até saber.
+					secret: state !== null && state.secret !== false,
 					createdByKind: ctx.actor.kind,
 					createdByUserId: userId,
 					confirmedAt: human ? new Date() : null,
@@ -242,7 +273,7 @@ export function createDeadlineService(input: {
 			});
 			return created;
 		});
-		const [view] = await toViews(ctx, [row]);
+		const [view] = await toViews(ctx, [own(row)]);
 		if (!view) throw new Error("deadline view failed");
 		return view;
 	}
@@ -314,7 +345,7 @@ export function createDeadlineService(input: {
 			});
 			return updated;
 		});
-		const [view] = await toViews(ctx, [row]);
+		const [view] = await toViews(ctx, [own(row)]);
 		if (!view) throw new Error("deadline view failed");
 		return view;
 	}
@@ -333,20 +364,20 @@ export function createDeadlineService(input: {
 		const [row] = await db.run(ctx, ({ tx }) =>
 			tx.select().from(deadlines).where(eq(deadlines.id, view.id)),
 		);
-		const [fresh] = row ? await toViews(ctx, [row]) : [];
+		const [fresh] = row ? await toViews(ctx, [own(row)]) : [];
 		return fresh ?? view;
 	}
 
 	async function pendingWhere(
 		ctx: RequestContext,
-		where: SQL | undefined,
+		filter: DeadlineFilter,
 	): Promise<DeadlineSummary[]> {
 		const visible = await visibleTo(ctx);
 		const rows = await db.run(ctx, ({ tx }) =>
 			tx
-				.select()
+				.select(columnsFor(visible))
 				.from(deadlines)
-				.where(and(where, deadlineVisibility(visible)))
+				.where(filterSql(filter, visible))
 				.orderBy(asc(deadlines.dueOn), asc(deadlines.id)),
 		);
 		return rows.map((row) => {
@@ -376,12 +407,8 @@ export function createDeadlineService(input: {
 		},
 		compute: async (ctx, request) => (await compute(ctx, request)).result,
 		listPending: (ctx, { until }) =>
-			pendingWhere(
-				ctx,
-				and(inArray(deadlines.status, PENDING), lte(deadlines.dueOn, until)),
-			),
-		listByCase: (ctx, caseId) =>
-			pendingWhere(ctx, eq(deadlines.caseId, caseId)),
+			pendingWhere(ctx, { status: PENDING, to: until }),
+		listByCase: (ctx, caseId) => pendingWhere(ctx, { caseId }),
 	};
 
 	return {
@@ -394,14 +421,14 @@ export function createDeadlineService(input: {
 			page: { page: number; pageSize: number },
 		) {
 			const visible = await visibleTo(ctx);
-			const where = and(filterSql(filter), deadlineVisibility(visible));
+			const where = filterSql(filter, visible);
 			const { rows, total } = await db.run(ctx, async ({ tx }) => {
 				const [counted] = await tx
 					.select({ total: count() })
 					.from(deadlines)
 					.where(where);
 				const rows = await tx
-					.select()
+					.select(columnsFor(visible))
 					.from(deadlines)
 					.where(where)
 					.orderBy(asc(deadlines.dueOn), asc(deadlines.id))
@@ -417,7 +444,7 @@ export function createDeadlineService(input: {
 			const { row, history, related } = await db.run(ctx, async ({ tx }) => {
 				const visibility = deadlineVisibility(visible);
 				const [row] = await tx
-					.select()
+					.select(columnsFor(visible))
 					.from(deadlines)
 					.where(and(eq(deadlines.id, id), visibility));
 				if (!row) throw notFound("Prazo");
@@ -435,27 +462,26 @@ export function createDeadlineService(input: {
 						? eq(deadlines.republicationOf, row.noticeId)
 						: undefined,
 				);
-				const related = links
-					? await tx
-							.select()
-							.from(deadlines)
-							.where(and(ne(deadlines.id, id), links, visibility))
-							.orderBy(asc(deadlines.dueOn))
-							.limit(50)
-					: [];
+				const related =
+					links && row.readable
+						? await tx
+								.select(columnsFor(visible))
+								.from(deadlines)
+								.where(and(ne(deadlines.id, id), links, visibility))
+								.orderBy(asc(deadlines.dueOn))
+								.limit(50)
+						: [];
 				return { row, history, related };
 			});
 			const [view, ...relatedViews] = await toViews(ctx, [row, ...related]);
 			if (!view) throw new Error("deadline view failed");
-			const masked = isMaskedForAgent(ctx, row);
+			const masked = !row.readable;
 			const show = textFor(ctx);
 			return {
 				...view,
-				// Conta de horas ou provisória não é "N dias"; o que importa dela já está nos avisos.
+				// Conta de horas ou provisória não é "N dias"; `basis` diz qual é o caso.
 				calculation:
-					masked || (row.calculation?.term?.kind ?? "days") !== "days"
-						? null
-						: row.calculation,
+					masked || view.basis !== "calculated" ? null : row.calculation,
 				/** Outros prazos da mesma publicação, da original ou das republicações dela. */
 				related: relatedViews.map((item, index) => ({
 					relation:
@@ -666,8 +692,11 @@ async function recheckClosures(tx: Transaction, row: DeadlineRow) {
 	};
 }
 
-function filterSql(filter: DeadlineFilter): SQL | undefined {
+function filterSql(filter: DeadlineFilter, visible: Visible): SQL | undefined {
 	return and(
+		deadlineVisibility(visible),
+		// Achar pelo caso ou pela publicação já contaria de qual processo é o prazo reservado.
+		filter.caseId || filter.noticeId ? readableDeadline(visible) : undefined,
 		filter.status?.length
 			? inArray(deadlines.status, filter.status)
 			: undefined,
@@ -681,12 +710,21 @@ function filterSql(filter: DeadlineFilter): SQL | undefined {
 	);
 }
 
+function basisOf(row: DeadlineRow): DateBasis {
+	const kind = row.calculation && (row.calculation.term?.kind ?? "days");
+	if (kind === "days") return "calculated";
+	if (kind && row.dueOn === row.calculation?.result.dueOn) return kind;
+	return row.createdByKind === "system" && row.dueOn === row.computedDueOn
+		? "notice"
+		: "typed";
+}
+
 function toView(
 	ctx: RequestContext,
-	row: DeadlineRow,
+	row: ReadRow,
 	titles: Map<string, string>,
 ): DeadlineView {
-	const masked = isMaskedForAgent(ctx, row);
+	const masked = !row.readable;
 	const show = textFor(ctx);
 	const computed = row.calculation?.result;
 	// A pessoa trocou a data provisória: a conta dela não explica mais nada.
@@ -704,7 +742,7 @@ function toView(
 	}
 	return {
 		id: row.id,
-		title: masked ? "Publicação de processo sem caso no Rito" : show(row.title),
+		title: masked ? "Publicação com conteúdo reservado" : show(row.title),
 		notes: masked ? null : show(row.notes),
 		status: row.status,
 		dueOn: row.dueOn,
@@ -715,11 +753,13 @@ function toView(
 					"O conteúdo não aparece para agentes. Abra o Rito para ver e confirmar.",
 				]
 			: warnings.map(show),
+		basis: basisOf(row),
 		officialCalendar: computed?.officialCalendar ?? null,
 		alternative: masked || replaced ? null : (computed?.alternative ?? null),
 		excerpt: masked ? null : show(row.excerpt),
-		caseId: row.caseId,
-		caseTitle: row.caseId ? show(titles.get(row.caseId) ?? null) : null,
+		caseId: masked ? null : row.caseId,
+		caseTitle:
+			row.caseId && !masked ? show(titles.get(row.caseId) ?? null) : null,
 		noticeId: masked ? null : row.noticeId,
 		createdByKind: row.createdByKind,
 		createdByUserId: row.createdByUserId,

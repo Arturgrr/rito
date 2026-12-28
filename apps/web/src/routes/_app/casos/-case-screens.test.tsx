@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { closeScreen } from "../-test-browser.ts";
+import { emptyPage, openScreen } from "../-test-screen.tsx";
 import type { SyncOverview } from "../publicacoes/-queries.ts";
 import type { CaseDetail } from "./-queries.ts";
-import { emptyPage, openScreen } from "./-testing.tsx";
 
-afterEach(cleanup);
+afterEach(closeScreen);
 
 const caseId = "01a2ba14-990b-79d3-9333-b6861c1ecf10";
 const clientId = "01a2ba14-990b-79d3-9333-b6861c1ecf11";
@@ -79,7 +80,7 @@ test("o caso volta para o cliente ou o compromisso de onde a pessoa veio", async
 			2,
 		),
 	);
-	cleanup();
+	await closeScreen();
 	await openScreen(`/casos/${caseId}?compromisso=${appointmentId}`, answers);
 	expect(await hrefOf("Compromisso")).toBe(`/agenda?id=${appointmentId}`);
 });
@@ -103,7 +104,7 @@ test("o novo prazo volta para a publicação ou o caso de onde a pessoa veio", a
 		answers,
 	);
 	expect(await hrefOf("Publicação")).toBe(`/publicacoes?id=${noticeId}`);
-	cleanup();
+	await closeScreen();
 	const router = await openScreen(`/prazos/novo?caso=${caseId}`, answers);
 	expect(await hrefOf("Caso")).toBe(`/casos/${caseId}`);
 	fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
@@ -202,6 +203,6 @@ test("página que não existe mais volta para a última, em casos e em clientes"
 		await waitFor(() =>
 			expect(router.state.location.href).toContain("pagina=2"),
 		);
-		cleanup();
+		await closeScreen();
 	}
 });

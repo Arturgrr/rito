@@ -122,17 +122,16 @@ describe("a outra data possível", () => {
 	});
 });
 
-test("data provisória é explicada, e a escolhida por uma pessoa não é chamada de provisória", () => {
+test("prazo sem conta de dias explica de onde veio a data", () => {
 	const explain = (
-		officialCalendar: boolean | null,
-		computedDueOn: string | null,
-	) =>
-		explainMissingCalculation({
-			officialCalendar,
-			computedDueOn,
-			dueOn: "2027-01-05",
-		});
-	expect(explain(true, "2027-01-05")).toContain("mais cedo possível");
-	expect(explain(true, "2027-01-04")).toContain("escolhida por uma pessoa");
-	expect(explain(null, null)).toContain("não veio de uma conta");
+		basis: Parameters<typeof explainMissingCalculation>[0]["basis"],
+		computedDueOn: string | null = "2027-01-05",
+	) => explainMissingCalculation({ basis, computedDueOn, dueOn: "2027-01-05" });
+	expect(explain("provisional")).toContain("mais cedo possível");
+	expect(explain("hours")).toContain("em horas");
+	expect(explain("notice")).toContain("escrita na publicação");
+	expect(explain("typed", null)).toContain("não veio de uma conta");
+	expect(explain("provisional", "2027-01-04")).toContain(
+		"escolhida por uma pessoa",
+	);
 });

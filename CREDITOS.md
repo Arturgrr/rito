@@ -18,15 +18,15 @@ O Rito nasceu de um desafio lançado no X, e o projeto foi construído com essas
 
 Tudo que o Rito incorpora de outros projetos e APIs. Adicione uma linha ao plugar algo novo.
 
-| Projeto / API | Licença / termos | Para que usamos |
-| --- | --- | --- |
-| [Rito original](https://github.com/matheusmongarde/rito) | MIT | ponto de partida: ideia, regras de prazo e conhecimento do DJEN |
-| [API de Comunicações Processuais do DJEN (CNJ)](https://comunica.pje.jus.br) | pública (Resolução CNJ 455/2022) | publicações por OAB e por processo |
-| [API Pública do DataJud (CNJ)](https://datajud-wiki.cnj.jus.br/api-publica/) | termo de uso do CNJ: uso não comercial, sem garantia de precisão | andamentos de processos |
-| [Better T Stack](https://github.com/AmanVarshney01/create-better-t-stack) | MIT | estrutura inicial do monorepo |
-| [Fastify](https://fastify.dev), [Zod](https://zod.dev), [Scalar](https://scalar.com) | MIT | API, validação e documentação |
-| [Drizzle](https://orm.drizzle.team), [pg-boss](https://github.com/timgit/pg-boss) | Apache-2.0, MIT | banco e filas |
-| [Better Auth](https://better-auth.com) | MIT | login, 2FA e autorização de agentes |
-| [SDK do MCP](https://github.com/modelcontextprotocol/typescript-sdk) | MIT | conexão com agentes de IA |
-| [React](https://react.dev), [TanStack](https://tanstack.com), [Tailwind CSS](https://tailwindcss.com) | MIT | tela |
-| [shadcn/ui](https://ui.shadcn.com), [Base UI](https://base-ui.com), [Lucide](https://lucide.dev) | MIT, MIT, ISC | componentes e ícones |
+| Projeto / API                                                                                         | Licença / termos                                                 | Para que usamos                                                 |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------- |
+| [Rito original](https://github.com/matheusmongarde/rito)                                              | MIT                                                              | ponto de partida: ideia, regras de prazo e conhecimento do DJEN |
+| [API de Comunicações Processuais do DJEN (CNJ)](https://comunica.pje.jus.br)                          | pública (Resolução CNJ 455/2022)                                 | publicações por OAB e por processo                              |
+| [API Pública do DataJud (CNJ)](https://datajud-wiki.cnj.jus.br/api-publica/)                          | termo de uso do CNJ: uso não comercial, sem garantia de precisão | andamentos de processos                                         |
+| [Better T Stack](https://github.com/AmanVarshney01/create-better-t-stack)                             | MIT                                                              | estrutura inicial do monorepo                                   |
+| [Fastify](https://fastify.dev), [Zod](https://zod.dev), [Scalar](https://scalar.com)                  | MIT                                                              | API, validação e documentação                                   |
+| [Drizzle](https://orm.drizzle.team), [pg-boss](https://github.com/timgit/pg-boss)                     | Apache-2.0, MIT                                                  | banco e filas                                                   |
+| [Better Auth](https://better-auth.com)                                                                | MIT                                                              | login, 2FA e autorização de agentes                             |
+| [SDK do MCP](https://github.com/modelcontextprotocol/typescript-sdk)                                  | MIT                                                              | conexão com agentes de IA                                       |
+| [React](https://react.dev), [TanStack](https://tanstack.com), [Tailwind CSS](https://tailwindcss.com) | MIT                                                              | tela                                                            |
+| [shadcn/ui](https://ui.shadcn.com), [Base UI](https://base-ui.com), [Lucide](https://lucide.dev)      | MIT, MIT, ISC                                                    | componentes e ícones                                            |

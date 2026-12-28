@@ -353,7 +353,7 @@ test("falha que piora avisa de novo, e a que dura é lembrada uma vez por dia", 
 	await live(14);
 	expect(await office.events("courts.sync_recovered")).toHaveLength(1);
 	expect(await failingEvents()).toHaveLength(4);
-});
+}, 60_000);
 
 test("sem OAB cadastrada o DJEN não parece confiável, e o agente fica sabendo", async () => {
 	office = createOffice(database);

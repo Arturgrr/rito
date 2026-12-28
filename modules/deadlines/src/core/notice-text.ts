@@ -1,4 +1,4 @@
-import { type CivilDate, civilDate } from "@rito/module-kit";
+import { addDays, type CivilDate, civilDate } from "@rito/module-kit";
 
 /** Limpeza e números do texto de uma publicação. Não decide o que é prazo. */
 
@@ -64,8 +64,10 @@ export interface Token {
  * quase toda publicação da Justiça do Trabalho traz um.
  */
 const DOCUMENT_ID = String.raw`(?<![\p{L}\d])(?=[a-f]*\d)(?=\d*[a-f])[a-f\d]{7,64}(?![\p{L}\d])`;
+/** "cincodias": número por extenso colado na unidade. */
+const GLUED_NUMBER = String.raw`(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta|sessenta|noventa)(?=(?:dias?|horas?)(?!\p{L}))`;
 const TOKEN = new RegExp(
-	String.raw`${DOCUMENT_ID}|\d+(?:[.,:/-]\d+)*|\p{L}+|[^\s\p{L}\d]`,
+	String.raw`${DOCUMENT_ID}|(?<!\p{L})${GLUED_NUMBER}|\d+(?:[.,:/-]\d+)*|\p{L}+|[^\s\p{L}\d]`,
 	"gu",
 );
 
@@ -242,13 +244,20 @@ export interface WrittenDate {
 	date: CivilDate;
 	start: number;
 	end: number;
-	/** O texto não diz o ano; é o próximo dia com essa data. */
+	/** O texto não diz o ano. */
 	guessedYear: boolean;
 }
 
-/** Datas escritas no texto. Sem ano, usa a primeira a partir de `reference`. */
+/** "até 26/02" publicado em março é erro ou urgência deste ano, não prazo para o ano que vem. */
+export const RECENT_DAYS = 120;
+const DATE_WORD =
+	/\b(?:ate|dia|em|data|audiencia|pericia|sessao|leilao|hasta|praca|julgamento|pauta|designad[oa]s?|marcad[oa]s?|para|venc\p{L}*|limite|final|fatal|prazo)[ :,-]+$/u;
+const CLOCK_AFTER = /^ ?(?:-|,|as|a partir das)* ?\d{1,2} ?(?::\d|h)/;
+
+/** Datas escritas no texto. Sem ano, usa a que acabou de passar ou a próxima. */
 export function readDates(folded: string, reference: CivilDate): WrittenDate[] {
 	const found: WrittenDate[] = [];
+	const oldest = addDays(reference, -RECENT_DAYS);
 	const add = (
 		match: RegExpExecArray,
 		day: number,
@@ -260,12 +269,12 @@ export function readDates(folded: string, reference: CivilDate): WrittenDate[] {
 		const base = Number(reference.slice(0, 4));
 		const years = year
 			? [Number(year.length === 2 ? `20${year}` : year)]
-			: [base, base + 1];
+			: [base - 1, base, base + 1];
 		const date = years
 			.map(build)
 			.find(
 				(value) =>
-					civilDate.safeParse(value).success && (year || value >= reference),
+					civilDate.safeParse(value).success && (year || value >= oldest),
 			);
 		if (!date) return;
 		found.push({
@@ -279,10 +288,11 @@ export function readDates(folded: string, reference: CivilDate): WrittenDate[] {
 		const [, day, separator = "", month, year] = match;
 		// Sem ano, só "10/03" depois de palavra de data; "5/10 dias" são dois prazos.
 		if (!year) {
-			const before = folded.slice(Math.max(0, match.index - 12), match.index);
-			const after = folded.slice(match.index + match[0].length).slice(0, 8);
+			const before = folded.slice(Math.max(0, match.index - 16), match.index);
+			const end = match.index + match[0].length;
+			const after = folded.slice(end, end + 24);
 			if (!separator.includes("/")) continue;
-			if (!/\b(?:ate|dia|em|ate o|data)[ :]+$/.test(before)) continue;
+			if (!DATE_WORD.test(before) && !CLOCK_AFTER.test(after)) continue;
 			if (/^ ?(?:dia|hora|h\b)/.test(after)) continue;
 		}
 		add(match, Number(day), Number(month), year);

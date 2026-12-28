@@ -153,7 +153,7 @@ export function calculate(
 		alternative = { dueOn: other.dueOn, counting, recess };
 		const [running, suspended] =
 			mode === "runs" ? [counted, other] : [other, counted];
-		const missing = missingYears(calendar.court, from, suspended.dueOn);
+		const missing = unconfirmedDays(calendar, from, suspended.dueOn).years;
 		warnings.push(
 			`Este prazo passa pelo recesso (20/12 a 20/01). Sem parar no recesso, vence em ${formatDate(running.dueOn)}; é o caso de réu preso, Lei Maria da Penha, medida urgente ou prazo que não é processual. Parando no recesso, vence em ${formatDate(suspended.dueOn)}. Usei ${formatDate(counted.dueOn)}. Confira qual vale.${
 				missing.length > 0
@@ -381,20 +381,10 @@ function calendarWarnings(
 ): string[] {
 	const { court, office } = calendar;
 	const warnings: string[] = [];
-	const missing = missingYears(court, from, dueOn);
-	if (missing.length > 0) {
-		warnings.push(
-			`Falta no Rito o calendário oficial do ${court} para ${missing.join(" e ")}. Contei só os feriados confirmados, então o prazo pode vencer depois desta data, não antes. Confira no site do tribunal.`,
-		);
-	}
 	const skippedDates = new Set(skipped.map((day) => day.date));
-	const unconfirmed: { date: CivilDate; name: string }[] = [];
 	const optional: { date: CivilDate; name: string }[] = [];
 	const suspendedByCourt: { date: CivilDate; name: string }[] = [];
-	const notes = new Set<string>();
 	for (let date = addDays(from, 1); date <= dueOn; date = addDays(date, 1)) {
-		const year = courtYear(court, Number(date.slice(0, 4)));
-		if (year?.note && !inYearEndSuspension(date)) notes.add(year.note);
 		const known = courtDays(court, date);
 		if (skippedDates.has(date)) {
 			const act = known.find((day) => day.kind === "suspended");
@@ -406,27 +396,12 @@ function calendarWarnings(
 			(day) => day.kind === "optional" || day.kind === "local",
 		);
 		if (doubtful) optional.push(doubtful);
-		if (year?.coverage !== "official" && !nationalHoliday(date)) {
-			const name = usualCourtClosure(date);
-			if (name) unconfirmed.push({ date, name });
-		}
-	}
-	if (unconfirmed.length > 0) {
-		warnings.push(
-			`Contei como dia útil, porque o calendário do ${court} não está confirmado: ${describeDays(unconfirmed)}.`,
-		);
-	}
-	if (optional.length > 0) {
-		warnings.push(
-			`Contei como dia útil, mas o fórum pode ter fechado (ponto facultativo ou feriado só em algumas cidades): ${describeDays(optional)}.`,
-		);
 	}
 	if (suspendedByCourt.length > 0) {
 		warnings.push(
 			`Não contei ${describeDays(suspendedByCourt)}. Confira se vale para este processo.`,
 		);
 	}
-	warnings.push(...notes);
 
 	const overlaps = (closure: OfficeClosure) =>
 		closure.startsOn <= dueOn && closure.endsOn > from;
@@ -438,6 +413,23 @@ function calendarWarnings(
 			`Usei feriados ou suspensões cadastrados pelo escritório: ${used.map(describe).join("; ")}.`,
 		);
 	}
+	// Daqui para baixo, a data pode estar cedo demais, nunca tarde.
+	const { days: unconfirmed, years } = unconfirmedDays(calendar, from, dueOn);
+	if (years.length > 0) {
+		warnings.push(
+			`Falta no Rito o calendário oficial do ${court} para ${years.join(" e ")}. Contei só os feriados confirmados, então o prazo pode vencer depois desta data, não antes. Confira no site do tribunal.`,
+		);
+	}
+	if (unconfirmed.length > 0) {
+		warnings.push(
+			`Contei como dia útil, porque o calendário do ${court} não está confirmado: ${describeDays(unconfirmed)}.`,
+		);
+	}
+	if (optional.length > 0) {
+		warnings.push(
+			`Contei como dia útil, mas o fórum pode ter fechado (ponto facultativo ou feriado só em algumas cidades): ${describeDays(optional)}.`,
+		);
+	}
 	const ignored = office.ignored.filter(overlaps);
 	if (ignored.length > 0) {
 		warnings.push(
@@ -445,6 +437,39 @@ function calendarWarnings(
 		);
 	}
 	return warnings;
+}
+
+/**
+ * Dias contados como úteis que o tribunal pode fechar, e os anos em que falta confirmar. Calendário
+ * parcial só entra se algum desses dias estiver na conta; sem isso, a falta não muda a data.
+ */
+function unconfirmedDays(
+	{ court, closed }: Calendar,
+	from: CivilDate,
+	to: CivilDate,
+): { days: { date: CivilDate; name: string }[]; years: number[] } {
+	const days: { date: CivilDate; name: string }[] = [];
+	const years = new Set<number>();
+	for (const year of missingYears(court, from, to)) {
+		if (!courtYear(court, year)) years.add(year);
+	}
+	for (let date = addDays(from, 1); date <= to; date = addDays(date, 1)) {
+		const year = Number(date.slice(0, 4));
+		const day = weekday(date);
+		if (day === 0 || day === 6 || closed(date)) continue;
+		if (courtYear(court, year)?.coverage === "official") continue;
+		// Já sai no aviso de ponto facultativo e feriado local.
+		if (courtDays(court, date).length > 0) continue;
+		const isBridge =
+			(day === 1 && closed(addDays(date, 1))) ||
+			(day === 5 && closed(addDays(date, -1)));
+		const name =
+			usualCourtClosure(date) ?? (isBridge ? "ponte de feriado" : null);
+		if (!name) continue;
+		days.push({ date, name });
+		years.add(year);
+	}
+	return { days, years: [...years].sort() };
 }
 
 function missingYears(court: string, from: CivilDate, to: CivilDate): number[] {

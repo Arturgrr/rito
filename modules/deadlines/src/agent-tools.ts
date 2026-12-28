@@ -65,6 +65,7 @@ export function deadlineTools(services: {
 					notes: found.notes?.slice(0, 1000) ?? null,
 					excerpt: found.excerpt?.slice(0, 600) ?? null,
 					computedDueOn: found.computedDueOn,
+					basis: found.basis,
 					alternative: found.alternative,
 					calculation: found.calculation && {
 						input: found.calculation.input,

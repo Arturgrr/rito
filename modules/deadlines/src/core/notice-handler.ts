@@ -13,7 +13,7 @@ import {
 	type Subscription,
 	subscribe,
 } from "@rito/module-kit";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { deadlines } from "../persistence/schema.ts";
 import { RECHECK_CASES, type SyncCases } from "./case-sync.ts";
 import { loadClosures } from "./closure-store.ts";
@@ -21,9 +21,10 @@ import {
 	applyNoticeChange,
 	insertProposal,
 	lockNotice,
+	markSecret,
 	updateNotice,
 } from "./notice-changes.ts";
-import { type NoticeInput, proposalsFor } from "./notice-proposals.ts";
+import { readProposals } from "./notice-proposals.ts";
 
 export function noticeSubscriptions(input: {
 	db: ModuleDb;
@@ -53,15 +54,14 @@ export function noticeSubscriptions(input: {
 		}
 	}
 
-	const propose = async (
+	const contextFor = async (
 		tx: Transaction,
-		notice: NoticeInput,
+		notice: { noticeId: string; cnjNumber: string | null; courtCode: string },
 		found: { criminal: boolean | null },
-	) =>
-		proposalsFor(notice, {
-			criminalCase: found.criminal,
-			closures: await loadClosures(tx, notice.courtCode),
-		});
+	) => ({
+		criminalCase: found.criminal ?? (await lastKnownArea(tx, notice)),
+		closures: await loadClosures(tx, notice.courtCode),
+	});
 
 	/** Roda depois de gravar, e também quando o evento é repetido. */
 	async function recheck(
@@ -85,15 +85,19 @@ export function noticeSubscriptions(input: {
 		subscribe(noticeReceived, "propose-deadlines", async (ctx, event) => {
 			const notice = event.payload;
 			const found = await findCase(ctx, notice);
+			const proposals = readProposals(notice);
 			await db.runOnce(ctx, event, "propose-deadlines", async (uow) => {
 				// A mesma publicação em outro evento não pode duplicar nem mexer no que já foi decidido.
 				const state = await lockNotice(ctx, uow, notice.noticeId);
+				const secret = await markSecret(uow, state, notice.secret);
 				if (state.proposedAt) return;
 				await updateNotice(uow, state, { proposedAt: new Date() });
-				for (const proposal of await propose(uow.tx, notice, found)) {
+				const context = await contextFor(uow.tx, notice, found);
+				for (const proposal of proposals(context)) {
 					await insertProposal(ctx, uow, notice, {
 						proposal,
-						caseId: state.linkedAt ? state.linkedCaseId : found.caseId,
+						caseId: state.linkedByPerson ? state.linkedCaseId : found.caseId,
+						secret,
 					});
 				}
 			});
@@ -103,12 +107,13 @@ export function noticeSubscriptions(input: {
 		subscribe(noticeChanged, "apply-notice-change", async (ctx, event) => {
 			const { change, reason, ...notice } = event.payload;
 			const found = await findCase(ctx, notice);
+			const proposals = readProposals(notice);
 			await db.runOnce(ctx, event, "apply-notice-change", async (uow) =>
 				applyNoticeChange(ctx, uow, notice, {
 					change,
 					reason,
 					changedAt: new Date(event.occurredAt),
-					proposals: await propose(uow.tx, notice, found),
+					proposals: proposals(await contextFor(uow.tx, notice, found)),
 					found,
 				}),
 			);
@@ -123,17 +128,45 @@ export function noticeSubscriptions(input: {
 		),
 
 		subscribe(noticeLinked, "follow-notice-link", async (ctx, event) => {
-			const { noticeId, caseId } = event.payload;
-			// Escolha de uma pessoa vale mais que o número do processo; a automática é só o processo mesmo.
-			if (event.actor.kind === "user") {
-				const linkedAt = new Date(event.occurredAt);
-				await db.runOnce(ctx, event, "follow-notice-link", async (uow) => {
-					const state = await lockNotice(ctx, uow, noticeId);
-					if (state.linkedAt && state.linkedAt > linkedAt) return;
-					await updateNotice(uow, state, { linkedAt, linkedCaseId: caseId });
+			const { noticeId, caseId, chosenByPerson, secret } = event.payload;
+			const linkedAt = new Date(event.occurredAt);
+			await db.runOnce(ctx, event, "follow-notice-link", async (uow) => {
+				const state = await lockNotice(ctx, uow, noticeId);
+				await markSecret(uow, state, secret);
+				if (state.linkedAt && state.linkedAt > linkedAt) return;
+				// Ligação automática desfaz a escolha anterior: o tribunal trocou o número do processo.
+				await updateNotice(uow, state, {
+					linkedAt,
+					linkedCaseId: caseId,
+					linkedByPerson: chosenByPerson,
 				});
-			}
-			await syncCases(ctx, eq(deadlines.noticeId, noticeId), { caseId });
+			});
+			await syncCases(ctx, eq(deadlines.noticeId, noticeId));
 		}),
 	];
+}
+
+/**
+ * Sem resposta do módulo de casos, vale a área usada da última vez para o mesmo processo. Sem isso, uma
+ * retificação criaria uma segunda proposta para um prazo que a pessoa já confirmou.
+ */
+async function lastKnownArea(
+	tx: Transaction,
+	notice: { noticeId: string; cnjNumber: string | null },
+): Promise<boolean | null> {
+	const [last] = await tx
+		.select({
+			criminal: sql<boolean>`(${deadlines.calculation} ->> 'criminalCase')::boolean`,
+		})
+		.from(deadlines)
+		.where(
+			and(
+				eq(deadlines.noticeId, notice.noticeId),
+				sql`${deadlines.cnjNumber} is not distinct from ${notice.cnjNumber}`,
+				isNotNull(sql`${deadlines.calculation} ->> 'criminalCase'`),
+			),
+		)
+		.orderBy(desc(deadlines.updatedAt))
+		.limit(1);
+	return last?.criminal ?? null;
 }

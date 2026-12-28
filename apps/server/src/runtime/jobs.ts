@@ -128,8 +128,16 @@ export class JobRuntime implements SystemApi {
 
 	/** Coloca de novo na fila o que falhou neste escritório. Quem trata evento é idempotente. */
 	async retryFailedTasks(ctx: RequestContext): Promise<number> {
+		// Fila de um assinante que não existe mais: tentar de novo só esconderia a falha.
+		const running = new Set(
+			this.#modules.flatMap(({ name, jobs = [], subscriptions = [] }) => [
+				...jobs.map((job) => jobQueueName(name, job.name)),
+				...subscriptions.map(({ handler }) => eventQueueName(name, handler)),
+			]),
+		);
 		let retried = 0;
 		for (const { id, name } of await this.#failedJobs(ctx)) {
+			if (!running.has(name)) continue;
 			try {
 				await this.#boss.retry(name, id);
 				retried += 1;

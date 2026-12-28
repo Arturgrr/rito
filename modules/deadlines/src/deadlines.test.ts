@@ -171,6 +171,7 @@ function noticePayload(overrides: Record<string, unknown> = {}) {
 		kind: "Intimação",
 		court: "1ª Vara Cível",
 		text: "Apresentar contestação no prazo de 15 (quinze) dias úteis.",
+		secret: false,
 		republicationOf: null,
 		...overrides,
 	};
@@ -185,7 +186,6 @@ async function deliver(
 	payload: Record<string, unknown>,
 	id: string = randomUUID(),
 	occurredAt = new Date().toISOString(),
-	actor: RequestContext["actor"] | null = null,
 ) {
 	const subscription = instance.subscriptions?.find(
 		(item) => item.handler === handler,
@@ -197,7 +197,7 @@ async function deliver(
 		name: subscription.event.name,
 		tenantId: ctx.tenantId,
 		occurredAt,
-		actor: actor ?? system.actor,
+		actor: system.actor,
 		payload,
 	});
 }
@@ -696,6 +696,22 @@ describe("o tribunal muda a publicação", () => {
 		expect(active?.warnings.join(" ")).toContain("O tribunal reativou");
 	});
 
+	test("retificada com casos fora do ar: não repete o prazo já confirmado", async () => {
+		const cnjNumber = "50000000930278130024";
+		addCase({ cnjNumber });
+		const { payload, first } = await received({ cnjNumber });
+		await deadlines.confirm(ctx, first.id, {
+			version: first.version,
+			dueOn: first.dueOn,
+		});
+		casesDown = true;
+		await noticeChange(payload, "rectified", { court: "2ª Vara Cível" });
+		casesDown = false;
+		await recheckCases();
+		const { items } = await deadlines.list(ctx, {}, PAGE);
+		expect(items).toMatchObject([{ status: "open", dueOn: "2027-03-23" }]);
+	});
+
 	test("reativada depois de dispensada volta como proposta", async () => {
 		const { payload, first } = await received();
 		await noticeChange(payload, "cancelled");
@@ -744,13 +760,20 @@ describe("processo que muda de caso", () => {
 		noticeId: string,
 		caseId: string | null,
 		occurredAt?: string,
+		more: { chosenByPerson?: boolean; secret?: boolean } = {},
 	) =>
 		deliver(
 			"follow-notice-link",
-			{ noticeId, caseId, proceedingId: null },
+			{
+				noticeId,
+				caseId,
+				proceedingId: null,
+				chosenByPerson: true,
+				secret: false,
+				...more,
+			},
 			randomUUID(),
 			occurredAt,
-			ctx.actor,
 		);
 	const register = (cnjNumber: string, caseId: string) =>
 		deliver("link-proceeding", {
@@ -895,6 +918,29 @@ describe("processo que muda de caso", () => {
 		});
 		await linkNotice(payload.noticeId, addCase());
 		expect((await deadlines.get(ctx, first.id)).caseId).toBe(chosen);
+	});
+
+	test("ligação automática desfaz a escolha da pessoa e segue o caso novo, ou nenhum", async () => {
+		const { payload, first } = await received();
+		const caseOf = async () => (await deadlines.get(ctx, first.id)).caseId;
+		const chosen = addCase();
+		await linkNotice(payload.noticeId, chosen, "2027-03-05T12:00:00.000Z");
+		expect(await caseOf()).toBe(chosen);
+		const automatic = addCase();
+		for (const [caseId, occurredAt] of [
+			[automatic, "2027-03-05T13:00:00.000Z"],
+			[null, "2027-03-05T14:00:00.000Z"],
+		] as const) {
+			await linkNotice(payload.noticeId, caseId, occurredAt, {
+				chosenByPerson: false,
+			});
+			expect(await caseOf()).toBe(caseId);
+			await recheckCases();
+			expect(await caseOf()).toBe(caseId);
+		}
+		// A escolha antiga entregue de novo não volta.
+		await linkNotice(payload.noticeId, chosen, "2027-03-05T12:00:00.000Z");
+		expect(await caseOf()).toBeNull();
 	});
 
 	test("ligação que chega antes da publicação vale para os prazos dela", async () => {
@@ -1203,6 +1249,111 @@ describe("agente de IA", () => {
 		expect((await deadlines.list(ctx, {}, PAGE)).total).toBe(1);
 	});
 
+	test("publicação secreta: o agente só lê se o processo está marcado como sigiloso e foi liberado", async () => {
+		const cnjNumber = "50000000940278130024";
+		const caseId = addCase({ cnjNumber });
+		const { payload, first } = await received({ cnjNumber, secret: true });
+		const agent = asAgent(ctx);
+		await tasks.add(ctx, {
+			title: "Separar provas",
+			notes: null,
+			dueOn: null,
+			caseId: null,
+			deadlineId: first.id,
+		});
+		const hidden = {
+			title: "Publicação com conteúdo reservado",
+			dueOn: "2027-03-23",
+			caseId: null,
+			caseTitle: null,
+			excerpt: null,
+			noticeId: null,
+		};
+		// O caso ainda não está marcado como sigiloso, então ninguém o liberou sabendo disso.
+		expect((await deadlines.list(agent, {}, PAGE)).items).toMatchObject([
+			hidden,
+		]);
+		expect(await deadlines.get(agent, first.id)).toMatchObject({
+			...hidden,
+			calculation: null,
+			related: [],
+		});
+		expect((await deadlines.list(agent, { caseId }, PAGE)).total).toBe(0);
+		expect(await instance.api.listByCase(agent, caseId)).toEqual([]);
+		expect((await tasks.list(agent, {}, PAGE)).total).toBe(0);
+		// Evento sem o sinal não abre o que já era secreto.
+		await noticeChange(payload, "rectified");
+		expect((await deadlines.list(agent, {}, PAGE)).items).toMatchObject([
+			hidden,
+		]);
+
+		const item = known.get(caseId);
+		if (!item) throw new Error("caso sumiu");
+		const proceedings = item.proceedings.map((one) => ({
+			...one,
+			sealed: true,
+		}));
+		known.set(caseId, { ...item, proceedings });
+		sealedIds.add(caseId);
+		expect((await deadlines.list(agent, {}, PAGE)).total).toBe(0);
+		// Uma pessoa liberou o caso sigiloso.
+		sealedIds.delete(caseId);
+		const seen = await deadlines.get(agent, first.id);
+		expect(seen).toMatchObject({ caseId, title: first.title });
+		expect(seen.excerpt).toContain("15 (quinze) dias úteis");
+		expect((await tasks.list(agent, {}, PAGE)).total).toBe(1);
+	});
+
+	test("sinal de segredo que chega depois também fecha, inclusive prazo criado por pessoa", async () => {
+		const cnjNumber = "50000000950278130024";
+		const caseId = addCase({ cnjNumber });
+		const { payload, first } = await received({ cnjNumber });
+		const mine = await deadlines.create(ctx, {
+			...manual,
+			noticeId: payload.noticeId,
+		});
+		const agent = asAgent(ctx);
+		const titles = async () =>
+			(await deadlines.list(agent, {}, PAGE)).items.map((item) => item.title);
+		expect(await titles()).toEqual([first.title, mine.title]);
+		await deliver("follow-notice-link", {
+			noticeId: payload.noticeId,
+			caseId,
+			proceedingId: null,
+			chosenByPerson: true,
+			secret: true,
+		});
+		expect(new Set(await titles())).toEqual(
+			new Set(["Publicação com conteúdo reservado"]),
+		);
+		// Publicação que o Rito ainda não conhece: fechada até saber.
+		const early = await deadlines.create(ctx, {
+			...manual,
+			caseId,
+			noticeId: randomUUID(),
+		});
+		expect((await deadlines.get(agent, early.id)).title).toBe(
+			"Publicação com conteúdo reservado",
+		);
+	});
+
+	test("processo que saiu do caso: o agente deixa de ler antes mesmo do aviso chegar", async () => {
+		const cnjNumber = "50000000960278130024";
+		const caseId = addCase({ cnjNumber });
+		const { first } = await received({ cnjNumber });
+		const agent = asAgent(ctx);
+		expect((await deadlines.get(agent, first.id)).title).toBe(first.title);
+		const item = known.get(caseId);
+		if (!item) throw new Error("caso sumiu");
+		known.set(caseId, { ...item, proceedings: [] });
+		addCase({ cnjNumber, sealed: true });
+		expect(await deadlines.get(agent, first.id)).toMatchObject({
+			title: "Publicação com conteúdo reservado",
+			excerpt: null,
+			caseId: null,
+		});
+	});
+
 	test("publicação sem caso: o agente vê a data, não o conteúdo", async () => {
 		const { first } = await received({ cnjNumber: "50000006220278130024" });
 		await tasks.add(ctx, {
@@ -1216,7 +1367,7 @@ describe("agente de IA", () => {
 		const seen = await deadlines.get(agent, first.id);
 		expect(seen).toMatchObject({
 			dueOn: "2027-03-23",
-			title: "Publicação de processo sem caso no Rito",
+			title: "Publicação com conteúdo reservado",
 			excerpt: null,
 			noticeId: null,
 			calculation: null,
@@ -1420,7 +1571,8 @@ describe("rotas", () => {
 			publishedOn: "2027-03-02",
 			startsOn: "2027-03-03",
 			dueOn: "2027-03-23",
-			officialCalendar: true,
+			// A portaria de 2027 do TJMG ainda não saiu.
+			officialCalendar: false,
 		});
 		expect((await deadlines.list(ctx, {}, PAGE)).total).toBe(0);
 		const created = (
@@ -1431,6 +1583,23 @@ describe("rotas", () => {
 		expect(detail.json()).toMatchObject({
 			calculation: { input: { days: 15, publishedOn: null } },
 		});
+	});
+
+	test("o detalhe diz de onde veio a data", async () => {
+		const basisOf = async (text: string) =>
+			(await deadlines.get(ctx, (await received({ text })).first.id)).basis;
+		expect(await basisOf("Prazo de 15 dias.")).toBe("calculated");
+		expect(await basisOf("Cumpra-se em 48 horas.")).toBe("hours");
+		expect(await basisOf("Vista às partes.")).toBe("provisional");
+		expect(await basisOf("Prazo fatal: 05/03/2027.")).toBe("notice");
+		const typed = await deadlines.create(ctx, manual);
+		expect(typed.basis).toBe("typed");
+		const { first } = await received({ text: "Vista às partes." });
+		const edited = await deadlines.edit(ctx, first.id, {
+			version: first.version,
+			dueOn: "2027-03-10",
+		});
+		expect(edited.basis).toBe("typed");
 	});
 
 	test("recusa entrada errada", async () => {
@@ -1461,7 +1630,7 @@ describe("rotas", () => {
 		const coverageOf = (court: string, year: number) =>
 			rows.find((row) => row.courtCode === court && row.year === year)
 				?.coverage;
-		expect(coverageOf("TJMG", 2027)).toBe("official");
+		expect(coverageOf("TJMG", 2027)).toBe("partial");
 		expect(coverageOf("TRF6", 2027)).toBe("partial");
 		expect(coverageOf("STF", 2027)).toBe("missing");
 	});

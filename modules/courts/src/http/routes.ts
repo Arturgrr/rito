@@ -13,6 +13,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { DatajudSnapshotReader, Monitor } from "../core/monitor.ts";
 import {
+	isDoubtful,
 	type NoticeDetail,
 	type NoticeService,
 	toSummary,
@@ -44,6 +45,8 @@ const noticeItem = z.object({
 	kind: z.string(),
 	court: z.string().nullable(),
 	secret: z.boolean(),
+	/** Veio por OAB parecida (sem a letra, ou com outro nome): peça para conferir se é da advogada. */
+	ownershipDoubtful: z.boolean(),
 	republicationOf: z.uuid().nullable(),
 	handled: z.boolean(),
 	excerpt: z.string(),
@@ -441,6 +444,7 @@ function toItem(
 		proceedingId: row.proceedingId,
 		court: row.court,
 		secret: row.secret,
+		ownershipDoubtful: isDoubtful(row),
 		republicationOf: row.republicationOf,
 	};
 }

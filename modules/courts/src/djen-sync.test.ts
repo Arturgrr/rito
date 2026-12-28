@@ -350,7 +350,7 @@ test("duas execuções do mesmo alvo ao mesmo tempo: só uma consulta", async ()
 	expect(await office.events("courts.notice_received")).toHaveLength(1);
 });
 
-test("OAB com letra acha a forma com hífen e não traz o xará de número", async () => {
+test("OAB com letra acha a forma com hífen e marca como duvidosa a que veio sem letra", async () => {
 	office.addOab("1053B", "Maria de Teste");
 	const mine = djenItem({
 		destinatarioadvogados: [djenLawyer("MARIA DE TESTE", "1053-B", "MG")],
@@ -363,10 +363,11 @@ test("OAB com letra acha a forma com hífen e não traz o xará de número", asy
 	});
 	office.courts.items = [mine, withoutLetter, someoneElse];
 	await office.sync();
-	const stored = await office.rows("notice_communications");
-	expect(stored.map((row) => row.external_id).sort()).toEqual(
-		[mine, withoutLetter].map(({ id }) => String(id)).sort(),
-	);
+	expect(await doubts()).toEqual({
+		[mine.id]: false,
+		[withoutLetter.id]: true,
+		[someoneElse.id]: true,
+	});
 });
 
 test("cópia igual do mesmo dia junta; texto igual em outro dia é republicação e avisa", async () => {
@@ -585,25 +586,273 @@ test("OAB com menos de 6 dígitos: o DJEN ignora o zero à esquerda e a consulta
 	expect(new Set(office.courts.calls.map(oabOf))).toEqual(new Set(["12345"]));
 });
 
-test("OAB com letra: se o DJEN ignorar a letra, o nome separa e o que ficou de fora é contado", async () => {
+const withLawyer = (name: string, oab: string, extra = {}) =>
+	djenItem({
+		destinatarioadvogados: [djenLawyer(name, oab, "MG")],
+		...extra,
+	});
+/** Comunicação → "confira se é sua". */
+async function doubts() {
+	const notices = await office.rows("notices");
+	const rows = await office.rows("notice_communications");
+	return Object.fromEntries(
+		rows.map((row) => [
+			row.external_id,
+			notices.find(({ id }) => id === row.notice_id)?.ownership_doubtful,
+		]),
+	);
+}
+
+test("nome que não bate ou letra que falta não descarta: entra com a marca de conferir", async () => {
+	office.addOab("1234B", "Maria Lima");
+	office.addOab("777", "Ana Lima");
+	const noLetter = withLawyer("M. A. DE SOUZA", "1234");
+	const prefixed = withLawyer("A. SOUZA", "MG777");
+	const certain = withLawyer("ANA LIMA", "000777/MG");
+	office.courts.items = [noLetter, prefixed, certain];
+	// O DJEN pode achar por um índice diferente do que mostra.
+	office.courts.intercept = ({ url }) =>
+		url.searchParams.get("numeroOab") === "777" &&
+		url.searchParams.get("dataDisponibilizacaoFim") === TODAY
+			? jsonResponse({
+					status: "success",
+					count: 2,
+					items:
+						url.searchParams.get("pagina") === "1" ? [prefixed, certain] : [],
+				})
+			: null;
+	await office.sync();
+	expect(await doubts()).toEqual({
+		[noLetter.id]: true,
+		[prefixed.id]: true,
+		[certain.id]: false,
+	});
+	expect(await office.rows("sync_problems")).toEqual([]);
+});
+
+test("a dúvida some quando outra consulta confirma que a publicação é do escritório", async () => {
+	office.addOab("12345", "Joana Exemplo");
+	const item = djenItem();
+	office.courts.items = [item];
+	await office.sync();
+	expect(await doubts()).toEqual({ [item.id]: true });
+	office.addCase();
+	office.clock.advanceHours(7);
+	await office.sync();
+	expect(await doubts()).toEqual({ [item.id]: false });
+});
+
+test("só outra letra com outro nome fica de fora, e mesmo assim aparece para conferir", async () => {
 	office.addOab("1053B", "Maria de Teste");
 	office.courts.ignoresOabLetter = true;
-	const mine = djenItem({
-		destinatarioadvogados: [djenLawyer("MARIA DE TESTE", "1053-B", "MG")],
+	const mine = withLawyer("MARIA DE TESTE", "1053-B");
+	const renamed = withLawyer("MARIA EXEMPLAR", "1053-A");
+	const stranger = withLawyer("FULANO EXEMPLAR", "1053-A");
+	office.courts.items = [mine, renamed, stranger];
+	await office.sync();
+	expect(await doubts()).toEqual({ [mine.id]: false, [renamed.id]: true });
+	const app = await createModuleTestApp(office.instance, () => office.ctx);
+	const problems = async () => (await app.inject("/sync")).json().problems;
+	const [problem, ...rest] = await problems();
+	expect(rest).toEqual([]);
+	expect(problem).toMatchObject({
+		kind: "unreadable",
+		externalKey: String(stranger.id),
+		reason: expect.stringContaining("outra letra"),
+		raw: expect.stringContaining("FULANO EXEMPLAR"),
 	});
-	const others = Array.from({ length: 4 }, () =>
-		djenItem({
-			destinatarioadvogados: [djenLawyer("FULANO EXEMPLAR", "1053", "MG")],
+	expect((await cursors())[0]).toMatchObject({ failures: 0 });
+
+	// Conferida, não volta.
+	await app.inject({
+		method: "POST",
+		url: `/sync/problems/${problem.id}/resolve`,
+	});
+	office.clock.advanceHours(7);
+	await office.sync();
+	expect(await problems()).toEqual([]);
+	expect((await djenStatus())?.status).toBe("ok");
+});
+
+test("publicação de outra advogada do escritório não vira pendência da primeira", async () => {
+	office.addOab("1053B", "Maria de Teste");
+	office.addOab("1053A", "Fulana Exemplar");
+	office.courts.ignoresOabLetter = true;
+	office.courts.items = [withLawyer("FULANA EXEMPLAR", "1053-A")];
+	await office.sync();
+	office.clock.advanceHours(7);
+	await office.sync();
+	office.clock.advanceHours(7);
+	await office.sync();
+	const open = (await office.rows("sync_problems")).filter(
+		(row) => row.resolved_at === null,
+	);
+	expect(open).toEqual([]);
+	expect(await office.rows("notices")).toHaveLength(1);
+});
+
+/** Troca a resposta da consulta que inclui hoje. */
+const answerToday = (answer: (page: string) => Response | null) => {
+	office.courts.intercept = ({ url }) =>
+		url.searchParams.get("dataDisponibilizacaoFim") === TODAY
+			? answer(url.searchParams.get("pagina") ?? "")
+			: null;
+};
+
+test("registro repetido na mesma página não esconde nada nem é falha", async () => {
+	office.addCase();
+	const [a, b] = [djenItem(), djenItem()];
+	office.courts.items = [a, b, b];
+	await office.sync();
+	expect(await stored()).toEqual(idsOf(a, b));
+	expect(await allRead()).toBe(true);
+});
+
+test("menos registros do que o informado: grava os que vieram, falha, e não esquece se sumirem", async () => {
+	office.addCase();
+	const items = [djenItem(), djenItem()];
+	answerToday((page) =>
+		jsonResponse({
+			status: "success",
+			count: 3,
+			items: page === "1" ? items : [],
 		}),
 	);
-	office.courts.items = [mine, ...others];
 	await office.sync();
-	expect(await stored()).toEqual(idsOf(mine));
-	expect((await cursors())[0]).toMatchObject({ failures: 0, skipped: 4 });
+	expect(await stored()).toEqual(idsOf(...items));
+	expect((await djenStatus())?.status).toBe("failing");
+	expect(await coveredThrough()).not.toBe(TODAY);
+
+	office.courts.intercept = () => null;
+	office.clock.advanceHours(1);
+	await office.sync();
 	expect(await djenStatus()).toMatchObject({
-		status: "ok",
-		detail: expect.stringContaining("4 publicação(ões)"),
+		status: "failing",
+		detail: expect.stringContaining("deixou de mostrar"),
 	});
+});
+
+test(
+	"página 2 que falha não descarta a página 1",
+	async () => {
+		office.addCase();
+		office.courts.items = Array.from({ length: 120 }, () => djenItem());
+		office.courts.intercept = ({ url }) =>
+			url.searchParams.get("pagina") === "2"
+				? new Response("", { status: 503 })
+				: null;
+		await office.sync();
+		expect(await office.rows("notices")).toHaveLength(100);
+		expect((await djenStatus())?.status).toBe("failing");
+	},
+	BULK_TIMEOUT_MS,
+);
+
+test(
+	"página 2 que sempre repete parte da primeira: grava tudo o que veio e continua em falha",
+	async () => {
+		office.addCase();
+		const items = Array.from({ length: 150 }, () => djenItem());
+		answerToday((page) =>
+			jsonResponse({
+				status: "success",
+				count: page === "1" ? 100 : 50,
+				items: page === "1" ? items.slice(0, 100) : items.slice(80, 130),
+			}),
+		);
+		await office.sync();
+		expect(await office.rows("notices")).toHaveLength(130);
+		expect((await djenStatus())?.status).toBe("failing");
+		expect(await coveredThrough()).not.toBe(TODAY);
+	},
+	BULK_TIMEOUT_MS,
+);
+
+test("registros ilegíveis iguais e sem identificador não escondem os bons", async () => {
+	office.addCase();
+	const good = djenItem();
+	const broken = { texto: "sem identificador" };
+	office.courts.intercept = ({ url }) =>
+		url.searchParams.get("dataDisponibilizacaoFim") === TODAY
+			? jsonResponse({
+					status: "success",
+					count: 3,
+					items:
+						url.searchParams.get("pagina") === "1"
+							? [good, broken, broken]
+							: [],
+				})
+			: null;
+	await office.sync();
+	expect(await stored()).toEqual(idsOf(good));
+	expect(await office.rows("sync_problems")).toHaveLength(1);
+
+	// Página inteira ilegível: é falha, mas cada registro fica guardado.
+	const strange = [1, 2, 3].map((id) => ({ id, novo: "formato" }));
+	office.courts.intercept = () =>
+		jsonResponse({ status: "success", count: 3, items: strange });
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(await office.rows("sync_problems")).toHaveLength(4);
+	expect((await cursors())[0]?.failures).toBe(1);
+});
+
+test.each([400, 503])(
+	"um dia que sempre falha (HTTP %i) não segura os outros dias",
+	async (httpStatus) => {
+		office.addOab();
+		const day = (data_disponibilizacao: string) =>
+			djenItem({ data_disponibilizacao });
+		const [before, stuck, after] = [
+			day("2026-06-09"),
+			day("2026-06-10"),
+			day("2026-06-12"),
+		];
+		office.courts.items = [before, stuck, after];
+		let bad = true;
+		office.courts.intercept = ({ url }) => {
+			const from = url.searchParams.get("dataDisponibilizacaoInicio") ?? "";
+			const to = url.searchParams.get("dataDisponibilizacaoFim") ?? "";
+			return bad && from <= "2026-06-10" && to >= "2026-06-10"
+				? new Response("", { status: httpStatus })
+				: null;
+		};
+		for (let hour = 0; hour < 5; hour++) {
+			await office.sync();
+			office.clock.advanceHours(2);
+		}
+		expect((await stored()).sort()).toEqual(idsOf(before, after).sort());
+		expect(await djenStatus()).toMatchObject({
+			status: "failing",
+			detail: expect.stringContaining("10/06/2026"),
+		});
+		expect((await cursors())[0]).toMatchObject({ outage: false });
+		expect(((await coveredThrough()) ?? "") < "2026-06-10").toBe(true);
+
+		// Publicação nova continua entrando enquanto o dia ruim dura.
+		const fresh = day("2026-06-13");
+		office.courts.items.push(fresh);
+		office.clock.advanceHours(2);
+		await office.sync();
+		expect(await stored()).toContain(String(fresh.id));
+
+		bad = false;
+		office.clock.advanceHours(2);
+		await office.sync();
+		expect(await stored()).toContain(String(stuck.id));
+		expect(await allRead()).toBe(true);
+	},
+);
+
+test("processo que sempre recebe 400 não multiplica as consultas ao procurar o dia ruim", async () => {
+	office.addCase();
+	office.courts.intercept = () => new Response("", { status: 400 });
+	for (let hour = 0; hour < 5; hour++) {
+		office.courts.calls.length = 0;
+		await office.sync();
+		office.clock.advanceHours(3);
+	}
+	expect(office.courts.calls.length).toBeLessThanOrEqual(40);
 });
 
 test("OAB com letra: forma que o DJEN não aceita não derruba as outras", async () => {
@@ -857,7 +1106,11 @@ test("tribunal que troca o número do processo desfaz o vínculo feito por pesso
 	const history = await office.rows("notice_history");
 	expect(history.map((row) => row.action)).toEqual(["rectified", "unlinked"]);
 	const [linked] = await office.events("courts.notice_linked");
-	expect(linked?.payload).toMatchObject({ caseId: null });
+	expect(linked?.payload).toMatchObject({
+		caseId: null,
+		proceedingId: null,
+		chosenByPerson: false,
+	});
 	expect(first.id).toBeTruthy();
 });
 
@@ -875,6 +1128,8 @@ test("ligar tarde, sozinho, avisa os outros módulos uma vez", async () => {
 			noticeId: notice?.id,
 			caseId: created.id,
 			proceedingId: created.proceedings[0].id,
+			chosenByPerson: false,
+			secret: false,
 		},
 	]);
 });
@@ -898,4 +1153,81 @@ test("cancelada que alguém tratou e o tribunal alterou volta com aviso", async 
 	const [changed, ...rest] = await office.events("courts.notice_changed");
 	expect(rest).toEqual([]);
 	expect(changed?.payload).toMatchObject({ change: "cancelled" });
+});
+
+test("escolha de uma pessoa deixa de valer se o número do processo muda, mesmo sem mudar o caso", async () => {
+	office.addOab();
+	const item = djenItem();
+	office.courts.items = [item];
+	await office.sync();
+	// A pessoa decidiu "sem caso".
+	const app = await createModuleTestApp(office.instance, () => office.ctx);
+	const [notice] = await office.rows("notices");
+	await app.inject({
+		method: "PUT",
+		url: `/notices/${notice?.id}/link`,
+		payload: { caseId: null },
+	});
+	item.numero_processo = OTHER_CNJ;
+	office.clock.advanceHours(7);
+	await office.sync();
+	const events = await office.events("courts.notice_linked");
+	expect(events.map(({ payload }) => payload)).toMatchObject([
+		{ caseId: null, chosenByPerson: true },
+		{ caseId: null, chosenByPerson: false },
+	]);
+	// O processo do número novo, cadastrado depois, já pode ser vinculado sozinho.
+	const created = office.addCase({ cnjNumber: OTHER_CNJ });
+	await office.runJob("schedule-sync");
+	expect((await office.rows("notices"))[0]?.case_id).toBe(created.id);
+});
+
+test("segredo aparece nos avisos, inclusive quando só uma cópia posterior o traz", async () => {
+	office.addCase();
+	const act = { texto: "Vista às partes." };
+	office.courts.items = [djenItem(act)];
+	await office.sync();
+	const secrets = async (name: string) =>
+		(await office.events(name)).map(
+			({ payload }) => (payload as { secret: boolean }).secret,
+		);
+	expect(await secrets("courts.notice_received")).toEqual([false]);
+
+	const copy = {
+		...act,
+		destinatarios: [{ comunicacao_id: 1, nome: "SIGILO", polo: "A" }],
+	};
+	office.courts.items.push(djenItem(copy));
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(await secrets("courts.notice_changed")).toEqual([true]);
+
+	// Outra cópia em segredo não é novidade.
+	office.courts.items.push(djenItem(copy));
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(await secrets("courts.notice_changed")).toEqual([true]);
+
+	const other = djenItem({ texto: "Segredo de Justiça. Outro ato." });
+	office.courts.items.push(other);
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(await secrets("courts.notice_received")).toEqual([false, true]);
+	other.texto = "Segredo de Justiça. Outro ato, retificado.";
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(await secrets("courts.notice_changed")).toEqual([true, true]);
+});
+
+test("vínculo avisa que a publicação é secreta", async () => {
+	office.addOab();
+	office.courts.items = [djenItem({ texto: "Segredo de Justiça. Ato." })];
+	await office.sync();
+	office.addCase();
+	await office.runJob("schedule-sync");
+	const [linked] = await office.events("courts.notice_linked");
+	expect(linked?.payload).toMatchObject({
+		secret: true,
+		chosenByPerson: false,
+	});
 });

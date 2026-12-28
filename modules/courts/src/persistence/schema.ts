@@ -70,6 +70,8 @@ export const notices = courtsSchema.table(
 		secret: boolean("secret").notNull(),
 		/** Quando o módulo de casos soube deste segredo. Vazio, a publicação não aparece para agente. */
 		sealReportedAt: instant("seal_reported_at"),
+		/** Veio por OAB parecida, sem certeza de que é da advogada: ela precisa conferir. */
+		ownershipDoubtful: boolean("ownership_doubtful").notNull().default(false),
 		republicationOf: uuid("republication_of"),
 		/** Sobe quando o tribunal muda ou cancela, para ninguém dar como tratado um texto que não leu. */
 		version: integer("version").notNull().default(1),
@@ -211,8 +213,6 @@ export const syncCursors = courtsSchema.table(
 		failures: integer("failures").notNull().default(0),
 		/** A falha atual é da fonte inteira (rede, 5xx, 429), e não só deste alvo. */
 		outage: boolean("outage").notNull().default(false),
-		/** Publicações da última leitura deixadas de fora por serem de OAB parecida, de outra pessoa. */
-		skipped: integer("skipped").notNull().default(0),
 		lastError: text("last_error"),
 		nextAttemptAt: instant("next_attempt_at").notNull(),
 		/** Impede duas consultas do mesmo alvo ao mesmo tempo; vence sozinho se o servidor cair. */
@@ -262,7 +262,7 @@ export const syncRuns = courtsSchema.table(
 export const problemKind = ["unreadable", "missing"] as const;
 
 /**
- * O que uma pessoa precisa conferir no tribunal: registro que o Rito não conseguiu ler (`unreadable`) ou
+ * O que uma pessoa precisa conferir no tribunal: registro que o Rito não leu ou deixou de fora (`unreadable`) ou
  * publicação conhecida que a consulta deixou de trazer (`missing`). Encerra sozinho se o registro voltar.
  */
 export const syncProblems = courtsSchema.table(

@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e006b667-1181-472f-95eb-be4b60119446",
+  "prevIds": [
+    "eb94b1a8-32d3-4ef8-997c-7824486caf6d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "deadlines",
+        "deadlines",
+        "secret"
+      ],
+      "writes": [
+        "s|col|deadlines.deadlines.secret",
+        "n|col|deadlines.deadlines.secret",
+        "e|col|deadlines.deadlines.secret"
+      ],
+      "reads": [
+        "n|tbl|deadlines.deadlines",
+        "n|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "deadlines",
+        "notice_states",
+        "linked_by_person"
+      ],
+      "writes": [
+        "s|col|deadlines.notice_states.linked_by_person",
+        "n|col|deadlines.notice_states.linked_by_person",
+        "e|col|deadlines.notice_states.linked_by_person"
+      ],
+      "reads": [
+        "n|tbl|deadlines.notice_states",
+        "n|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "deadlines",
+        "notice_states",
+        "secret"
+      ],
+      "writes": [
+        "s|col|deadlines.notice_states.secret",
+        "n|col|deadlines.notice_states.secret",
+        "e|col|deadlines.notice_states.secret"
+      ],
+      "reads": [
+        "n|tbl|deadlines.notice_states",
+        "n|sch|deadlines"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "deadlines",
+        "name": "secret",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "linked_by_person",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "deadlines",
+        "table": "notice_states",
+        "name": "secret",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

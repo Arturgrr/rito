@@ -100,6 +100,15 @@ function Content({ notice }: { notice: Detail }) {
 					</p>
 				</Notice>
 			)}
+			{notice.ownershipDoubtful && (
+				<Notice tone="warning" title="Confira se esta publicação é sua">
+					<p>
+						O número da OAB bate, mas o nome ou a letra que o tribunal informou
+						é diferente. Se for sua, vincule ao caso. Se não for, marque como
+						tratada.
+					</p>
+				</Notice>
+			)}
 			{notice.republicationOf && (
 				<Notice tone="info" title="Esta decisão já tinha sido publicada antes">
 					<p>

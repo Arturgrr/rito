@@ -52,6 +52,8 @@ const noticeEvent = z.object({
 	court: z.string().nullable(),
 	/** Texto sem HTML, para o módulo de prazos procurar o prazo. */
 	text: z.string(),
+	/** Tem sinal de segredo de justiça. O agente de IA só vê se uma pessoa liberar o caso, já como sigiloso. */
+	secret: z.boolean(),
 	/** Repete outra publicação do mesmo ato. Pode reabrir o prazo, então nunca é descartada. */
 	republicationOf: z.uuid().nullable(),
 });
@@ -81,6 +83,9 @@ export const noticeLinked = defineEvent(
 		noticeId: z.uuid(),
 		caseId: z.uuid().nullable(),
 		proceedingId: z.uuid().nullable(),
+		/** Falso quando a ligação veio do número do processo, e desfaz a escolha anterior de uma pessoa. */
+		chosenByPerson: z.boolean(),
+		secret: z.boolean(),
 	}),
 );
 

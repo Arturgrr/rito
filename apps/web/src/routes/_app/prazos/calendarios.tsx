@@ -6,11 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Disclosure } from "@/components/disclosure.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { formatCivilDate, todayInOffice } from "@/lib/format.ts";
-import {
-	coverageOf,
-	groupCalendarDays,
-	incompleteCalendars,
-} from "./-calendars.ts";
+import { groupCalendarDays, incompleteCalendars } from "./-calendars.ts";
 import { Closures } from "./-components/closures.tsx";
 import { DeadlinesHeader } from "./-components/deadlines-header.tsx";
 import { type CourtCalendar, calendarsQuery } from "./-queries.ts";
@@ -85,8 +81,8 @@ function CalendarList({ items }: { items: readonly CourtCalendar[] }) {
 								<h3 className="min-w-28 text-lg font-semibold">
 									{calendar.courtCode} {calendar.year}
 								</h3>
-								<Badge tone={COVERAGE[coverageOf(calendar)].tone}>
-									{COVERAGE[coverageOf(calendar)].label}
+								<Badge tone={COVERAGE[calendar.coverage].tone}>
+									{COVERAGE[calendar.coverage].label}
 								</Badge>
 							</div>
 							{calendar.note && <p className="mt-1">{calendar.note}</p>}

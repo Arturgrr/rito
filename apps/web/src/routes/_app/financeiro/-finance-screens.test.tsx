@@ -3,7 +3,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeScreen } from "../-test-browser.ts";
-import { emptyPage, openScreen } from "../casos/-testing.tsx";
+import { emptyPage, openScreen } from "../-test-screen.tsx";
 import type { Agreement } from "./-queries.ts";
 
 afterEach(closeScreen);

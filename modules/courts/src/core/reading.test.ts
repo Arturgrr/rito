@@ -2,7 +2,7 @@ import { courtCode } from "@rito/contracts";
 import { expect, test } from "vitest";
 import { courtFromCnj, datajudIndex, toCourtCode } from "./court-codes.ts";
 import { readDatajudDate } from "./datajud-client.ts";
-import { oabQueries } from "./oab.ts";
+import { oabQueries, ownership } from "./oab.ts";
 import { toPlainText } from "./plain-text.ts";
 import { retryAfterMs } from "./request-spacer.ts";
 
@@ -56,14 +56,42 @@ test("siglas ficam no mesmo formato do módulo de casos", () => {
 });
 
 test("variações de OAB", () => {
-	expect(oabQueries("123456").map(({ number }) => number)).toEqual(["123456"]);
-	expect(oabQueries("001234").map(({ number }) => number)).toEqual(["1234"]);
-	expect(oabQueries("1234B").map(({ number }) => number)).toEqual([
-		"1234-B",
-		"1234B",
-		"1234",
-	]);
+	expect(
+		oabQueries({ number: "123456", state: "MG" }).map(({ number }) => number),
+	).toEqual(["123456"]);
+	expect(
+		oabQueries({ number: "001234", state: "MG" }).map(({ number }) => number),
+	).toEqual(["1234"]);
+	expect(
+		oabQueries({ number: "1234B", state: "MG" }).map(({ number }) => number),
+	).toEqual(["1234-B", "1234B", "1234"]);
 });
+
+test.each([
+	["1234", "Ana Lima", "1234", "ANA LIMA", "certain"],
+	["1234", "Ana Lima", "MG1234", "ANA L. SOUZA", "certain"],
+	["1234", "Ana Lima", "OAB/MG 001.234", "ANA LIMA", "certain"],
+	["1234", null, "1234", "QUALQUER NOME", "certain"],
+	["1234B", "Ana Lima", "1234-B/MG", "ANA LIMA", "certain"],
+	["1234", "Ana Lima", "MG1234", "A. SOUZA", "doubtful"],
+	["1234B", "Maria Lima", "1234", "M. A. DE SOUZA", "doubtful"],
+	["1234", "Ana Lima", "1234-B", "FULANO EXEMPLAR", "doubtful"],
+	["1234B", "Ana Lima", "1234-A", "ANA SOUZA", "doubtful"],
+	["1234B", null, "1234-A", "FULANO EXEMPLAR", "doubtful"],
+	["1234B", "Ana Lima", "1234-A", "FULANO EXEMPLAR", "other"],
+	["1234", "Ana Lima", "9999", "ANA LIMA", "unrelated"],
+])(
+	"de quem é: OAB %s de %s, publicação para %s %s → %s",
+	(number, lawyerName, oabNumber, name, expected) => {
+		expect(
+			ownership([{ name, oabNumber, oabState: "MG" }], {
+				state: "MG",
+				number,
+				lawyerName,
+			}),
+		).toBe(expected);
+	},
+);
 
 test("datas do DataJud em qualquer formato", () => {
 	const iso = (value: string) => readDatajudDate(value)?.toISOString() ?? null;

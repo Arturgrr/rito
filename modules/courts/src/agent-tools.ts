@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import type { Monitor } from "./core/monitor.ts";
 import {
+	isDoubtful,
 	type NoticeService,
 	type NoticeView,
 	textFor,
@@ -23,6 +24,7 @@ const existenceOf = ({ notice }: NoticeView) => ({
 	publishedOn: notice.publishedOn,
 	handled: notice.handledAt !== null,
 	status: notice.status,
+	ownershipDoubtful: isDoubtful(notice),
 	withheld: notice.text,
 });
 
@@ -61,7 +63,7 @@ export function courtTools(input: {
 			name: "list_court_notices",
 			title: "Listar publicações dos tribunais",
 			description:
-				"Lista publicações e intimações do DJEN, das mais novas para as mais antigas. Use para saber o que chegou ou o que falta tratar (handled=false). Traz só um trecho; o texto está em get_court_notice. Não marca como tratada nem dá ciência. Publicação ainda sem caso vem só com datas e tribunal (`withheld` diz por quê) e fica fora da busca por texto: se `unlinkedNotSearched` for verdadeiro, conte isso à pessoa. Se `freshness.reliable` for falso, avise a pessoa que a lista pode estar incompleta.",
+				"Lista publicações e intimações do DJEN, das mais novas para as mais antigas. Use para saber o que chegou ou o que falta tratar (handled=false). Traz só um trecho; o texto está em get_court_notice. Não marca como tratada nem dá ciência. Publicação ainda sem caso vem só com datas e tribunal (`withheld` diz por quê) e fica fora da busca por texto: se `unlinkedNotSearched` for verdadeiro, conte isso à pessoa. `ownershipDoubtful` quer dizer que veio por OAB parecida: peça à pessoa para conferir se é dela. Se `freshness.reliable` for falso, avise a pessoa que a lista pode estar incompleta.",
 			effect: "read",
 			input: z.object({
 				handled: z
@@ -95,6 +97,7 @@ export function courtTools(input: {
 							: {
 									...toSummary(ctx, item.notice),
 									status: item.notice.status,
+									ownershipDoubtful: isDoubtful(item.notice),
 									republication: item.notice.republicationOf !== null,
 								},
 					),
@@ -129,6 +132,7 @@ export function courtTools(input: {
 				return {
 					...summary,
 					status: notice.status,
+					ownershipDoubtful: isDoubtful(notice),
 					court: notice.court,
 					documentType: notice.documentType,
 					link: notice.link,

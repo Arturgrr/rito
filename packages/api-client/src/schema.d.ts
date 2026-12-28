@@ -3870,6 +3870,8 @@ export interface operations {
                             computedDueOn: string | null;
                             overdue: boolean;
                             warnings: string[];
+                            /** @enum {string} */
+                            basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                             officialCalendar: boolean | null;
                             /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                             alternative: {
@@ -3992,6 +3994,8 @@ export interface operations {
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
+                        /** @enum {string} */
+                        basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                         officialCalendar: boolean | null;
                         /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                         alternative: {
@@ -4070,6 +4074,8 @@ export interface operations {
                                 computedDueOn: string | null;
                                 overdue: boolean;
                                 warnings: string[];
+                                /** @enum {string} */
+                                basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                                 officialCalendar: boolean | null;
                                 /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                                 alternative: {
@@ -4109,6 +4115,8 @@ export interface operations {
                                 computedDueOn: string | null;
                                 overdue: boolean;
                                 warnings: string[];
+                                /** @enum {string} */
+                                basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                                 officialCalendar: boolean | null;
                                 /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                                 alternative: {
@@ -4148,6 +4156,8 @@ export interface operations {
                                 computedDueOn: string | null;
                                 overdue: boolean;
                                 warnings: string[];
+                                /** @enum {string} */
+                                basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                                 officialCalendar: boolean | null;
                                 /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                                 alternative: {
@@ -4187,6 +4197,8 @@ export interface operations {
                                 computedDueOn: string | null;
                                 overdue: boolean;
                                 warnings: string[];
+                                /** @enum {string} */
+                                basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                                 officialCalendar: boolean | null;
                                 /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                                 alternative: {
@@ -4353,6 +4365,8 @@ export interface operations {
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
+                        /** @enum {string} */
+                        basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                         officialCalendar: boolean | null;
                         /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                         alternative: {
@@ -4528,6 +4542,8 @@ export interface operations {
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
+                        /** @enum {string} */
+                        basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                         officialCalendar: boolean | null;
                         /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                         alternative: {
@@ -4614,6 +4630,8 @@ export interface operations {
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
+                        /** @enum {string} */
+                        basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                         officialCalendar: boolean | null;
                         /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                         alternative: {
@@ -4696,6 +4714,8 @@ export interface operations {
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
+                        /** @enum {string} */
+                        basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                         officialCalendar: boolean | null;
                         /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                         alternative: {
@@ -4778,6 +4798,8 @@ export interface operations {
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
+                        /** @enum {string} */
+                        basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                         officialCalendar: boolean | null;
                         /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                         alternative: {
@@ -4860,6 +4882,8 @@ export interface operations {
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
+                        /** @enum {string} */
+                        basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
                         officialCalendar: boolean | null;
                         /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
                         alternative: {
@@ -5559,6 +5583,7 @@ export interface operations {
                             kind: string;
                             court: string | null;
                             secret: boolean;
+                            ownershipDoubtful: boolean;
                             republicationOf: string | null;
                             handled: boolean;
                             excerpt: string;
@@ -5639,6 +5664,7 @@ export interface operations {
                         kind: string;
                         court: string | null;
                         secret: boolean;
+                        ownershipDoubtful: boolean;
                         republicationOf: string | null;
                         handled: boolean;
                         rawNumber: string | null;
@@ -5746,6 +5772,7 @@ export interface operations {
                         kind: string;
                         court: string | null;
                         secret: boolean;
+                        ownershipDoubtful: boolean;
                         republicationOf: string | null;
                         handled: boolean;
                         rawNumber: string | null;

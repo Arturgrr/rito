@@ -9,11 +9,11 @@ test("aponta só calendário incompleto do ano atual em diante", () => {
 	expect(
 		incompleteCalendars(
 			[
-				{ courtCode: "TJMG", year: 2026, coverage: "official", note: null },
-				{ courtCode: "TJMG", year: 2027, coverage: "official", note: "Falta." },
-				{ courtCode: "STF", year: 2025, coverage: "missing", note: null },
-				{ courtCode: "STF", year: 2027, coverage: "missing", note: null },
-				{ courtCode: "TRT3", year: 2027, coverage: "partial", note: null },
+				{ courtCode: "TJMG", year: 2026, coverage: "official" },
+				{ courtCode: "TJMG", year: 2027, coverage: "partial" },
+				{ courtCode: "STF", year: 2025, coverage: "missing" },
+				{ courtCode: "STF", year: 2027, coverage: "missing" },
+				{ courtCode: "TRT3", year: 2027, coverage: "partial" },
 			],
 			2026,
 		),

@@ -7,7 +7,12 @@ export function NoticeBadges({
 }: {
 	notice: Pick<
 		NoticeItem,
-		"status" | "handled" | "republicationOf" | "origin" | "secret"
+		| "status"
+		| "handled"
+		| "republicationOf"
+		| "origin"
+		| "secret"
+		| "ownershipDoubtful"
 	>;
 	showWaiting?: boolean;
 }) {
@@ -19,6 +24,9 @@ export function NoticeBadges({
 			{notice.handled && <Badge tone="success">Tratada</Badge>}
 			{!notice.handled && showWaiting && (
 				<Badge tone="warning">Esperando decisão</Badge>
+			)}
+			{notice.ownershipDoubtful && (
+				<Badge tone="warning">Confira se é sua</Badge>
 			)}
 			{notice.republicationOf && <Badge tone="info">Publicada de novo</Badge>}
 			{notice.secret && <Badge>Segredo de justiça</Badge>}

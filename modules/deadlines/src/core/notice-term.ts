@@ -30,7 +30,7 @@ export function computeTerm(
 				? hoursOf(term, context.closures)
 				: provisionalOf(term, context.closures);
 	const unknown =
-		context.criminalCase === null
+		context.criminalCase === null && term.kind === "days"
 			? [
 					"Não consegui consultar o caso deste processo. Se for matéria penal, o prazo corre em dias corridos e vence antes; por isso usei a data mais cedo. O Rito tenta de novo sozinho.",
 				]
@@ -101,7 +101,9 @@ function daysOf(
 		return either(
 			inBusiness,
 			inCalendar,
-			`O texto não diz se os dias são úteis ou corridos. Contei em dias úteis (CPC, art. 219; CLT, art. 775). Se não for prazo processual, como o pagamento de um acordo, conta em dias corridos e vence em ${formatDate(inCalendar.result.dueOn)}.`,
+			term.procedural
+				? null
+				: `O texto não diz se os dias são úteis ou corridos. Contei em dias úteis. Se não for prazo do processo, como o pagamento de um acordo, conta em dias corridos e vence em ${formatDate(inCalendar.result.dueOn)}.`,
 		);
 	}
 	const earlier =
@@ -124,7 +126,7 @@ function daysOf(
 function either(
 	chosen: StoredCalculation,
 	other: StoredCalculation,
-	warning: string,
+	warning: string | null,
 ): StoredCalculation {
 	const { dueOn } = other.result;
 	return {
@@ -143,7 +145,9 @@ function either(
 									? "suspends"
 									: "runs"),
 						},
-			warnings: [warning, ...chosen.result.warnings],
+			warnings: warning
+				? [warning, ...chosen.result.warnings]
+				: chosen.result.warnings,
 		},
 	};
 }
@@ -187,7 +191,8 @@ function firstDay(
 	);
 }
 
-const withWarning = (
+/** Data que não é "N dias": os avisos da conta em dias, como o do recesso, não fazem sentido nela. */
+const onlyWarning = (
 	calculation: StoredCalculation,
 	warning: string,
 	changes: Partial<Result> = {},
@@ -196,9 +201,8 @@ const withWarning = (
 	result: {
 		...calculation.result,
 		...changes,
-		// "Com recesso ou sem" não faz sentido para data provisória nem para horas.
 		alternative: null,
-		warnings: [warning, ...calculation.result.warnings],
+		warnings: [warning],
 	},
 });
 
@@ -207,7 +211,7 @@ function provisionalOf(
 	closures: readonly OfficeClosure[],
 ): StoredCalculation {
 	const first = firstDay(term, closures);
-	return withWarning(
+	return onlyWarning(
 		first,
 		`A data é provisória, só para a publicação não passar em branco: é o primeiro dia útil depois da publicação (${formatDate(first.result.publishedOn)}).`,
 	);
@@ -224,7 +228,7 @@ function hoursOf(
 	const first = firstDay(term, closures);
 	const { publishedOn } = first.result;
 	if (wholeDays === 0) {
-		return withWarning(first, warning, {
+		return onlyWarning(first, warning, {
 			startsOn: publishedOn,
 			dueOn: publishedOn,
 			skipped: first.result.skipped.filter(({ date }) => date < publishedOn),
@@ -241,5 +245,5 @@ function hoursOf(
 		if (next.result.dueOn > limit) break;
 		chosen = next;
 	}
-	return withWarning(chosen, warning);
+	return onlyWarning(chosen, warning);
 }

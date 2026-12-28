@@ -160,12 +160,6 @@ export function sourceStatus(input: SourceSnapshot, now: Date): SourceStatus {
 			"Nenhuma OAB cadastrada: só os processos cadastrados são consultados, e publicação de outro processo não aparece.",
 		);
 	}
-	const skipped = cursors.reduce((sum, cursor) => sum + cursor.skipped, 0);
-	if (skipped > 0) {
-		details.push(
-			`${skipped} publicação(ões) de OAB com número parecido e outro nome ficaram de fora. Confira se o nome cadastrado na OAB está certo.`,
-		);
-	}
 	if (source === "datajud" && total > 0) {
 		details.push(datajudAge(input.snapshots, now));
 	}

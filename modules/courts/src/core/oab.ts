@@ -16,21 +16,31 @@ export interface OabQuery {
 	optional: boolean;
 }
 
-/** `001053-b` e `1053B` são o mesmo registro. */
-const compact = (number: string) =>
-	number
-		.toUpperCase()
-		.replace(/[^\dA-Z]/g, "")
-		.replace(/^0+/, "");
-const digitsOf = (number: string) => compact(number).replace(/\D/g, "");
+/**
+ * `001053-b`, `MG1053B` e `OAB 1.053-B/MG` são o mesmo registro. O que vem antes dos dígitos é sigla; o que vem
+ * depois é a letra do registro, às vezes seguida da sigla do estado.
+ */
+function parse(number: string, state: string) {
+	const [, digits = "", rest = ""] =
+		number
+			.toUpperCase()
+			.replace(/[^\dA-Z]/g, "")
+			.match(/^\D*0*(\d+)(.*)$/) ?? [];
+	return {
+		digits,
+		letter: rest.endsWith(state) ? rest.slice(0, -state.length) : rest,
+	};
+}
 
 /**
  * O DJEN ignora zero à esquerda na busca, então número só com dígitos pede uma consulta. Com letra, a forma
  * gravada é `1234-B`, mas há tribunal que omite a letra, e a busca por `1234` não trouxe `1234-B`.
  */
-export function oabQueries(number: string): OabQuery[] {
-	const digits = digitsOf(number);
-	const letter = compact(number).slice(digits.length);
+export function oabQueries(target: {
+	number: string;
+	state: string;
+}): OabQuery[] {
+	const { digits, letter } = parse(target.number, target.state);
 	if (!letter) return [{ number: digits, optional: false }];
 	return [
 		{ number: `${digits}-${letter}`, optional: false },
@@ -39,32 +49,55 @@ export function oabQueries(number: string): OabQuery[] {
 	];
 }
 
+/** Compara os registros de mesmos dígitos e estado com o da advogada. Falta de letra não é outra letra. */
+function sameDigits(lawyers: readonly NoticeLawyer[], target: OabTarget) {
+	const mine = parse(target.number, target.state);
+	return lawyers.flatMap(({ name, oabNumber, oabState }) => {
+		const state = oabState?.toUpperCase() ?? target.state;
+		const other = parse(oabNumber ?? "", state);
+		if (state !== target.state || other.digits !== mine.digits) return [];
+		const letter =
+			other.letter === mine.letter
+				? "same"
+				: other.letter && mine.letter
+					? "different"
+					: "absent";
+		return [{ name, letter }];
+	});
+}
+
+export const hasSameOab = (
+	lawyers: readonly NoticeLawyer[],
+	target: OabTarget,
+) => sameDigits(lawyers, target).some(({ letter }) => letter === "same");
+
 /**
- * De quem é a publicação. `homonym` tem os mesmos dígitos, mas letra diferente ou ausente e nome sem nada em
- * comum: é de outro registro. `unrelated` nem os dígitos tem. Sem advogado informado, vale como nossa.
+ * De quem é a publicação que uma consulta pela OAB trouxe. Na dúvida ela entra, marcada para a pessoa conferir.
+ * `other` exige os dois sinais: outra letra e outro nome. `unrelated` nem os dígitos tem.
  */
 export function ownership(
 	lawyers: readonly NoticeLawyer[],
 	target: OabTarget,
-): "exact" | "likely" | "homonym" | "unrelated" {
-	if (lawyers.length === 0) return "likely";
-	const sameDigits = lawyers.filter(
-		({ oabState, oabNumber }) =>
-			oabState?.toUpperCase() === target.state &&
-			digitsOf(oabNumber ?? "") === digitsOf(target.number),
-	);
-	if (sameDigits.length === 0) return "unrelated";
-	const exact = sameDigits.some(
-		({ oabNumber }) => compact(oabNumber ?? "") === compact(target.number),
-	);
-	if (exact) return "exact";
-	if (!target.lawyerName) return "likely";
-	// Basta um nome ou sobrenome em comum: na dúvida, a publicação entra.
-	const expected = nameParts(target.lawyerName);
-	const similar = sameDigits.some(({ name }) =>
-		nameParts(name).some((part) => expected.includes(part)),
-	);
-	return similar ? "likely" : "homonym";
+): "certain" | "doubtful" | "other" | "unrelated" {
+	if (lawyers.length === 0) return "doubtful";
+	const found = sameDigits(lawyers, target);
+	if (found.length === 0) return "unrelated";
+	const expected = nameParts(target.lawyerName ?? "");
+	const compared = found.map(({ name, letter }) => {
+		const parts = nameParts(name);
+		// Só com iniciais, ou sem o nome no cadastro, não dá para comparar.
+		const comparable = parts.length > 0 && expected.length > 0;
+		return {
+			letter,
+			otherName: comparable && !parts.some((part) => expected.includes(part)),
+		};
+	});
+	if (compared.some((row) => row.letter === "same" && !row.otherName)) {
+		return "certain";
+	}
+	return compared.every((row) => row.letter === "different" && row.otherName)
+		? "other"
+		: "doubtful";
 }
 
 function nameParts(name: string): string[] {

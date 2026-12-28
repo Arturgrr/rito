@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { emptyPage, openScreen } from "../casos/-testing.tsx";
+import { closeScreen } from "../-test-browser.ts";
+import { emptyPage, openScreen } from "../-test-screen.tsx";
 import type { AppointmentDetail } from "./-queries.ts";
 
-afterEach(cleanup);
+afterEach(closeScreen);
 
 const id = "01a2ba14-990b-79d3-9333-b6861c1ecf14";
 const proposal: AppointmentDetail = {

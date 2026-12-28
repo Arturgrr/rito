@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { proposalsFor } from "./notice-proposals.ts";
+import { readProposals } from "./notice-proposals.ts";
 
 /**
  * Textos no estilo dos tribunais (nenhum é real), com TODOS os vencimentos que uma pessoa acharia.
@@ -290,28 +290,16 @@ const corpus: [text: string, ...due: string[]][] = [
 	["Prazo de 1.000 dias.", D.provisional],
 	["Prazo de 60 dias úteis para comprovar a implantação.", D.provisional],
 	// Penas, idade, passado e jornada não viram prazo, mas não escondem nada
-	["Pena de 30 dias de detenção. Apele em 5 dias.", D.c5, D.provisional],
-	["Condeno a 10 dias-multa. Prazo de 5 dias.", D.u5, D.provisional],
-	[
-		"Trabalhou há 90 dias na empresa. Manifeste-se em 5 dias.",
-		D.u5,
-		D.provisional,
-	],
-	[
-		"Jornada de 8 horas diárias. Recurso no prazo de 8 dias.",
-		D.u8,
-		D.provisional,
-	],
+	["Pena de 30 dias de detenção. Apele em 5 dias.", D.c5],
+	["Condeno a 10 dias-multa. Prazo de 5 dias.", D.u5],
+	["Trabalhou há 90 dias na empresa. Manifeste-se em 5 dias.", D.u5],
+	["Jornada de 8 horas diárias. Recurso no prazo de 8 dias.", D.u8],
 	[
 		"Internado há 10 dias. Forneça o remédio em 24 horas.",
 		D.h24,
 		D.provisional,
 	],
-	[
-		"Audiência às 14 horas. Contestação no prazo de 15 dias.",
-		D.u15,
-		D.provisional,
-	],
+	["Audiência às 14 horas. Contestação no prazo de 15 dias.", D.u15],
 	[
 		"Audiência em 09/03/2027, às 14h30. Contestação em 15 dias.",
 		D.u15,
@@ -345,7 +333,7 @@ const corpus: [text: string, ...due: string[]][] = [
 	["Prazo de l5 dias", D.u5],
 	["Prazo de 1O dias. Recurso no prazo de 15 dias.", D.provisional, D.u15],
 	["Prazo de 1 5 dias", D.u5],
-	["Prazo de quinzedias. Recurso no prazo de 5 dias.", D.provisional, D.u5],
+	["Prazo de quinzedias. Recurso no prazo de 5 dias.", D.u15, D.u5],
 	["Prazo de dias. Recurso no prazo de 15 dias.", D.provisional, D.u15],
 	["PRAZO DE CINCO DIAS", D.u5],
 	["Prazo: cinco (05) dias", D.u5],
@@ -401,21 +389,86 @@ const corpus: [text: string, ...due: string[]][] = [
 		D.provisional,
 		D.u15,
 	]),
+	// Segundo prazo sem unidade, ao lado de quem deve cumprir
+	["Prazo para o autor: 15 dias. Para o réu: 5.", D.u15, D.provisional],
+	["Prazo de 15 dias para o autor. Para o réu, dez.", D.u15, D.provisional],
+	["Prazo de 15 dias (autor) e 5 (réu).", D.u15, D.provisional],
+	["Prazo de 15 dias para o autor, 5 do réu.", D.u15, D.provisional],
+	["Fazenda Pública: 5. Demais partes: 15 dias.", D.u15, D.provisional],
+	// Data futura depois de palavra de registro
+	[
+		"Os documentos deverão ser juntados no dia 08/03/2027. Contestação em 15 dias.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Memoriais a serem protocolados em 08/03/2027. Contestação em 15 dias.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Edital a ser publicado em 08/03/2027. Contestação em 15 dias.",
+		D.u15,
+		D.provisional,
+	],
+	["Audiência 05/03 - 14:00. Contestar em 15 dias.", D.u15, D.provisional],
+	// "prazo" que remete a outro lugar
+	[
+		"Intime-se o réu para contestar no prazo do art. 335 do CPC, e intime-se o autor para juntar procuração em 15 dias.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Cumpra no prazo fixado na decisão anterior e apresente réplica em 15 dias.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Recolha as custas no prazo concedido pelo despacho de fls. 20; após, réplica em 15 dias.",
+		D.u15,
+		D.provisional,
+	],
+	[
+		"Apresente réplica em 15 dias e recolha as custas no prazo do art. 290 do CPC.",
+		D.u15,
+		D.provisional,
+	],
+	// Dia e mês que acabaram de passar não são do ano que vem
+	["Pagar as custas até 26/02.", D.provisional],
+	["Pague até 28/02/2027. Réplica em 15 dias.", D.u15, D.provisional],
+	["Vencimento 25/02. Réplica em 15 dias.", D.u15, D.provisional],
+	["Compareça às 14h do dia 5. Réplica em 15 dias.", D.u15, D.provisional],
+	[
+		"Pagar as custas até 26 de fevereiro. Réplica em 15 dias.",
+		D.u15,
+		D.provisional,
+	],
+	// Erro de digitação antes da unidade
+	[
+		"Manifeste-se em quinse dias úteis. Réplica em 15 dias.",
+		D.u15,
+		D.provisional,
+	],
+	["Prazo de S dias úteis. Réplica em 15 dias.", D.u15, D.provisional],
+	["Manifeste-se em cincodias. Réplica em 15 dias.", D.u5, D.u15],
+	[
+		"Disponibilizado o termo, assine no 1º dia útil. Réplica em 15 dias.",
+		D.u1,
+		D.u15,
+	],
+	["Prazo de 15 dias, reduzido à metade.", D.u15, D.provisional],
 ];
 
 const dueDates = (text: string) =>
-	proposalsFor(
-		{
-			courtCode: "TJMG",
-			availableOn: "2027-03-01",
-			publishedOn: "2027-03-02",
-			kind: "Intimação",
-			court: "Secretaria",
-			text,
-			republicationOf: null,
-		},
-		{ criminalCase: false, closures: [] },
-	).map((proposal) => proposal.dueOn);
+	readProposals({
+		courtCode: "TJMG",
+		availableOn: "2027-03-01",
+		publishedOn: "2027-03-02",
+		kind: "Intimação",
+		court: "Secretaria",
+		text,
+		republicationOf: null,
+	})({ criminalCase: false, closures: [] }).map((proposal) => proposal.dueOn);
 
 test("a lista tem ao menos 150 textos", () => {
 	expect(corpus.length).toBeGreaterThanOrEqual(150);
@@ -466,4 +519,27 @@ test("o prazo mais curto nunca some, em qualquer ordem e com qualquer verbo", ()
 			}
 		}
 	}
+});
+
+/** Aqui é o contrário: item a mais em texto claro ensina a pessoa a ignorar os avisos. */
+const exact: [text: string, ...due: string[]][] = [
+	["Dê-se vista à parte autora, por 5 (cinco) dias.", D.u5],
+	["Concedo ao autor mais 5 dias para juntar o contrato.", D.u5],
+	["Defiro 10 (dez) dias para a juntada do contrato.", D.u10],
+	["Fixo 5 dias para o depósito.", D.u5],
+	["Junte extratos dos últimos 3 meses no prazo de 15 dias.", D.u15],
+	["Junte certidão emitida há menos de 90 dias, no prazo de 15 dias.", D.u15],
+	["Defiro a tutela de urgência. Contestação no prazo de 15 dias.", D.u15],
+	["Indefiro a tutela provisória de urgência. Recurso em 15 dias.", D.u15],
+	["Prazo de 15 dias. Carta devolvida em 18/02/2027.", D.u15],
+	["Pague o débito, atualizado até 28/02/2027, no prazo de 15 dias.", D.u15],
+	["No prazo legal de 8 dias, apresente contrarrazões.", D.u8],
+	[
+		"Prazo de 5 dias. Considera-se publicado no primeiro dia útil seguinte ao da disponibilização.",
+		D.u5,
+	],
+	["Regularize a representação. Contestação no prazo de 15 dias.", D.u15],
+];
+test.each(exact)("sem item a mais: %s", (text, ...expected) => {
+	expect(dueDates(text)).toEqual(expected);
 });

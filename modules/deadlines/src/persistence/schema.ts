@@ -35,6 +35,8 @@ export interface StoredTerm {
 	amount: number;
 	/** `both`: o texto fala nos dois. `null`: não diz. */
 	counting: Counting | "both" | null;
+	/** É ato do processo, como contestação: em dias úteis sem dúvida (CPC, art. 219), se não for penal. */
+	procedural: boolean;
 	/** O texto ou o órgão têm sinais de matéria penal. */
 	criminalSigns: boolean;
 	courtCode: string;
@@ -99,6 +101,8 @@ export const deadlines = schema.table(
 		/** Número do processo da publicação, para ligar ao caso quando ele for cadastrado depois. */
 		cnjNumber: text("cnj_number"),
 		noticeId: uuid("notice_id"),
+		/** Cópia do sigilo da publicação. O agente só lê se uma pessoa liberou o caso já como sigiloso. */
+		secret: boolean("secret").notNull().default(false),
 		/** Publicação original, quando esta veio de uma republicação. Liga as duas propostas. */
 		republicationOf: uuid("republication_of"),
 		...actorColumns(),
@@ -187,9 +191,13 @@ export const noticeStates = schema.table(
 		proposedAt: instant("proposed_at"),
 		/** Última alteração do tribunal já aplicada. */
 		changedAt: instant("changed_at"),
-		/** Uma pessoa escolheu o caso da publicação (ou nenhum). Vale mais que o número do processo. */
+		/** Última ligação com um caso já aplicada. */
 		linkedAt: instant("linked_at"),
+		/** Uma pessoa escolheu o caso em `linkedCaseId` (ou nenhum). Vale mais que o número do processo. */
+		linkedByPerson: boolean("linked_by_person").notNull().default(false),
 		linkedCaseId: uuid("linked_case_id"),
+		/** Sinal de segredo de justiça. Uma vez marcado, não sai. Nulo: a publicação ainda não chegou. */
+		secret: boolean("secret"),
 	},
 	(table) => [
 		unique("notice_states_notice_uq").on(table.tenantId, table.noticeId),

@@ -2,6 +2,7 @@ import { countingRule, courtCode, deadlineStatus } from "@rito/contracts";
 import { civilDate, plausibleDate } from "@rito/module-kit";
 import { z } from "zod";
 import { type Computation, calculationInput } from "../core/calculate.ts";
+import { dateBasis } from "../core/deadline-service.ts";
 
 const actorKind = z.enum(["user", "agent", "system"]);
 
@@ -49,6 +50,11 @@ export const deadlineView = z.object({
 	computedDueOn: civilDate.nullable(),
 	overdue: z.boolean(),
 	warnings: z.array(z.string()),
+	/**
+	 * `calculated`: conta de dias. `hours`: prazo em horas. `provisional`: primeiro dia útil, sem prazo
+	 * claro. `notice`: data escrita na publicação. `typed`: digitada por alguém.
+	 */
+	basis: z.enum(dateBasis),
 	officialCalendar: z.boolean().nullable(),
 	alternative,
 	excerpt: z.string().nullable(),

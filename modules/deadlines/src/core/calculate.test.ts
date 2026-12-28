@@ -339,15 +339,15 @@ describe("prazo em dobro", () => {
 describe("calendário que falta", () => {
 	test("suspensão nacional de 12 e 13/11/2026: vale onde há ato do próprio tribunal", () => {
 		// Publicação 06/11. 9, 10 e 11; 12 e 13 suspensos; 16 e 17
-		for (const court of ["TRT3", "TST"]) {
+		for (const court of ["TRT3", "TST", "TRF6"]) {
 			expect(business(court, "2026-11-05", 5).dueOn).toBe("2026-11-17");
 		}
 		// Sem ato do tribunal: conta os dois dias, vence antes e avisa. 9 a 13/11
-		for (const court of ["TRF6", "STJ"]) {
-			const result = business(court, "2026-11-05", 5);
-			expect(result.dueOn).toBe("2026-11-13");
-			expect(result.warnings.join(" ")).toContain("12/11/2026");
-		}
+		const stj = business("STJ", "2026-11-05", 5);
+		expect(stj.dueOn).toBe("2026-11-13");
+		expect(stj.warnings.join(" ")).toContain("12/11/2026");
+		// Publicação 10/11. 11; 16, 17, 18 e 19
+		expect(business("TRF6", "2026-11-09", 5).dueOn).toBe("2026-11-19");
 	});
 
 	test("TRF6 de 2027: conta o Carnaval como útil, vence antes e avisa", () => {
@@ -373,9 +373,18 @@ describe("calendário que falta", () => {
 		expect(result.officialCalendar).toBe(false);
 	});
 
-	test("com calendário oficial, a dúvida de Corpus Christi aparece no aviso", () => {
+	test("calendário parcial do TJMG de 2027: só avisa quando pode mudar a data", () => {
+		const march = business("TJMG", "2027-03-01", 15);
+		expect(march.officialCalendar).toBe(false);
+		expect(march.warnings).toEqual([]);
+		// 6/09 fica entre o domingo e o feriado de terça, 7/09
+		const september = business("TJMG", "2027-08-31", 5).warnings.join(" ");
+		expect(september).toContain("calendário oficial do TJMG para 2027");
+		expect(september).toContain("ponte de feriado (06/09/2027)");
+	});
+
+	test("a dúvida de Corpus Christi aparece no aviso", () => {
 		const result = business("TJMG", "2027-05-12", 15);
-		expect(result.officialCalendar).toBe(true);
 		expect(result.warnings.join(" ")).toContain("Corpus Christi (27/05/2027)");
 	});
 

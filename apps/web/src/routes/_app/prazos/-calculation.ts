@@ -152,19 +152,23 @@ export function describeAlternative(
 	return `Se a contagem fosse ${rule}, venceria ${when} ${formatCivilDate(dueOn)}.`;
 }
 
-/** Por que não há conta para mostrar. Prazo em horas e data provisória chegam sem ela. */
+/** Por que não há conta de dias para mostrar. */
 export function explainMissingCalculation({
-	officialCalendar,
+	basis,
 	computedDueOn,
 	dueOn,
-}: Pick<
-	DeadlineDetail,
-	"officialCalendar" | "computedDueOn" | "dueOn"
->): string {
-	if (officialCalendar === null) {
-		return "A data deste prazo não veio de uma conta.";
+}: Pick<DeadlineDetail, "basis" | "computedDueOn" | "dueOn">): string {
+	if (computedDueOn !== null && computedDueOn !== dueOn) {
+		return "Esta data foi escolhida por uma pessoa, no lugar da que o Rito tinha sugerido.";
 	}
-	return computedDueOn === dueOn
-		? "Não há conta de dias neste prazo. A data é a mais cedo possível a partir da publicação, só para nada passar em branco. O motivo está nos avisos. Leia a publicação e, se o prazo for outro, altere a data."
-		: "Esta data foi escolhida por uma pessoa. O Rito só tinha uma data provisória, a mais cedo possível a partir da publicação.";
+	switch (basis) {
+		case "hours":
+			return "O prazo é em horas. O Rito mostra o dia mais cedo em que ele pode vencer. Confira a hora exata na publicação.";
+		case "notice":
+			return "A data está escrita na publicação ou depende de um ato com data marcada. Confira no texto.";
+		case "provisional":
+			return "O Rito não achou um prazo claro. Esta é a data mais cedo possível, só para nada passar em branco. Leia a publicação e, se o prazo for outro, altere a data.";
+		default:
+			return "A data deste prazo não veio de uma conta.";
+	}
 }

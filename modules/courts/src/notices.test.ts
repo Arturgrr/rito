@@ -380,6 +380,7 @@ test("publicação sem caso: agente sabe que existe, sem texto nem número", asy
 			publishedOn: "2026-06-15",
 			handled: false,
 			status: "active",
+			ownershipDoubtful: false,
 			withheld: expect.stringContaining("vincular"),
 		},
 	]);
@@ -408,10 +409,11 @@ test("vincular e desvincular avisam os outros módulos e ficam distintos no hist
 	await link({ caseId: target.id, proceedingId });
 	await link({ caseId: target.id, proceedingId });
 	await link({ caseId: null });
+	const chosen = { noticeId: id, chosenByPerson: true, secret: false };
 	const events = await office.events("courts.notice_linked");
 	expect(events.map(({ payload }) => payload)).toEqual([
-		{ noticeId: id, caseId: target.id, proceedingId },
-		{ noticeId: id, caseId: null, proceedingId: null },
+		{ ...chosen, caseId: target.id, proceedingId },
+		{ ...chosen, caseId: null, proceedingId: null },
 	]);
 	const { history } = (await app.inject(`/notices/${id}`)).json();
 	expect(history.map((row: { action: string }) => row.action)).toEqual([
@@ -443,4 +445,31 @@ test("marcar como tratada avisa os outros módulos uma vez", async () => {
 	expect((await handle({ version })).statusCode).toBe(409);
 	const events = await office.events("courts.notice_handled");
 	expect(events.map(({ payload }) => payload)).toEqual([{ noticeId: id }]);
+});
+
+test("dúvida sobre de quem é a publicação aparece na tela e para o agente, até ter caso", async () => {
+	office.addOab("12345", "Joana Exemplo");
+	office.courts.items = [djenItem()];
+	await office.sync();
+	const list = async () => (await app.inject("/notices")).json().items[0];
+	const { id, ownershipDoubtful } = await list();
+	expect(ownershipDoubtful).toBe(true);
+	const detail = async () => (await app.inject(`/notices/${id}`)).json();
+	expect((await detail()).ownershipDoubtful).toBe(true);
+	expect((await listTool()).notices[0]).toMatchObject({
+		ownershipDoubtful: true,
+	});
+	const readByAgent = () =>
+		office.tool("get_court_notice").run(asAgent(office.ctx), { id });
+	expect(await readByAgent()).toMatchObject({ ownershipDoubtful: true });
+
+	// Quem vincula a um caso está dizendo que é do escritório.
+	const owner = office.addCase({ cnjNumber: OTHER_CNJ, courtCode: "TRT3" });
+	await app.inject({
+		method: "PUT",
+		url: `/notices/${id}/link`,
+		payload: { caseId: owner.id },
+	});
+	expect((await list()).ownershipDoubtful).toBe(false);
+	expect(await readByAgent()).toMatchObject({ ownershipDoubtful: false });
 });

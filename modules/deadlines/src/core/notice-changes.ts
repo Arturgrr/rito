@@ -69,20 +69,35 @@ export async function lockNotice(
 export async function updateNotice(
 	{ tx }: UnitOfWork,
 	state: NoticeState,
-	set: Partial<
-		Pick<NoticeState, "proposedAt" | "changedAt" | "linkedAt" | "linkedCaseId">
-	>,
+	set: Partial<Omit<NoticeState, "id" | "tenantId" | "noticeId">>,
 ): Promise<void> {
 	await tx.update(noticeStates).set(set).where(eq(noticeStates.id, state.id));
+}
+
+/** Leva o sigilo para os prazos da publicação. Só fecha: evento atrasado não reabre o que era secreto. */
+export async function markSecret(
+	uow: UnitOfWork,
+	state: NoticeState,
+	fromCourt: boolean,
+): Promise<boolean> {
+	const secret = fromCourt || state.secret === true;
+	if (secret !== state.secret) {
+		await updateNotice(uow, state, { secret });
+		await uow.tx
+			.update(deadlines)
+			.set({ secret })
+			.where(eq(deadlines.noticeId, state.noticeId));
+	}
+	return secret;
 }
 
 export async function insertProposal(
 	ctx: RequestContext,
 	{ tx, publish, audit }: UnitOfWork,
 	notice: Notice,
-	input: { proposal: Proposal; caseId: string | null },
+	input: { proposal: Proposal; caseId: string | null; secret: boolean },
 ): Promise<void> {
-	const { proposal, caseId } = input;
+	const { proposal, caseId, secret } = input;
 	const [row] = await tx
 		.insert(deadlines)
 		.values({
@@ -93,6 +108,7 @@ export async function insertProposal(
 			caseId,
 			cnjNumber: notice.cnjNumber,
 			noticeId: notice.noticeId,
+			secret,
 			republicationOf: notice.republicationOf,
 			createdByKind: "system",
 		})
@@ -134,6 +150,7 @@ export async function applyNoticeChange(
 	const reason = input.reason?.trim().slice(0, 300) || null;
 	const changeWarning = `${CHANGE_WARNING[change]}${reason ? ` Motivo informado pelo tribunal: ${reason}` : ""}`;
 	const state = await lockNotice(ctx, uow, notice.noticeId);
+	const secret = await markSecret(uow, state, notice.secret);
 
 	// A fila pode entregar fora de ordem. A mudança mais nova já trouxe os dados finais.
 	if (state.changedAt && state.changedAt > changedAt) return;
@@ -147,7 +164,7 @@ export async function applyNoticeChange(
 		.where(eq(deadlines.noticeId, notice.noticeId))
 		.orderBy(asc(deadlines.id))
 		.for("update");
-	const noticeCase = state.linkedAt
+	const noticeCase = state.linkedByPerson
 		? { caseId: state.linkedCaseId, failed: false }
 		: found;
 
@@ -158,6 +175,7 @@ export async function applyNoticeChange(
 				warnings: [changeWarning, ...extra, ...proposal.warnings],
 			},
 			caseId: noticeCase.caseId,
+			secret,
 		});
 
 	/** Mantém o aviso de cancelamento quando ele ainda vale. */

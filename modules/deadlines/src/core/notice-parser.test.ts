@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { parseNotice as parse } from "./notice-parser.ts";
-import { type Proposal, proposalsFor } from "./notice-proposals.ts";
+import { type Proposal, readProposals } from "./notice-proposals.ts";
 
 const parseNotice = (text: string) => parse(text, "", "2027-03-01");
 const terms = (text: string) =>
@@ -98,10 +98,12 @@ describe("não confunde outros números com prazo", () => {
 		expect(terms(text)).toEqual([]);
 	});
 
-	test("período sem cara de prazo aparece no aviso, não some", () => {
-		const parsed = parseNotice("O autor trabalhou há 90 dias na empresa.");
-		expect(parsed.findings).toEqual([]);
-		expect(parsed.warnings.join(" ")).toContain("90 dias");
+	test("tempo que já passou não é sobra; número sem explicação é", () => {
+		const past = parseNotice("O autor trabalhou há 90 dias na empresa.");
+		expect(past).toMatchObject({ findings: [], mustReview: false });
+		const odd = parseNotice("Entregue até às 18h. Recurso em 15 dias.");
+		expect(odd.mustReview).toBe(true);
+		expect(odd.warnings.join(" ")).toContain("18h");
 	});
 });
 
@@ -129,7 +131,7 @@ describe("propostas", () => {
 		...more,
 	});
 	const propose = (text: string, more = {}, criminalCase = false) =>
-		proposalsFor(notice(text, more), { criminalCase, closures: [] });
+		readProposals(notice(text, more))({ criminalCase, closures: [] });
 
 	/** O que a tela mostra: os avisos do texto e os da conta. */
 	const warningsOf = (proposal: Proposal | undefined) =>
@@ -138,14 +140,17 @@ describe("propostas", () => {
 			...(proposal?.calculation?.result.warnings ?? []),
 		].join(" ");
 
-	test("cível: dias úteis, com aviso de que o texto não diz", () => {
+	test("cível: dias úteis; só avisa se o prazo pode não ser do processo", () => {
 		// 3, 4, 5 / 8 a 12 / 15 a 19 / 22 e 23
 		const [proposal] = propose("no prazo de 15 dias, apresentar contestação");
 		expect(proposal).toMatchObject({
 			title: "Contestação: 15 dias úteis",
 			dueOn: "2027-03-23",
 		});
-		expect(warningsOf(proposal)).toContain("Contei em dias úteis");
+		expect(proposal?.calculation?.result.alternative?.dueOn).toBe("2027-03-17");
+		expect(warningsOf(proposal)).toBe("");
+		const [payment] = propose("no prazo de 15 dias, pagar o acordo");
+		expect(warningsOf(payment)).toContain("Contei em dias úteis");
 	});
 
 	test("matéria penal: dias corridos, com a outra data no aviso", () => {
@@ -304,11 +309,112 @@ describe("propostas", () => {
 	});
 
 	test("sem saber a área do caso: supõe a data mais cedo", () => {
-		const [proposal] = proposalsFor(notice("Prazo de 15 dias úteis."), {
+		const [proposal] = readProposals(notice("Prazo de 15 dias úteis."))({
 			criminalCase: null,
 			closures: [],
 		});
 		expect(proposal?.dueOn).toBe("2027-03-17");
 		expect(warningsOf(proposal)).toContain("Não consegui consultar o caso");
 	});
+
+	test.each([
+		"Pronunciada a prescrição intercorrente.",
+		"Cite-se o denunciado à lide.",
+		"Houve denúncia do contrato de locação.",
+		"Sob pena de prisão civil.",
+		"A ré é acusada de falha na prestação do serviço.",
+	])("palavra parecida com penal: %s", (text) => {
+		const [proposal] = propose(`${text} Prazo de 15 dias.`);
+		expect(proposal?.dueOn).toBe("2027-03-23");
+		expect(warningsOf(proposal)).not.toContain("penal");
+	});
+
+	test("prazo reduzido: avisa que a data não foi reduzida", () => {
+		const [proposal] = propose("Prazo de 15 dias, reduzido à metade.");
+		expect(warningsOf(proposal)).toContain("pode vencer antes");
+	});
+
+	test("dia e mês que acabaram de passar: item provisório, não o ano que vem", () => {
+		const [proposal, ...others] = propose("Pagar as custas até 26/02.");
+		expect(others).toEqual([]);
+		expect(proposal).toMatchObject({
+			title: "Conferir prazo: Pagamento",
+			dueOn: "2027-03-03",
+		});
+		expect(warningsOf(proposal)).toContain("acabou de passar");
+	});
+
+	test("ordem sem prazo ao lado de prazo entendido: um aviso com a frase, sem item novo", () => {
+		for (const [text, quote] of [
+			["Regularize a representação.", "Regularize a representação"],
+			[
+				"Junte o rol na forma do art. 357, § 4º, do CPC.",
+				"Junte o rol na forma do art. 357, § 4º, do CPC",
+			],
+			["O autor deverá juntar a procuração.", "deverá juntar"],
+			["Intime-se para recolher as custas.", "para recolher"],
+		] as const) {
+			const proposals = propose(`${text} Contestação no prazo de 15 dias.`);
+			expect(proposals).toHaveLength(1);
+			const warnings = proposals[0]?.warnings ?? [];
+			expect(warnings).toHaveLength(1);
+			expect(warnings[0]).toContain("sem dizer o prazo");
+			expect(warnings[0]).toContain(quote);
+		}
+	});
+
+	test.each([
+		"Regularize a representação. Prazo de 15 dias.",
+		"Regularize a representação. Em 15 dias, sob pena de extinção.",
+		"Regularize a representação. 15 dias para contestar.",
+		"No prazo de 15 dias: a) junte procuração; b) comprove a renda.",
+		"Intimem-se. Cumpra-se. Contestação no prazo de 15 dias.",
+	])("ordem com prazo ao lado não ganha aviso: %s", (text) => {
+		for (const proposal of propose(text)) {
+			expect(warningsOf(proposal)).not.toContain("sem dizer o prazo");
+		}
+	});
+
+	test("o que sobrou do texto aparece uma vez só, no item para analisar", () => {
+		const proposals = propose(
+			"Contestação em 15 dias. Réplica em 10 dias. Entregue até às 18h.",
+		);
+		expect(
+			proposals.filter((item) => warningsOf(item).includes("18h")),
+		).toMatchObject([{ title: "Analisar publicação (Intimação)" }]);
+	});
+
+	test("data provisória e prazo em horas não falam em recesso", () => {
+		for (const text of ["Vista às partes.", "Cumpra-se em 48 horas."]) {
+			const [proposal] = propose(text, {
+				availableOn: "2026-12-18",
+				publishedOn: "2026-12-18",
+			});
+			expect(warningsOf(proposal)).not.toContain("recesso");
+		}
+	});
+});
+
+test("200 KB de texto hostil ou comum não seguram o servidor", () => {
+	for (const part of [
+		"5 dias antes 10/03/2027 ",
+		"prazo de 5 dias ",
+		"no prazo do art. 5 ",
+		"considera-se publica ",
+		"Regularize a representação; ",
+		"concedo ao autor a parte ",
+	]) {
+		const text = part.repeat(Math.ceil(200_000 / part.length));
+		const started = Date.now();
+		readProposals({
+			courtCode: "TJMG",
+			availableOn: "2027-03-01",
+			publishedOn: "2027-03-02",
+			kind: "",
+			court: "",
+			text,
+			republicationOf: null,
+		})({ criminalCase: false, closures: [] });
+		expect(Date.now() - started, part).toBeLessThan(2000);
+	}
 });

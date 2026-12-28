@@ -396,16 +396,19 @@ export function createNoticeService(input: {
 				const changed =
 					before.caseId !== target.caseId ||
 					before.proceedingId !== target.proceedingId;
-				await uow.tx
+				const [after] = await uow.tx
 					.update(notices)
 					.set({
 						...target,
 						linkedBy: userId,
 						...(changed ? { sealReportedAt: null } : {}),
 					})
-					.where(eq(notices.id, id));
-				if (!changed) return;
-				await recordLink(ctx, uow, id, target, userId);
+					.where(eq(notices.id, id))
+					.returning();
+				if (!after) throw notFound("Publicação");
+				// Confirmar o vínculo automático também é escolha: a partir daí o número do processo não o muda.
+				if (!changed && before.linkedBy) return;
+				await recordLink(ctx, uow, after, userId);
 				await uow.audit({
 					action: target.caseId ? "notice.linked" : "notice.unlinked",
 					entityType: "notice",
@@ -574,6 +577,10 @@ function mentions(ctx: RequestContext, notice: NoticeRow, text: string) {
 		(/^\d{4,20}$/.test(digits) && notice.cnjNumber?.includes(digits) === true)
 	);
 }
+
+/** "Confira se é sua." Ligada a um caso, já se sabe que é do escritório. */
+export const isDoubtful = (notice: NoticeRow) =>
+	notice.ownershipDoubtful && notice.caseId === null;
 
 /** Texto como este autor pode ver: agente de IA não recebe CPF nem CNPJ. */
 export const textFor = (ctx: RequestContext, text: string) =>

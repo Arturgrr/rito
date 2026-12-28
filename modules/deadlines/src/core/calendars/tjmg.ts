@@ -54,7 +54,7 @@ export const tjmg: CourtYear[] = [
 	{
 		courtCode: "TJMG",
 		year: 2027,
-		coverage: "official",
+		coverage: "partial",
 		capturedOn: "2026-12-27",
 		sources: [
 			{

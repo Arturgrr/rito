@@ -292,6 +292,7 @@ const notice = () => ({
 	kind: "Intimação",
 	court: "2ª Vara de Família",
 	text: `Fica intimado ${SECRET_TITLE}, CPF 111.444.777-35`,
+	secret: false,
 	republicationOf: null,
 });
 

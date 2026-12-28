@@ -3,28 +3,13 @@ import type { CourtCalendar } from "./-queries.ts";
 
 type Day = CourtCalendar["days"][number];
 
-/**
- * Situação para mostrar. Calendário oficial com ressalva ainda pode ganhar dias (a portaria do ano, por
- * exemplo): não está completo.
- */
-export const coverageOf = ({
-	coverage,
-	note,
-}: Pick<CourtCalendar, "coverage" | "note">): CourtCalendar["coverage"] =>
-	coverage === "official" && note ? "partial" : coverage;
-
 /** `STF 2027`: os que faltam ou estão pela metade, do ano atual em diante. */
 export function incompleteCalendars(
-	items: readonly Pick<
-		CourtCalendar,
-		"courtCode" | "year" | "coverage" | "note"
-	>[],
+	items: readonly Pick<CourtCalendar, "courtCode" | "year" | "coverage">[],
 	currentYear: number,
 ): string[] {
 	return items
-		.filter(
-			(item) => item.year >= currentYear && coverageOf(item) !== "official",
-		)
+		.filter((item) => item.year >= currentYear && item.coverage !== "official")
 		.map(({ courtCode, year }) => `${courtCode} ${year}`);
 }
 

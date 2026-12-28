@@ -59,7 +59,12 @@ export interface DjenPage {
 	 * registros. Só serve de alarme quando promete mais do que chegou, abaixo desse teto.
 	 */
 	count: number;
+	/** Nada do que veio é legível: mudou o formato, e não um registro ou outro. */
+	formatChanged: boolean;
 }
+
+export const FORMAT_CHANGED =
+	"O DJEN respondeu num formato que o Rito não reconhece.";
 
 const envelope = z.object({
 	status: z.literal("success"),
@@ -291,22 +296,22 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 }
 
 function readPage(body: string): DjenPage {
-	const changed = "O DJEN respondeu num formato que o Rito não reconhece.";
 	let json: unknown;
 	try {
 		json = JSON.parse(body);
 	} catch (cause) {
-		throw new SourceError(changed, { retryable: true, cause });
+		throw new SourceError(FORMAT_CHANGED, { retryable: true, cause });
 	}
 	const parsed = envelope.safeParse(json);
 	if (!parsed.success) {
-		throw new SourceError(changed, { cause: parsed.error });
+		throw new SourceError(FORMAT_CHANGED, { cause: parsed.error });
 	}
 	const page: DjenPage = {
 		items: [],
 		unreadable: [],
 		received: parsed.data.items.length,
 		count: parsed.data.count,
+		formatChanged: false,
 	};
 	for (const raw of parsed.data.items) {
 		const item = readItem(raw);
@@ -314,8 +319,6 @@ function readPage(body: string): DjenPage {
 		else page.items.push(item);
 	}
 	// Um ou outro registro estranho é problema do registro; todos estranhos é o formato que mudou.
-	if (page.received >= 3 && page.items.length === 0) {
-		throw new SourceError(changed);
-	}
+	page.formatChanged = page.received >= 3 && page.items.length === 0;
 	return page;
 }

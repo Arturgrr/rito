@@ -12,6 +12,9 @@ import {
 } from "drizzle-orm";
 import { deadlines, tasks } from "../persistence/schema.ts";
 
+/** Casos que quem pediu pode ver. Pessoa vê todos. */
+export type Visible = readonly CaseSummary[] | "all";
+
 /**
  * Casos sigilosos somem para o agente. Quem sabe quais são é o módulo de casos, então a lista de casos
  * citados aqui é conferida nele a cada leitura; se ele falhar, o agente não vê nada (o erro sobe).
@@ -20,7 +23,7 @@ export async function agentVisibleCases(
 	cases: CasesApi,
 	ctx: RequestContext,
 	run: <T>(work: (uow: UnitOfWork) => Promise<T>) => Promise<T>,
-): Promise<string[] | "all"> {
+): Promise<Visible> {
 	if (ctx.actor.kind !== "agent") return "all";
 	const rows = await run(({ tx }) =>
 		tx
@@ -35,41 +38,70 @@ export async function agentVisibleCases(
 			),
 	);
 	if (rows.length === 0) return [];
-	const visible = await cases.getByIds(
+	return cases.getByIds(
 		ctx,
 		rows.map((row) => row.caseId),
 	);
-	return visible.map((item) => item.id);
 }
 
-export function deadlineVisibility(visible: string[] | "all"): SQL | undefined {
+export function deadlineVisibility(visible: Visible): SQL | undefined {
 	if (visible === "all") return undefined;
-	return or(isNull(deadlines.caseId), inArray(deadlines.caseId, visible));
-}
-
-/** Tarefa ligada a prazo que o agente não vê por inteiro também some. Exige `leftJoin` com `deadlines`. */
-export function taskVisibility(visible: string[] | "all"): SQL | undefined {
-	if (visible === "all") return undefined;
-	return and(
-		or(isNull(tasks.caseId), inArray(tasks.caseId, visible)),
-		or(
-			isNull(tasks.deadlineId),
-			inArray(deadlines.caseId, visible),
-			and(isNull(deadlines.caseId), isNull(deadlines.noticeId)),
+	return or(
+		isNull(deadlines.caseId),
+		inArray(
+			deadlines.caseId,
+			visible.map((item) => item.id),
 		),
 	);
 }
 
 /**
- * Publicação sem caso no Rito: ninguém disse ainda se o processo é sigiloso. O agente sabe que há um
- * prazo e quando vence, mas não o conteúdo.
+ * O agente pode ler o conteúdo do prazo, e não só que ele existe e quando vence? Exige que:
+ * - a publicação tenha caso: sem ele, ninguém disse se o processo é sigiloso;
+ * - o processo ainda esteja nesse caso: ele pode ter acabado de ir para um sigiloso, e o aviso da mudança
+ *   ainda não chegou aqui;
+ * - publicação secreta seja de processo marcado como sigiloso. Como `cases` só mostra caso sigiloso ao
+ *   agente depois de uma pessoa liberar, o caso aparecer aqui prova a liberação.
  */
-export function isMaskedForAgent(
-	ctx: RequestContext,
-	row: { caseId: string | null; noticeId: string | null },
-): boolean {
-	return (
-		ctx.actor.kind === "agent" && row.caseId === null && row.noticeId !== null
+export function readableDeadline(visible: Visible): SQL<boolean> {
+	if (visible === "all") return sql<boolean>`true`;
+	const place = sql<string>`${deadlines.caseId}::text || ':' || ${deadlines.cnjNumber}`;
+	const places = (onlySealed: boolean) =>
+		visible.flatMap((item) =>
+			item.proceedings
+				.filter(({ sealed }) => sealed || !onlySealed)
+				.map(({ cnjNumber }) => `${item.id}:${cnjNumber}`),
+		);
+	const inCase = (ids: string[]) =>
+		and(isNull(deadlines.cnjNumber), inArray(deadlines.caseId, ids));
+	const open = or(
+		and(isNull(deadlines.caseId), isNull(deadlines.noticeId)),
+		inCase(visible.map((item) => item.id)),
+		inArray(place, places(false)),
+	);
+	const released = or(
+		inCase(
+			visible
+				.filter((item) => item.proceedings.some(({ sealed }) => sealed))
+				.map((item) => item.id),
+		),
+		inArray(place, places(true)),
+	);
+	return sql<boolean>`coalesce(case when ${deadlines.secret} then ${released} else ${open} end, false)`;
+}
+
+/** Tarefa ligada a prazo que o agente não pode ler também some. Exige `leftJoin` com `deadlines`. */
+export function taskVisibility(visible: Visible): SQL | undefined {
+	if (visible === "all") return undefined;
+	return and(
+		or(
+			isNull(tasks.caseId),
+			inArray(
+				tasks.caseId,
+				visible.map((item) => item.id),
+			),
+		),
+		or(isNull(tasks.deadlineId), readableDeadline(visible)),
 	);
 }
 
