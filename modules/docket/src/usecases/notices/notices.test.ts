@@ -190,6 +190,16 @@ test("agente e rotina automática não fazem nenhuma ação crítica", async () 
 			expect([url, response.json().code]).toEqual([url, "human_required"]);
 		}
 	}
+	caller = () => asAgent(office.ctx);
+	for (const url of [
+		"/notices",
+		`/notices/${id}`,
+		"/sync",
+		`/datajud/${crypto.randomUUID()}`,
+	]) {
+		const response = await app.inject(url);
+		expect([url, response.json().code]).toEqual([url, "human_required"]);
+	}
 	const effects = office.agentTools.map(({ effect }) => effect);
 	expect(effects).toEqual(["read", "read", "read"]);
 });

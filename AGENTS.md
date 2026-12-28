@@ -68,7 +68,9 @@ controller, ferramenta, evento, rotina → usecase → repository → banco
   filtro com nome de negócio, nunca um pedaço de SQL.
 - **Não há pasta `domain`.** Formato e validação são do Zod; tipo de registro é do Drizzle (`$inferSelect`, `$inferInsert`),
   exportado pelo repository. Conta pura usada por mais de um usecase (cálculo de prazo, leitura de publicação) fica num
-  arquivo ao lado deles, com nome que diz o que faz.
+  arquivo ao lado deles, com nome que diz o que faz. Um provider pode usar essas contas, nunca um usecase.
+- **Exceção:** o filtro de caso sigiloso fica no repository de `cases`, para nenhuma consulta esquecer dele.
+- Rotina, assinatura, ferramenta ou rota nova só vale se estiver ligada: atualize a lista em `apps/server/test/wiring.test.ts`.
 
 `modules/identity` monta diferente porque cuida do login.
 

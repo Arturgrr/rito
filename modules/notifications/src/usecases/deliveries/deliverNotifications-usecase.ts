@@ -15,7 +15,7 @@ import {
 	type QueueItem,
 } from "./delivery-queue.ts";
 import { renderEmail } from "./email-content.ts";
-import type { Outcome } from "./outcome.ts";
+import { type Outcome, reasonOf } from "./outcome.ts";
 import { sendEmail } from "./send-email.ts";
 import { sendPush } from "./send-push.ts";
 
@@ -40,7 +40,7 @@ export class DeliverNotificationsUseCase {
 	}
 
 	async execute(ctx: RequestContext): Promise<void> {
-		const { db, identity, now } = this.#deps;
+		const { db, identity, logger, now } = this.#deps;
 		// Antes de reservar: se a lista de pessoas falhar, a fila continua intacta para a próxima rodada.
 		const members = await identity.listMembers(ctx);
 		const claimed = await claimDueDeliveries(db, ctx, now());
@@ -49,8 +49,20 @@ export class DeliverNotificationsUseCase {
 		await finishDeliveries(db, ctx, stale, "cancelled", now());
 		const batches = Map.groupBy(current, ({ delivery }) => delivery.batchId);
 		for (const items of batches.values()) {
-			const outcome = await this.#sendBatch(ctx, members, items);
-			await finishDeliveries(db, ctx, items, outcome, now());
+			// Um lote com erro não pode segurar os avisos dos outros.
+			try {
+				const outcome = await this.#sendBatch(ctx, members, items);
+				await finishDeliveries(db, ctx, items, outcome, now());
+			} catch (error) {
+				logger.error({ err: error }, "delivery batch failed");
+				await finishDeliveries(
+					db,
+					ctx,
+					items,
+					{ error: reasonOf(error), retry: true },
+					now(),
+				);
+			}
 		}
 	}
 

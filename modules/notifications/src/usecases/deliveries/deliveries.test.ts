@@ -108,6 +108,23 @@ test("lista de pessoas fora do ar não gasta tentativa nem atrasa a fila", async
 	expect((await office.deliveries())[0]?.attempts).toBe(1);
 });
 
+test("um lote com erro inesperado não segura os outros avisos", async () => {
+	office.state.deadlines = [deadline("2026-12-29")];
+	await office.runJob("remind-deadlines");
+	office.state.deadlines.push({
+		...deadline("2026-12-31"),
+		get warnings(): string[] {
+			throw new Error("dado inesperado");
+		},
+	});
+	await office.runJob("send-daily-digest");
+	expect(office.mails).toHaveLength(1);
+	expect(office.mails[0]?.subject).not.toContain("Resumo");
+	expect(
+		(await office.deliveries()).map(({ status }) => status).sort(),
+	).toEqual(["failed", "sent"]);
+});
+
 test("e-mail que falha tenta de novo com o mesmo lote e fica visível como falha", async () => {
 	office.state.mailError = new Error(
 		"O serviço de e-mail recusou o envio (rate_limit).",

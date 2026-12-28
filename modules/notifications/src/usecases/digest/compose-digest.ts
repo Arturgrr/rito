@@ -167,7 +167,7 @@ export function composeDigest(data: DigestData): Digest {
 				: [
 						{
 							text:
-								problems.length > 0 || missingOab
+								problems.length > 0 || data.hasOab !== true
 									? "Nenhuma publicação esperando leitura entre as que consegui consultar."
 									: "Nenhuma publicação esperando leitura.",
 						},
@@ -212,6 +212,7 @@ export function composeDigest(data: DigestData): Digest {
 			: null,
 		dueToday.length > 0 ? `${dueToday.length} para hoje` : null,
 		missingOab ? "cadastre sua OAB" : null,
+		data.hasOab === null ? "não conferi sua OAB" : null,
 		problems.length === 0
 			? null
 			: watched?.length && watched.every(isOkOrNew)

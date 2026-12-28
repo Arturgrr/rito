@@ -164,9 +164,11 @@ test("no fim de semana, não conseguir conferir a OAB também é notícia", asyn
 		},
 	});
 	await saturday.runJob("send-daily-digest");
+	expect(saturday.mails[0]?.subject).toContain("não conferi sua OAB");
 	expect(saturday.mails[0]?.text).toContain(
 		"Não consegui verificar se sua OAB está cadastrada",
 	);
+	expect(saturday.mails[0]?.text).toContain("entre as que consegui consultar");
 });
 
 test("resumo separa o que venceu do que pode ter vencido e do que é só para ler", async () => {
