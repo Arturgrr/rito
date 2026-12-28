@@ -1,5 +1,5 @@
 import type { paths } from "@rito/api-client";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, skipToken } from "@tanstack/react-query";
 import { allPages } from "@/lib/all-pages.ts";
 import { api, unwrap } from "@/lib/api.ts";
 
@@ -55,6 +55,21 @@ export const waitingNoticesQuery = queryOptions({
 		),
 	refetchInterval: 5 * 60_000,
 });
+
+/** Quantas "Já resolvi as antigas" marcaria. Fica sob a chave das publicações para mudar junto com elas. */
+export const olderNoticesQuery = (availableThrough: string | null) =>
+	queryOptions({
+		queryKey: [...noticesKey, "older", availableThrough],
+		queryFn: availableThrough
+			? ({ signal }) =>
+					unwrap(
+						api.GET("/courts/notices/handle-older", {
+							params: { query: { availableThrough } },
+							signal,
+						}),
+					)
+			: skipToken,
+	});
 
 export const noticeQuery = (id: string) =>
 	queryOptions({

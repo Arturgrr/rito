@@ -11,8 +11,9 @@ import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { formatCnj } from "@/lib/format.ts";
 import { INSTANCE_OPTIONS } from "../-labels.ts";
 import { type Proceeding, refreshProceedings } from "../-queries.ts";
@@ -83,9 +84,7 @@ function EditForm({
 	return (
 		<form.AppForm>
 			<form.Form>
-				{save.isError && (
-					<Notice tone="danger">{errorMessage(save.error)}</Notice>
-				)}
+				<ErrorNotice error={save.error} />
 				<form.AppField name="proceedingClass">
 					{(field) => (
 						<field.TextField

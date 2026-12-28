@@ -111,20 +111,20 @@ export function textFor(ctx: RequestContext) {
 		text !== null && ctx.actor.kind === "agent" ? hideTaxIds(text) : text;
 }
 
-/** Títulos para a tela. Se o módulo de casos falhar, o prazo aparece mesmo assim, sem o título. */
-export async function caseTitles(
+/** Casos citados na tela. Se o módulo de casos falhar, o prazo aparece mesmo assim, sem o título. */
+export async function citedCases(
 	cases: CasesApi,
 	logger: Logger,
 	ctx: RequestContext,
 	ids: readonly (string | null)[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, CaseSummary>> {
 	const wanted = [...new Set(ids.filter((id) => id !== null))];
 	if (wanted.length === 0) return new Map();
 	let found: CaseSummary[] = [];
 	try {
 		found = await cases.getByIds(ctx, wanted);
 	} catch (error) {
-		logger.warn({ err: error }, "case titles unavailable");
+		logger.warn({ err: error }, "case details unavailable");
 	}
-	return new Map(found.map((item) => [item.id, item.title]));
+	return new Map(found.map((item) => [item.id, item]));
 }

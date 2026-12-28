@@ -185,7 +185,7 @@ function Entry({ entry }: { entry: AuditEntry }) {
 				<Link
 					{...link}
 					aria-label={`Abrir: ${entry.summary}`}
-					className="text-primary focus-visible:ring-ring/50 flex min-h-11 items-center rounded-lg px-2 font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+					className="text-primary focus-visible:ring-ring flex min-h-11 items-center rounded-lg px-2 font-medium outline-none hover:underline focus-visible:ring-3"
 				>
 					Abrir
 				</Link>

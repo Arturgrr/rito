@@ -19,6 +19,7 @@ import { ApiError, api, errorMessage, unwrap } from "@/lib/api.ts";
 import { maskCnj } from "@/lib/masks.ts";
 import { CNJ_MESSAGE, checkCnj, courtOfCnj } from "../-cnj.ts";
 import { refreshProceedings } from "../-queries.ts";
+import { SEALED_LABEL } from "./case-badges.tsx";
 import { MonitoringSummary } from "./monitoring-summary.tsx";
 
 const schema = z.object({
@@ -123,18 +124,7 @@ function RegisterForm({
 					}}
 				</form.AppField>
 				<form.AppField name="sealed">
-					{(field) => (
-						<field.CheckboxField
-							label={
-								<>
-									Corre em segredo de justiça
-									<span className="text-muted-foreground block text-sm">
-										O caso fica escondido dos agentes de IA até você liberar.
-									</span>
-								</>
-							}
-						/>
-					)}
+					{(field) => <field.CheckboxField label={SEALED_LABEL} />}
 				</form.AppField>
 				<MonitoringSummary />
 				{register.isError && (

@@ -30,7 +30,7 @@ export interface Mailer {
 function describe(error: { name: string; statusCode: number | null }): string {
 	return error.statusCode === null || error.statusCode >= 500
 		? "O serviço de e-mail está fora do ar ou não respondeu."
-		: `O serviço de e-mail recusou o envio (${error.name}).`;
+		: "O serviço de e-mail recusou o envio.";
 }
 
 export function createMailer(
@@ -55,7 +55,10 @@ export function createMailer(
 				{ from, to, subject, text, ...(html ? { html } : {}) },
 				idempotencyKey ? { idempotencyKey } : {},
 			);
-			if (error) throw new Error(describe(error));
+			if (error) {
+				// O código do provedor vai para o log, não para a tela.
+				throw new Error(describe(error), { cause: new Error(error.name) });
+			}
 		},
 	};
 }

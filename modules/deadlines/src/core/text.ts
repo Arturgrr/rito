@@ -1,4 +1,4 @@
-import { addDays, type CivilDate } from "@rito/module-kit";
+import { addDays, type CivilDate, hideTaxIds } from "@rito/module-kit";
 
 /**
  * Minúsculas e sem acento, MANTENDO o tamanho: a posição achada aqui serve para recortar o original.
@@ -46,4 +46,21 @@ export function describeDays(
 				: `${name} (${formatDate(from)} a ${formatDate(to)})`,
 		)
 		.join(", ");
+}
+
+/**
+ * Como o prazo ou a tarefa aparece na trilha: `"Contestação" (processo 0000001-02.2027.8.13.0024)`. A trilha
+ * não se apaga e tem limite de tamanho, então o título entra cortado e sem CPF nem CNPJ.
+ */
+export function nameOf(item: {
+	title: string;
+	cnjNumber?: string | null;
+}): string {
+	const title = hideTaxIds(item.title);
+	const shown = title.length > 150 ? `${title.slice(0, 150)}…` : title;
+	const cnj = item.cnjNumber?.replace(
+		/^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/,
+		"$1-$2.$3.$4.$5.$6",
+	);
+	return `"${shown}"${cnj ? ` (processo ${cnj})` : ""}`;
 }

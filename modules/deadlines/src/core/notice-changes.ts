@@ -16,7 +16,7 @@ import {
 	publishChange,
 } from "./deadline-changes.ts";
 import type { Proposal } from "./notice-proposals.ts";
-import { formatDate } from "./text.ts";
+import { formatDate, nameOf } from "./text.ts";
 
 type Notice = Omit<
 	z.output<(typeof noticeChanged)["schema"]>,
@@ -107,7 +107,9 @@ export async function insertProposal(
 			computedDueOn: proposal.dueOn,
 			caseId,
 			cnjNumber: notice.cnjNumber,
+			courtCode: notice.courtCode,
 			noticeId: notice.noticeId,
+			noticeAvailableOn: notice.availableOn,
 			secret,
 			republicationOf: notice.republicationOf,
 			createdByKind: "system",
@@ -126,7 +128,7 @@ export async function insertProposal(
 		action: "deadline.proposed",
 		entityType: "deadline",
 		entityId: row.id,
-		summary: "Prazo proposto a partir de uma publicação.",
+		summary: `Prazo proposto a partir de uma publicação: ${nameOf(row)}.`,
 	});
 }
 
@@ -220,7 +222,7 @@ export async function applyNoticeChange(
 			action: `deadline.notice_${change}`,
 			entityType: "deadline",
 			entityId: row.id,
-			summary: CHANGE_WARNING[change],
+			summary: `${CHANGE_WARNING[change]} Prazo: ${nameOf(updated)}.`,
 		});
 		await publishChange(uow, row, updated);
 	}
@@ -277,6 +279,8 @@ export async function applyNoticeChange(
 			warnings,
 			computedDueOn: row.computedDueOn ?? proposal.dueOn,
 			cnjNumber: notice.cnjNumber,
+			courtCode: notice.courtCode,
+			noticeAvailableOn: notice.availableOn,
 			republicationOf: notice.republicationOf,
 			caseId: nextCase(row, notice, noticeCase),
 		});

@@ -24,15 +24,17 @@ import {
 	type CalculationInput,
 	type Computation,
 	calculateQuery,
+	type StoredCalculation,
 } from "../-queries.ts";
 import { CalculationMemory } from "./calculation-memory.tsx";
-import { OtherDate } from "./other-date.tsx";
+import { PossibleDates } from "./possible-dates.tsx";
 import { Warnings } from "./warnings.tsx";
 
 /** Criação e alteração de prazo. Na conta, o que se salva é exatamente a data que está na tela. */
 export function DeadlineForm({
 	initial,
 	currentDueOn,
+	doubt = null,
 	onSubmit,
 	onCancel,
 	children,
@@ -40,6 +42,8 @@ export function DeadlineForm({
 	initial: DeadlineFields;
 	/** Só ao alterar: a data de agora, que pode ser mantida. */
 	currentDueOn?: string;
+	/** Só ao alterar: a dúvida que a data de agora ainda tem. */
+	doubt?: string | null;
 	/** Se falhar, quem fez o pedido avisa e o formulário fica como estava. */
 	onSubmit: (payload: DeadlinePayload) => Promise<unknown>;
 	onCancel: () => void;
@@ -69,6 +73,9 @@ export function DeadlineForm({
 					queryClient.getQueryData(calculateQuery(calculation).queryKey);
 				if (!result) return setNotReady(true);
 				payload.calculation = calculation;
+				if (values.counting !== initial.counting) {
+					payload.countingConfirmed = true;
+				}
 				payload.dueOn = values.otherDate ? values.dueOn : result.dueOn;
 			}
 			setNotReady(false);
@@ -80,6 +87,7 @@ export function DeadlineForm({
 		},
 	});
 	const values = useStore(form.store, (state) => state.values);
+	const askCounting = initial.counting === "";
 	const calculation =
 		values.mode === "calculate" ? toCalculationInput(values) : null;
 
@@ -112,6 +120,7 @@ export function DeadlineForm({
 					<CardHeader>
 						<CardTitle>Vencimento</CardTitle>
 					</CardHeader>
+					{doubt && <Notice tone="warning">{doubt}</Notice>}
 					<form.Field name="mode">
 						{(field) => (
 							<RadioGroup
@@ -123,7 +132,9 @@ export function DeadlineForm({
 										? [
 												{
 													value: "keep" as const,
-													label: `Manter ${formatCivilDate(currentDueOn)}`,
+													label: doubt
+														? "Não mudar agora"
+														: `Manter ${formatCivilDate(currentDueOn)}`,
 												},
 											]
 										: []),
@@ -197,18 +208,44 @@ export function DeadlineForm({
 										/>
 									)}
 								</form.AppField>
-								<form.AppField name="counting">
-									{(field) => (
-										<field.SelectField
-											label="Contagem"
-											options={[
-												{ value: "business_days", label: "Dias úteis" },
-												{ value: "calendar_days", label: "Dias corridos" },
-											]}
-										/>
-									)}
-								</form.AppField>
+								{!askCounting && (
+									<form.AppField name="counting">
+										{(field) => (
+											<field.SelectField
+												label="Contagem"
+												options={[
+													{ value: "business_days", label: "Dias úteis" },
+													{ value: "calendar_days", label: "Dias corridos" },
+												]}
+											/>
+										)}
+									</form.AppField>
+								)}
 							</div>
+							{askCounting && (
+								<form.Field name="counting">
+									{(field) => (
+										<Field
+											label="Os dias são úteis ou corridos?"
+											hint="Muda o vencimento. Confira no texto da publicação."
+											error={
+												field.state.meta.errors.length > 0
+													? "Escolha se os dias são úteis ou corridos."
+													: undefined
+											}
+										>
+											<RadioGroup
+												value={field.state.value}
+												onValueChange={field.handleChange}
+												options={[
+													{ value: "business_days", label: "Úteis" },
+													{ value: "calendar_days", label: "Corridos" },
+												]}
+											/>
+										</Field>
+									)}
+								</form.Field>
+							)}
 							<form.AppField name="doubled">
 								{(field) => (
 									<field.CheckboxField label="Prazo em dobro (Fazenda Pública, Ministério Público ou Defensoria)" />
@@ -218,17 +255,18 @@ export function DeadlineForm({
 								{(field) => (
 									<field.SelectField
 										label="De 20 de dezembro a 20 de janeiro"
-										hint="Não para com réu preso, Lei Maria da Penha e medidas urgentes."
+										hint="Não fica suspenso com réu preso, Lei Maria da Penha e medidas urgentes."
 										options={[
 											{
 												value: "auto",
-												label:
-													values.counting === "business_days"
-														? "Regra comum: o prazo para"
-														: "Regra comum: o prazo não para",
+												label: {
+													"": "Regra comum",
+													business_days: "Regra comum: fica suspenso",
+													calendar_days: "Regra comum: não fica suspenso",
+												}[values.counting],
 											},
-											{ value: "suspends", label: "O prazo para" },
-											{ value: "runs", label: "O prazo não para" },
+											{ value: "suspends", label: "O prazo fica suspenso" },
+											{ value: "runs", label: "O prazo não fica suspenso" },
 										]}
 									/>
 								)}
@@ -243,7 +281,14 @@ export function DeadlineForm({
 									/>
 								)}
 							</form.AppField>
-							<Result input={calculation} />
+							<Result
+								input={calculation}
+								missing={
+									values.counting === ""
+										? "Responda se os dias são úteis ou corridos para ver o vencimento."
+										: "Preencha o tribunal, a data e os dias para ver o vencimento."
+								}
+							/>
 							{calculation && (
 								<form.AppField name="otherDate">
 									{(field) => (
@@ -325,17 +370,19 @@ function SaveButton({
 	);
 }
 
-function Result({ input }: { input: CalculationInput | null }) {
+function Result({
+	input,
+	missing,
+}: {
+	input: CalculationInput | null;
+	missing: string;
+}) {
 	const key = JSON.stringify(input);
 	const settled = useDebouncedValue(key);
 	const current = settled === key ? input : null;
 	const result = useQuery(calculateQuery(current));
 	if (!input) {
-		return (
-			<p className="text-muted-foreground border-t pt-5">
-				Preencha o tribunal, a data e os dias para ver o vencimento.
-			</p>
-		);
+		return <p className="text-muted-foreground border-t pt-5">{missing}</p>;
 	}
 	return (
 		<section aria-live="polite" className="space-y-5 border-t pt-5">
@@ -354,6 +401,19 @@ function ResultView({
 	result: Computation;
 }) {
 	const today = todayInOffice();
+	const calculation: StoredCalculation = {
+		input: {
+			courtCode: input.courtCode,
+			availableOn: input.availableOn ?? null,
+			publishedOn: input.publishedOn ?? null,
+			days: input.days,
+			counting: input.counting,
+			doubled: input.doubled ?? false,
+			recess: input.recess ?? null,
+			locality: input.locality ?? null,
+		},
+		result,
+	};
 	return (
 		<>
 			<div>
@@ -365,27 +425,16 @@ function ResultView({
 					{describeDue(result.dueOn, today)}
 				</p>
 			</div>
-			<OtherDate {...result} used={input} />
+			<PossibleDates
+				calculation={calculation}
+				alternative={result.alternative}
+			/>
 			{result.warnings.length > 0 && (
 				<Notice tone="warning" title="Confira">
 					<Warnings items={result.warnings} />
 				</Notice>
 			)}
-			<CalculationMemory
-				calculation={{
-					input: {
-						courtCode: input.courtCode,
-						availableOn: input.availableOn ?? null,
-						publishedOn: input.publishedOn ?? null,
-						days: input.days,
-						counting: input.counting,
-						doubled: input.doubled ?? false,
-						recess: input.recess ?? null,
-						locality: input.locality ?? null,
-					},
-					result,
-				}}
-			/>
+			<CalculationMemory calculation={calculation} />
 		</>
 	);
 }

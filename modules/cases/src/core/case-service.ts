@@ -46,7 +46,7 @@ import {
 } from "./case-store.ts";
 import { onlyDigits } from "./cnj.ts";
 import { createProceedingService } from "./proceeding-service.ts";
-import { normalize, textFor } from "./text.ts";
+import { caseLabel, normalize, textFor } from "./text.ts";
 
 type NoteRow = typeof notes.$inferSelect;
 
@@ -258,7 +258,7 @@ export function createCaseService(input: {
 					action: "case.created",
 					entityType: "case",
 					entityId: row.id,
-					summary: "Caso aberto.",
+					summary: `Caso ${caseLabel(data.title)} aberto.`,
 				});
 				return requireCase(tx, ctx, row.id);
 			});
@@ -312,7 +312,7 @@ export function createCaseService(input: {
 					action: "case.updated",
 					entityType: "case",
 					entityId: id,
-					summary: "Dados do caso alterados.",
+					summary: `Dados do caso ${caseLabel(fields.title ?? current.title)} alterados.`,
 				});
 				return requireCase(tx, ctx, id);
 			});
@@ -326,7 +326,7 @@ export function createCaseService(input: {
 					.update(cases)
 					.set({ status: "closed", closedAt: new Date() })
 					.where(and(eq(cases.id, id), ne(cases.status, "closed")))
-					.returning({ id: cases.id });
+					.returning({ title: cases.title });
 				if (!row) {
 					await requireCase(tx, ctx, id);
 					throw new AppError("conflict", "Este caso já está encerrado.");
@@ -336,7 +336,7 @@ export function createCaseService(input: {
 					action: "case.closed",
 					entityType: "case",
 					entityId: id,
-					summary: "Caso encerrado.",
+					summary: `Caso ${caseLabel(row.title)} encerrado.`,
 				});
 				return requireCase(tx, ctx, id);
 			});
@@ -350,7 +350,7 @@ export function createCaseService(input: {
 					.update(cases)
 					.set({ status: "active", closedAt: null })
 					.where(and(eq(cases.id, id), eq(cases.status, "closed")))
-					.returning({ id: cases.id });
+					.returning({ title: cases.title });
 				if (!row) {
 					await requireCase(tx, ctx, id);
 					throw new AppError("conflict", "Este caso não está encerrado.");
@@ -359,7 +359,7 @@ export function createCaseService(input: {
 					action: "case.reopened",
 					entityType: "case",
 					entityId: id,
-					summary: "Caso reaberto.",
+					summary: `Caso ${caseLabel(row.title)} reaberto.`,
 				});
 				return requireCase(tx, ctx, id);
 			});
@@ -374,6 +374,7 @@ export function createCaseService(input: {
 				const current = await requireCase(tx, ctx, id);
 				const hasSealed = current.proceedings.some(({ sealed }) => sealed);
 				// Sem segredo hoje, "liberar" volta ao padrão: um segredo que surgir depois ainda esconde o caso.
+				const title = caseLabel(current.row.title);
 				const whenAllowed = hasSealed ? "released" : "default";
 				await tx
 					.update(cases)
@@ -384,8 +385,8 @@ export function createCaseService(input: {
 					entityType: "case",
 					entityId: id,
 					summary: allowed
-						? `Caso ${hasSealed ? "com segredo de justiça " : ""}liberado para agentes de IA.`
-						: "Caso escondido dos agentes de IA.",
+						? `Caso ${title} liberado para agentes de IA${hasSealed ? ", mesmo com segredo de justiça" : ""}.`
+						: `Caso ${title} escondido dos agentes de IA.`,
 				});
 				return requireCase(tx, ctx, id);
 			});
@@ -399,7 +400,8 @@ export function createCaseService(input: {
 				throw new AppError("forbidden", "Rotina automática não faz anotação.");
 			}
 			return run(ctx, async ({ tx, audit }) => {
-				await requireCase(tx, ctx, caseId);
+				const parent = await requireCase(tx, ctx, caseId);
+				const title = caseLabel(parent.row.title);
 				const [row] = await tx
 					.insert(notes)
 					.values({
@@ -418,8 +420,8 @@ export function createCaseService(input: {
 					entityId: caseId,
 					summary:
 						actor.kind === "agent"
-							? "Agente de IA anotou no caso."
-							: "Anotação incluída no caso.",
+							? `Agente de IA anotou no caso ${title}.`
+							: `Anotação incluída no caso ${title}.`,
 				});
 				return toNote(ctx, row);
 			});

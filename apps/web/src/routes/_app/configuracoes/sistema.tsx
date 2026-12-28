@@ -49,9 +49,8 @@ function FailedTasks() {
 								{MODULE[item.module] ?? item.module}
 							</p>
 							<p className="text-muted-foreground">
-								Falhou em {formatInstant(item.failedAt)}
-								{/* Nome técnico, para passar a quem dá suporte. */}
-								{`, tarefa ${item.task}`}
+								Falhou em {formatInstant(item.failedAt)}. Código para o suporte:{" "}
+								{item.task}
 							</p>
 						</li>
 					))}

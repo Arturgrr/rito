@@ -12,10 +12,13 @@ export function eventOf(row: DeadlineRow) {
 		caseId: row.caseId,
 		title: row.title,
 		dueOn: row.dueOn,
+		earliestOn: row.earliestOn,
+		needsReading: row.needsReading,
+		noticeAvailableOn: row.noticeAvailableOn,
 	};
 }
 
-/** Quem guarda cópia do prazo só precisa saber se mudou a data, o título ou o caso. */
+/** Quem guarda cópia do prazo só precisa saber se mudou a data, a dúvida, o título ou o caso. */
 export async function publishChange(
 	{ publish }: UnitOfWork,
 	before: DeadlineRow,
@@ -23,6 +26,8 @@ export async function publishChange(
 ): Promise<void> {
 	if (
 		before.dueOn === after.dueOn &&
+		before.earliestOn === after.earliestOn &&
+		before.needsReading === after.needsReading &&
 		before.title === after.title &&
 		before.caseId === after.caseId &&
 		before.status === after.status

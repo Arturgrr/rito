@@ -1,6 +1,6 @@
 import { toast } from "@rito/ui/components/toast";
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
-import { ApiError, errorMessage } from "./api.ts";
+import { ApiError, errorMessage, isSignedOut } from "./api.ts";
 import { meQuery } from "./session.ts";
 import { holdTypedText } from "./typed-text.ts";
 
@@ -52,7 +52,7 @@ export function createQueryClient(onLostAccess: () => void): QueryClient {
 		if (!(error instanceof ApiError) || !LOST_ACCESS.has(error.code)) {
 			return false;
 		}
-		if (error.code === "unauthenticated" && holdTypedText()) return true;
+		if (isSignedOut(error) && holdTypedText()) return true;
 		queryClient.removeQueries({ queryKey: meQuery.queryKey });
 		onLostAccess();
 		return true;

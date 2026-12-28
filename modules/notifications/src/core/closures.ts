@@ -1,10 +1,13 @@
 import type { Transaction } from "@rito/db";
 import type { RequestContext } from "@rito/module-kit";
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { closures, notifications } from "../persistence/schema.ts";
 import { type Alert, aboutSubject, settleAlerts } from "./alerts.ts";
 
 type Subject = Pick<Alert["subject"], "type" | "id">;
+
+/** Mesmo formato sempre, para comparar como texto. */
+export const instantState = (at: string) => new Date(at).toISOString();
 
 /** Avisar e encerrar o mesmo assunto ao mesmo tempo viram uma fila; senão um não veria o outro. */
 async function lockSubject(tx: Transaction, { type, id }: Subject) {
@@ -44,7 +47,7 @@ export async function closeSubject(
 		tx,
 		and(
 			aboutSubject(subject),
-			sql`${notifications.subjectState}::timestamptz <= ${at}::timestamptz`,
+			lte(notifications.subjectState, instantState(at)),
 		),
 	);
 }

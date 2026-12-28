@@ -6,11 +6,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { BackLink } from "@/components/back-link.tsx";
+import { Disclosure } from "@/components/disclosure.tsx";
 import { QueryView } from "@/components/query-view.tsx";
-import { formatInstant, todayInOffice } from "@/lib/format.ts";
-import { describeDue, formatDayWithWeekday } from "@/lib/relative-date.ts";
+import { formatCivilDate, formatInstant, todayInOffice } from "@/lib/format.ts";
+import { formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useSeenVersion } from "@/lib/use-seen-version.ts";
 import { explainMissingCalculation } from "../-calculation.ts";
+import { describeDates, describeOrigin } from "../-dates.ts";
 import { groupRelated } from "../-grouping.ts";
 import { type DeadlineDetail as Detail, deadlineQuery } from "../-queries.ts";
 import { CalculationMemory } from "./calculation-memory.tsx";
@@ -19,7 +21,7 @@ import { DeadlineActions } from "./deadline-actions.tsx";
 import { DeadlineBadges } from "./deadline-badges.tsx";
 import { DeadlineHistory } from "./deadline-history.tsx";
 import { EditDeadline } from "./edit-deadline.tsx";
-import { OtherDate } from "./other-date.tsx";
+import { PossibleDates } from "./possible-dates.tsx";
 import { TaskList } from "./task-list.tsx";
 import { Warnings } from "./warnings.tsx";
 
@@ -40,6 +42,12 @@ function Content({ deadline }: { deadline: Detail }) {
 	const [editing, setEditing] = useState(false);
 	const { calculation, status, warnings, excerpt, related } = deadline;
 	const pending = status === "proposed" || status === "open";
+	// Quem confirmou já respondeu às dúvidas da conta. Aviso que chegou depois continua em cima.
+	const answered =
+		status === "open"
+			? warnings.filter((text) => calculation?.result.warnings.includes(text))
+			: [];
+	const current = warnings.filter((text) => !answered.includes(text));
 
 	if (editing) {
 		return (
@@ -67,7 +75,9 @@ function Content({ deadline }: { deadline: Detail }) {
 					{deadline.caseId ? (
 						<CaseLink id={deadline.caseId} title={deadline.caseTitle} />
 					) : (
-						<span className="text-muted-foreground">Sem caso vinculado</span>
+						<span className="text-muted-foreground tabular-nums">
+							{describeOrigin(deadline)}
+						</span>
 					)}
 				</p>
 			</header>
@@ -92,16 +102,23 @@ function Content({ deadline }: { deadline: Detail }) {
 					<DueDate deadline={deadline} />
 				</div>
 				{status === "proposed" && (
-					<OtherDate {...deadline} used={calculation?.input} />
+					<PossibleDates
+						calculation={calculation}
+						alternative={deadline.alternative}
+					/>
 				)}
-				{pending && warnings.length > 0 && (
+				{pending && current.length > 0 && (
 					<Notice
 						tone="warning"
 						title={
-							status === "proposed" ? "Confira antes de confirmar" : "Avisos"
+							deadline.needsReading
+								? "Por que precisa ler"
+								: status === "proposed"
+									? "Confira antes de confirmar"
+									: "Avisos"
 						}
 					>
-						<Warnings items={warnings} />
+						<Warnings items={current} />
 					</Notice>
 				)}
 				{deadline.closingNote && (
@@ -117,10 +134,11 @@ function Content({ deadline }: { deadline: Detail }) {
 						deadline={deadline}
 						version={seen}
 						onChanged={accept}
+						calculation={calculation}
 					>
 						{pending && (
 							<Button variant="outline" onClick={() => setEditing(true)}>
-								Alterar
+								{deadline.needsReading ? "Definir o prazo" : "Alterar"}
 							</Button>
 						)}
 					</DeadlineActions>
@@ -159,11 +177,19 @@ function Content({ deadline }: { deadline: Detail }) {
 						<CardTitle>Como a data foi calculada</CardTitle>
 					</CardHeader>
 					<CalculationMemory calculation={calculation} />
+					{answered.length > 0 && (
+						<Disclosure title="Avisos que a conta tinha antes de confirmar">
+							<Warnings items={answered} />
+						</Disclosure>
+					)}
 				</Card>
 			) : (
-				<p className="text-muted-foreground">
-					{explainMissingCalculation(deadline)}
-				</p>
+				// Para ler: os avisos lá em cima já explicam.
+				!deadline.needsReading && (
+					<p className="text-muted-foreground">
+						{explainMissingCalculation(deadline.basis)}
+					</p>
+				)
 			)}
 
 			{!pending && warnings.length > 0 && (
@@ -229,7 +255,7 @@ function Related({
 							{item.title}
 						</Link>
 						<p className="text-muted-foreground tabular-nums">
-							{STATUS[item.status]}, {formatDayWithWeekday(item.dueOn)}
+							{STATUS[item.status]}, {formatDayWithWeekday(item.earliestOn)}
 						</p>
 					</li>
 				))}
@@ -243,21 +269,26 @@ function DueDate({ deadline }: { deadline: Detail }) {
 	const today = todayInOffice();
 	const pending = status === "proposed" || status === "open";
 	const calculated = calculation?.result.dueOn;
+	const { date, when, later } = describeDates(deadline, today);
+	if (deadline.needsReading) {
+		return <p className="text-2xl font-semibold">Publicação para ler</p>;
+	}
 	return (
 		<>
 			<p className="text-2xl font-semibold tabular-nums">
-				{formatDayWithWeekday(dueOn)}
+				{formatDayWithWeekday(date)}
 			</p>
 			{pending ? (
 				<p
 					className={cn(
-						"text-lg",
-						dueOn <= today
+						"text-lg tabular-nums",
+						date <= today
 							? "text-destructive font-semibold"
 							: "text-muted-foreground",
 					)}
 				>
-					{describeDue(dueOn, today)}
+					{when}
+					{later && ` (ou em ${formatCivilDate(later)})`}
 				</p>
 			) : (
 				closedAt && (
@@ -267,7 +298,7 @@ function DueDate({ deadline }: { deadline: Detail }) {
 					</p>
 				)
 			)}
-			{calculated && calculated !== dueOn && (
+			{!later && calculated && calculated !== dueOn && (
 				<DateLine label="Data calculada" date={calculated} />
 			)}
 			{computedDueOn &&

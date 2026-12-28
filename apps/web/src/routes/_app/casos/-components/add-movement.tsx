@@ -6,14 +6,14 @@ import {
 	DialogFooter,
 	DialogTrigger,
 } from "@rito/ui/components/dialog";
-import { Notice } from "@rito/ui/components/notice";
 import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { MaskedField } from "@/components/masked-field.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { formatCnj, todayInOffice } from "@/lib/format.ts";
 import { normalizeTime } from "@/lib/masks.ts";
 import {
@@ -92,9 +92,7 @@ function MovementForm({
 	return (
 		<form.AppForm>
 			<form.Form>
-				{add.isError && (
-					<Notice tone="danger">{errorMessage(add.error)}</Notice>
-				)}
+				<ErrorNotice error={add.error} />
 				{proceedings.length > 1 && (
 					<form.AppField name="proceedingId">
 						{(field) => (

@@ -58,7 +58,7 @@ test("situação muda conforme as consultas: nunca, em dia, atrasada, falhando e
 	office.addOab();
 	expect(await status("djen")).toMatchObject({
 		status: "never_ran",
-		detail: "1 de 1 ainda não consultadas.",
+		detail: "Falta consultar 1.",
 	});
 	await office.sync();
 	expect(await status("djen")).toMatchObject({
@@ -91,7 +91,7 @@ test("avisa uma vez a falha que dura, e uma vez a volta", async () => {
 	expect(failing).toHaveLength(1);
 	expect(failing[0]?.payload).toMatchObject({
 		source: "djen",
-		detail: expect.stringContaining("HTTP 503"),
+		detail: expect.stringContaining("fora do ar ou com problema"),
 	});
 
 	office.courts.intercept = () => null;

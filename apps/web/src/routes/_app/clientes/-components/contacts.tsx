@@ -8,15 +8,15 @@ import {
 	DialogFooter,
 	DialogTrigger,
 } from "@rito/ui/components/dialog";
-import { Notice } from "@rito/ui/components/notice";
 import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { z } from "zod";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { MaskedField } from "@/components/masked-field.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { maskPhone } from "@/lib/masks.ts";
 import { optionalEmail } from "../-client-values.ts";
 import { type Client, type Contact, clientQuery } from "../-queries.ts";
@@ -75,7 +75,7 @@ export function Contacts({ client }: { client: Client }) {
 									)}
 								</p>
 								{(contact.phone || contact.email) && (
-									<p className="flex flex-wrap gap-x-5 gap-y-1 wrap-anywhere">
+									<p className="flex flex-wrap gap-x-5 gap-y-1 wrap-anywhere pointer-coarse:gap-y-4">
 										{contact.phone && <PhoneLink phone={contact.phone} />}
 										{contact.email && <EmailLink email={contact.email} />}
 									</p>
@@ -206,9 +206,7 @@ function ContactForm({
 	return (
 		<form.AppForm>
 			<form.Form>
-				{save.isError && (
-					<Notice tone="danger">{errorMessage(save.error)}</Notice>
-				)}
+				<ErrorNotice error={save.error} />
 				<form.AppField name="name">
 					{(field) => <field.TextField label="Nome" autoComplete="off" />}
 				</form.AppField>

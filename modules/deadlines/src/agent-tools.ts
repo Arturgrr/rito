@@ -23,7 +23,7 @@ export function deadlineTools(services: {
 			name: "list_deadlines",
 			title: "Listar prazos",
 			description:
-				"Lista prazos do escritório, do que vence antes para o que vence depois. Use para saber o que vence hoje, na semana ou o que está vencido. `proposed` ainda não foi confirmado por uma pessoa: diga isso ao responder e repita os avisos. Não confirma, altera nem cumpre prazo.",
+				"Lista prazos do escritório, do que vence antes para o que vence depois. Use para saber o que vence hoje, na semana ou o que está vencido. `proposed` ainda não foi confirmado por uma pessoa: diga isso ao responder e repita os avisos. `earliestOn` é a data mais cedo possível enquanto ninguém confirma: use essa para dizer quando vence. `needsReading` é publicação para uma pessoa ler, com data provisória. Não confirma, altera nem cumpre prazo.",
 			effect: "read",
 			input: z.object({
 				status: z
@@ -144,9 +144,13 @@ function brief(view: DeadlineView) {
 		status: view.status,
 		needsHumanConfirmation: view.status === "proposed",
 		dueOn: view.dueOn,
+		earliestOn: view.earliestOn,
+		needsReading: view.needsReading,
 		overdue: view.overdue,
 		caseId: view.caseId,
 		caseTitle: view.caseTitle,
+		cnjNumber: view.cnjNumber,
+		courtCode: view.courtCode,
 		warnings: view.warnings.slice(0, 3).map((text) => text.slice(0, 300)),
 		moreWarnings: Math.max(0, view.warnings.length - 3),
 	};

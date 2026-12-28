@@ -1,10 +1,10 @@
 import type {
 	AgendaApi,
 	AppointmentSummary,
-	DeadlineSummary,
 	DeadlinesApi,
 } from "@rito/contracts";
-import type { CivilDate, RequestContext } from "@rito/module-kit";
+import type { RequestContext } from "@rito/module-kit";
+import { deadlineState } from "./messages.ts";
 
 /**
  * Vale o que os módulos de prazo e agenda dizem agora, não o que um evento antigo dizia: o prazo pode ter
@@ -36,12 +36,6 @@ export function appointmentsAround(
 	});
 }
 
-export function deadlineStates(
-	deadlines: readonly DeadlineSummary[],
-): Map<string, CivilDate> {
-	return new Map(deadlines.map(({ id, dueOn }) => [id, dueOn]));
-}
-
 /** Devolve um teste de "este aviso ainda vale". Consulta cada módulo no máximo uma vez. */
 export async function loadCurrentState(
 	deps: { deadlines: DeadlinesApi; agenda: AgendaApi },
@@ -52,14 +46,17 @@ export async function loadCurrentState(
 		subjects.flatMap((subject) =>
 			subject.type === type && subject.state ? [subject.state] : [],
 		);
-	const until = statesOf("deadline").sort().at(-1);
+	const until = statesOf("deadline")
+		.map((state) => state.slice(0, "AAAA-MM-DD".length))
+		.sort()
+		.at(-1);
 	const starts = statesOf("appointment");
 	const [deadlines, appointments] = await Promise.all([
 		until ? deps.deadlines.listPending(ctx, { until }) : [],
 		starts.length > 0 ? appointmentsAround(deps.agenda, ctx, starts) : [],
 	]);
 	const current = new Map<string, string>([
-		...deadlineStates(deadlines),
+		...deadlines.map((item) => [item.id, deadlineState(item)] as const),
 		...appointments
 			.filter(isUpcoming)
 			.map((item) => [item.id, startOf(item)] as const),

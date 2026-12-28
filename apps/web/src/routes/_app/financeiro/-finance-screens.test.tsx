@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeScreen } from "../-test-browser.ts";
 import { emptyPage, openScreen } from "../-test-screen.tsx";
+import { installmentStatus } from "./-labels.ts";
 import type { Agreement } from "./-queries.ts";
 
 afterEach(closeScreen);
@@ -224,3 +225,13 @@ test("depois de uma ação, o sino confere de novo quantos avisos restam", async
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	await screen.findAllByRole("button", { name: "1 aviso" }, { timeout: 6_000 });
 }, 10_000);
+
+test("parcela que vence hoje não aparece como a vencer", () => {
+	const today = "2026-01-10";
+	const label = (dueOn: string, status: "open" | "overdue" | "paid" = "open") =>
+		installmentStatus({ status, dueOn }, today).label;
+	expect(label(today)).toBe("Vence hoje");
+	expect(label("2026-01-11")).toBe("A vencer");
+	expect(label("2026-01-09", "overdue")).toBe("Atrasada");
+	expect(label(today, "paid")).toBe("Paga");
+});

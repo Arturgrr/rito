@@ -1,4 +1,4 @@
-import { Button } from "@rito/ui/components/button";
+import { Button, buttonVariants } from "@rito/ui/components/button";
 import { Combobox, type ComboboxOption } from "@rito/ui/components/combobox";
 import { ConfirmAction } from "@rito/ui/components/confirm-action";
 import {
@@ -11,10 +11,13 @@ import {
 import { useUnsavedChanges } from "@rito/ui/components/discard-guard";
 import { Field } from "@rito/ui/components/field";
 import { toast } from "@rito/ui/components/toast";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { cn } from "@rito/ui/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { api, unwrap } from "@/lib/api.ts";
 import { caseSummaryQuery, useCaseOptions } from "@/lib/case-client.ts";
+import { caseOfProceedingQuery } from "../../casos/-queries.ts";
 import { type NoticeDetail, noticesKey } from "../-queries.ts";
 
 export function LinkToCase({ notice }: { notice: NoticeDetail }) {
@@ -55,6 +58,7 @@ export function LinkToCase({ notice }: { notice: NoticeDetail }) {
 				/>
 				<DialogContent title="Vincular a um caso">
 					<PickCase
+						notice={notice}
 						pending={link.isPending}
 						onPick={async (caseId) => {
 							await link.mutateAsync(caseId);
@@ -81,15 +85,19 @@ export function LinkToCase({ notice }: { notice: NoticeDetail }) {
 }
 
 function PickCase({
+	notice,
 	pending,
 	onPick,
 }: {
+	notice: NoticeDetail;
 	pending: boolean;
 	onPick: (caseId: string) => Promise<void>;
 }) {
 	const cases = useCaseOptions();
 	const [chosen, setChosen] = useState<ComboboxOption | null>(null);
 	useUnsavedChanges(() => chosen !== null && !pending);
+	// O erro já vira aviso pela mutação, e a janela continua aberta.
+	const pick = (caseId: string) => onPick(caseId).catch(() => {});
 	return (
 		<>
 			<Field label="Caso">
@@ -98,21 +106,70 @@ function PickCase({
 					value={chosen}
 					onValueChange={setChosen}
 					placeholder="Nome do caso, cliente ou processo"
+					emptyMessage="Nenhum caso encontrado."
 				/>
 			</Field>
+			{!notice.caseId && (
+				<Suggestion notice={notice} pending={pending} onPick={pick} />
+			)}
 			<DialogFooter>
 				<DialogClose render={<Button variant="outline">Cancelar</Button>} />
 				<Button
 					disabled={!chosen}
 					pending={pending}
 					onClick={() => {
-						// O erro já vira aviso pela mutação, e a janela continua aberta.
-						if (chosen) onPick(chosen.value).catch(() => {});
+						if (chosen) void pick(chosen.value);
 					}}
 				>
 					Vincular
 				</Button>
 			</DialogFooter>
 		</>
+	);
+}
+
+/** O caso onde o processo já está, ou o caminho para abrir um com ele. */
+function Suggestion({
+	notice: { id, cnjNumber },
+	pending,
+	onPick,
+}: {
+	notice: NoticeDetail;
+	pending: boolean;
+	onPick: (caseId: string) => Promise<void>;
+}) {
+	const owner = useQuery({
+		...caseOfProceedingQuery(cnjNumber ?? ""),
+		enabled: cnjNumber !== null,
+	});
+	if (owner.isLoading) return null;
+	const found = owner.data;
+	if (found) {
+		return (
+			<div className="space-y-2">
+				<p>O processo desta publicação está no caso {found.title}.</p>
+				<Button
+					variant="outline"
+					pending={pending}
+					onClick={() => void onPick(found.id)}
+				>
+					Vincular a este caso
+				</Button>
+			</div>
+		);
+	}
+	return (
+		<div className="space-y-2">
+			<p>O caso ainda não está no Rito?</p>
+			<Link
+				to="/casos/novo"
+				search={{ publicacao: id }}
+				className={cn(buttonVariants({ variant: "outline" }))}
+			>
+				{cnjNumber
+					? "Criar caso com este processo"
+					: "Criar caso para esta publicação"}
+			</Link>
+		</div>
 	);
 }

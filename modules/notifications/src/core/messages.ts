@@ -6,7 +6,14 @@ import type {
 import { type CivilDate, daysBetween, today } from "@rito/module-kit";
 import type { Alert } from "./alerts.ts";
 import { paths } from "./links.ts";
-import { dateText, endOfDay, plural, timeText } from "./text.ts";
+import {
+	dateText,
+	endOfDay,
+	formatCnj,
+	plural,
+	shortDate,
+	timeText,
+} from "./text.ts";
 
 /**
  * Textos dos avisos. `outsideText` sai do Rito: só tipo e data. Este módulo não sabe quais casos são
@@ -67,49 +74,150 @@ export function deadlineStage(
 	return left <= 5 ? "5" : null;
 }
 
-export const deadlineBody = (
-	deadline: Pick<DeadlineSummary, "title" | "warnings">,
-) => [deadline.title, ...deadline.warnings].join("\n");
+const hasTwoDates = ({
+	earliestOn,
+	dueOn,
+}: Pick<DeadlineSummary, "earliestOn" | "dueOn">) => earliestOn !== dueOn;
 
-export function deadlineToReview(deadline: DeadlineSummary): Alert {
-	const { id, dueOn } = deadline;
-	const text = `Prazo proposto para ${dateText(dueOn)} espera sua conferência`;
+/** As datas de que o aviso fala. Começa pela mais cedo, então ordena e compara com data simples. */
+export const deadlineState = (
+	deadline: Pick<DeadlineSummary, "earliestOn" | "dueOn">,
+) =>
+	hasTwoDates(deadline)
+		? `${deadline.earliestOn}/${deadline.dueOn}`
+		: deadline.dueOn;
+
+/** Uma pessoa confirmou? Então é prazo, mesmo que o Rito não tenha achado um no texto. */
+export const isReading = (
+	deadline: Pick<DeadlineSummary, "needsReading" | "status">,
+) => deadline.needsReading && deadline.status === "proposed";
+
+/** Enquanto ninguém confirma qual das datas vale, a mais cedo vem primeiro. */
+export function twoDatesText(
+	{ earliestOn, dueOn }: Pick<DeadlineSummary, "earliestOn" | "dueOn">,
+	on: CivilDate,
+): string {
+	const [first, last] = [shortDate(earliestOn), shortDate(dueOn)];
+	if (earliestOn > on)
+		return `Prazo pode vencer já em ${first} (ou em ${last})`;
+	if (earliestOn === on) {
+		return `Prazo pode vencer hoje, ${first} (ou em ${last})`;
+	}
+	const other =
+		dueOn > on ? "vence em " : dueOn === on ? "vence hoje, " : "em ";
+	return `Prazo pode ter vencido em ${first} (ou ${other}${last})`;
+}
+
+/** Os alertas inteiros ficam na tela do prazo; na lista de avisos, só o sinal de que existem. */
+export const deadlineBody = (
+	deadline: Pick<DeadlineSummary, "title" | "cnjNumber" | "warnings">,
+) =>
+	[
+		deadline.title,
+		...(deadline.cnjNumber
+			? [`Processo ${formatCnj(deadline.cnjNumber)}`]
+			: []),
+		...(deadline.warnings.length > 0 ? ["Há avisos para conferir"] : []),
+	].join("\n");
+
+function deadlineAlert(
+	deadline: DeadlineSummary,
+	text: { title: string; outsideText: string },
+	about: { date: CivilDate; stage: string },
+): Alert {
+	const { id } = deadline;
 	return {
 		category: "deadline",
-		dedupeKey: `deadline:${id}:${dueOn}:proposed`,
-		title: text,
+		dedupeKey: `deadline:${id}:${about.date}:${about.stage}`,
+		...text,
 		body: deadlineBody(deadline),
-		outsideText: `${text}.`,
 		path: paths.deadline(id),
-		subject: { type: "deadline", id, state: dueOn },
+		subject: { type: "deadline", id, state: deadlineState(deadline) },
 		needsRecheck: true,
-		expiresAt: endOfDay(dueOn),
+		...(about.stage === "overdue" ? {} : { expiresAt: endOfDay(about.date) }),
 	};
+}
+
+const sentence = (title: string) => ({ title, outsideText: `${title}.` });
+
+const toConfirm = (deadline: DeadlineSummary, on: CivilDate) => {
+	const text = `${twoDatesText(deadline, on)}. Confira e confirme.`;
+	return { title: text, outsideText: text };
+};
+
+const readingText = ({ dueOn }: DeadlineSummary) =>
+	`Publicação para ler, com data provisória de ${dateText(dueOn)}`;
+
+export function deadlineToReview(
+	deadline: DeadlineSummary,
+	on: CivilDate,
+): Alert {
+	const { earliestOn, dueOn } = deadline;
+	const text = isReading(deadline)
+		? sentence(readingText(deadline))
+		: hasTwoDates(deadline)
+			? toConfirm(deadline, on)
+			: sentence(
+					`Prazo proposto para ${dateText(dueOn)} espera sua conferência`,
+				);
+	const alert = deadlineAlert(deadline, text, {
+		date: earliestOn < on ? dueOn : earliestOn,
+		stage: "proposed",
+	});
+	// Mudar só a segunda data também precisa avisar.
+	return {
+		...alert,
+		dedupeKey: `deadline:${deadline.id}:${deadlineState(deadline)}:proposed`,
+	};
+}
+
+export interface DeadlineMilestone {
+	date: CivilDate;
+	stage: DeadlineStage;
+}
+
+/** Conta pela data mais cedo. Se ela passou e ninguém confirmou, a outra ainda pode ser a certa: lembra dela. */
+export function deadlineMilestone(
+	{ earliestOn, dueOn }: Pick<DeadlineSummary, "earliestOn" | "dueOn">,
+	on: CivilDate,
+): DeadlineMilestone | null {
+	const stage = deadlineStage(earliestOn, on);
+	if (stage === "overdue") {
+		const later = deadlineStage(dueOn, on);
+		if (later) return { date: dueOn, stage: later };
+	}
+	return stage && { date: earliestOn, stage };
 }
 
 export function deadlineReminder(
 	deadline: DeadlineSummary,
-	stage: DeadlineStage,
+	on: CivilDate,
+	milestone: DeadlineMilestone,
 ): Alert {
+	const { stage } = milestone;
 	const verb =
 		stage === "overdue"
 			? "Prazo vencido em"
 			: stage === "today"
 				? "Prazo vence hoje,"
 				: "Prazo vence em";
-	const text = `${verb} ${dateText(deadline.dueOn)}${deadline.status === "proposed" ? ". Ele ainda não foi conferido" : ""}`;
-	return {
-		category: "deadline",
-		dedupeKey: `deadline:${deadline.id}:${deadline.dueOn}:${stage}`,
-		title: text,
-		body: deadlineBody(deadline),
-		outsideText: `${text}.`,
-		path: paths.deadline(deadline.id),
-		subject: { type: "deadline", id: deadline.id, state: deadline.dueOn },
-		needsRecheck: true,
-		...(stage === "overdue" ? {} : { expiresAt: endOfDay(deadline.dueOn) }),
-	};
+	return deadlineAlert(
+		deadline,
+		hasTwoDates(deadline)
+			? toConfirm(deadline, on)
+			: sentence(
+					`${verb} ${dateText(deadline.dueOn)}${deadline.status === "proposed" ? ". Ele ainda não foi conferido" : ""}`,
+				),
+		milestone,
+	);
 }
+
+export const deadlineMovedText = (deadline: DeadlineSummary, on: CivilDate) =>
+	sentence(
+		isReading(deadline)
+			? readingText(deadline)
+			: `A data deste prazo mudou. ${hasTwoDates(deadline) ? twoDatesText(deadline, on) : `Agora vence em ${dateText(deadline.dueOn)}`}`,
+	);
 
 export type AppointmentStage = "day" | "soon";
 
@@ -178,3 +286,31 @@ export const noticeCountText = (count: number, limit: number) =>
 	count > limit
 		? `Mais de ${limit} publicações esperando leitura`
 		: `${plural(count, "publicação", "publicações")} esperando leitura`;
+
+export const readingsText = (count: number, earliest: CivilDate) =>
+	sentence(
+		count === 1
+			? `Há publicação para ler: pode ter prazo até ${shortDate(earliest)}`
+			: `Há ${count} publicações para ler: a mais urgente pode ter prazo até ${shortDate(earliest)}`,
+	);
+
+export interface OldNotices {
+	count: number;
+	from: CivilDate;
+	to: CivilDate;
+}
+
+const oldNoticesRange = ({ from, to }: OldNotices) =>
+	from === to
+		? `de ${shortDate(from)}`
+		: `de ${shortDate(from)} a ${shortDate(to)}`;
+
+const REVIEW_OLD = "Veja o que ainda precisa de você.";
+
+export function oldNoticesText(old: OldNotices) {
+	const title = `${old.count === 1 ? "Chegou 1 publicação antiga" : `Chegaram ${old.count} publicações antigas`}, ${oldNoticesRange(old)}`;
+	return { title, body: REVIEW_OLD, outsideText: `${title}. ${REVIEW_OLD}` };
+}
+
+export const waitingOldNoticesText = (old: OldNotices) =>
+	`Entre elas, ${plural(old.count, "publicação que já chegou antiga", "publicações que já chegaram antigas")}, ${oldNoticesRange(old)}. ${REVIEW_OLD}`;

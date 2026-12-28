@@ -124,6 +124,16 @@
 	h3 {
 		@apply text-balance;
 	}
+	/*
+	 * Link no meio do texto tem uns 20px de altura, pouco para o dedo. O espaço aumenta a área de toque, e a
+	 * margem negativa o desconta, então nada muda de lugar.
+	 */
+	@media (pointer: coarse) {
+		a:is(.underline, .underline-offset-4) {
+			padding-block: --spacing(2.5);
+			margin-block: --spacing(-2.5);
+		}
+	}
 	button:not(:disabled),
 	[role="button"]:not([aria-disabled="true"]) {
 		cursor: pointer;

@@ -95,7 +95,7 @@ export function SecondStep({
 							<Button
 								variant="link"
 								size="inline"
-								className="self-center py-1"
+								className="self-center"
 								onClick={() => {
 									verify.reset();
 									form.reset();

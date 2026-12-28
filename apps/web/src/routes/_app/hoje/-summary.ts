@@ -1,3 +1,4 @@
+import { mayBeRealDeadline } from "../prazos/-dates.ts";
 import type { Deadline } from "../prazos/-queries.ts";
 import type { NoticeItem } from "../publicacoes/-queries.ts";
 
@@ -11,6 +12,7 @@ export interface Board {
 	dueToday: Section;
 	nextSevenDays: Section;
 	toConfirm: Section;
+	readings: Section;
 }
 
 /**
@@ -28,19 +30,66 @@ export function laterProposals(board: Board): Section {
 	return { items, total: board.toConfirm.total - repeated };
 }
 
+export interface NoticeToRead {
+	notice: NoticeItem;
+	/** Prazos que o Rito desconfia que existem e não conseguiu calcular. */
+	possible: string[];
+}
+
 /**
- * Separa as publicações de que não saiu prazo nenhum. A leitura automática pode falhar ou não entender o
- * texto; essas são as que ninguém mais vai lembrar.
+ * Cada publicação esperando decisão em um lugar só. Para ler: as que ninguém leu e as de que não saiu prazo
+ * nenhum (a leitura automática pode ter falhado). As outras já aparecem pelos prazos.
  */
-export function splitByDeadline(
+export function splitNotices(
 	notices: readonly NoticeItem[],
-	withDeadline: readonly string[],
-): { without: NoticeItem[]; others: NoticeItem[] } {
-	const known = new Set(withDeadline);
-	return {
-		without: notices.filter(({ id }) => !known.has(id)),
-		others: notices.filter(({ id }) => known.has(id)),
-	};
+	deadlines: readonly Deadline[],
+): {
+	toRead: NoticeToRead[];
+	decided: NoticeItem[];
+	/** Lembretes de leitura cuja publicação já saiu da lista. */
+	loose: Deadline[];
+} {
+	const waiting = new Set(notices.map(({ id }) => id));
+	const byNotice = new Map<string, Deadline[]>();
+	const loose: Deadline[] = [];
+	for (const deadline of deadlines) {
+		const { noticeId, needsReading } = deadline;
+		if (noticeId && waiting.has(noticeId)) {
+			byNotice.set(noticeId, [...(byNotice.get(noticeId) ?? []), deadline]);
+		} else if (needsReading) loose.push(deadline);
+	}
+	const toRead: NoticeToRead[] = [];
+	const decided: NoticeItem[] = [];
+	for (const notice of notices) {
+		const known = byNotice.get(notice.id);
+		const readings = known?.filter(({ needsReading }) => needsReading) ?? [];
+		if (known && readings.length === 0) decided.push(notice);
+		else {
+			toRead.push({
+				notice,
+				possible: readings
+					.filter(mayBeRealDeadline)
+					.map(({ title }) => title.replace(/^Conferir prazo: /, "")),
+			});
+		}
+	}
+	toRead.sort((a, b) =>
+		b.notice.availableOn.localeCompare(a.notice.availableOn),
+	);
+	return { toRead, decided, loose };
+}
+
+/**
+ * Listas de prazo vazias, em palavras. Com publicação por ler não diz nada: pode haver prazo nela.
+ */
+export function emptyDeadlineLists(board: Board, unread: number): string[] {
+	if (unread > 0 || board.readings.total > 0) return [];
+	const checks: [Section, string][] = [
+		[board.overdue, "nenhum prazo vencido"],
+		[board.dueToday, "nenhum prazo para hoje"],
+		[board.nextSevenDays, "nenhum prazo nos próximos 7 dias"],
+	];
+	return checks.flatMap(([{ total }, text]) => (total === 0 ? text : []));
 }
 
 const list = new Intl.ListFormat("pt-BR", { type: "conjunction" });

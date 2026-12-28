@@ -215,17 +215,29 @@ test("agente recebe o documento oculto e não descobre o CPF por tentativa", asy
 	expect(answers).not.toMatch(/12345678909|jose@example|reservado/);
 });
 
-test("CPF não vai para a trilha, para os eventos nem para a mensagem de erro", async () => {
+test("trilha diz qual cliente; CPF não vai para ela, para os eventos nem para a mensagem de erro", async () => {
 	const ctx = testContext();
-	const { id } = await service.create(ctx, person({ document: CPF }));
+	const { id } = await service.create(
+		ctx,
+		person({
+			name: "Conceição Araújo 12345678909",
+			document: CPF,
+			address: "Rua Reservada, 10",
+		}),
+	);
 	await service.update(ctx, id, { document: "529.982.247-25" });
+	const contact = await service.addContact(ctx, id, { name: "Rita" });
+	await service.removeContact(ctx, id, contact.id);
 	const events = JSON.stringify(
 		(await database.pendingEvents("clients")).filter(
 			(event) => event.tenantId === ctx.tenantId,
 		),
 	);
-	expect(events).toContain("CPF/CNPJ");
-	expect(events).not.toMatch(/12345678909|52998224725|Conceição/);
+	expect(events).toContain(
+		"Cadastro do cliente Conceição Araújo [CPF/CNPJ oculto] alterado: CPF/CNPJ.",
+	);
+	expect(events).toContain("Contato removido do cliente Conceição Araújo");
+	expect(events).not.toMatch(/12345678909|52998224725|Reservada|Rita/);
 
 	// O PostgreSQL recusa o caractere nulo; o erro cru do Drizzle traria todos os valores.
 	const error: unknown = await service

@@ -1,4 +1,3 @@
-import { Badge } from "@rito/ui/components/badge";
 import { Button, buttonVariants } from "@rito/ui/components/button";
 import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
 import { Notice } from "@rito/ui/components/notice";
@@ -7,13 +6,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { QueryView } from "@/components/query-view.tsx";
-import { todayInOffice } from "@/lib/format.ts";
-import { describeDue, formatDayWithWeekday } from "@/lib/relative-date.ts";
+import { formatCivilDate, todayInOffice } from "@/lib/format.ts";
+import { formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useSeenVersion } from "@/lib/use-seen-version.ts";
 import { DeadlineActions } from "../../prazos/-components/deadline-actions.tsx";
 import { DeadlineBadges } from "../../prazos/-components/deadline-badges.tsx";
-import { OtherDate } from "../../prazos/-components/other-date.tsx";
 import { Warnings } from "../../prazos/-components/warnings.tsx";
+import { describeDates } from "../../prazos/-dates.ts";
 import { type Deadline, noticeDeadlinesQuery } from "../../prazos/-queries.ts";
 import type { NoticeDetail } from "../-queries.ts";
 
@@ -72,22 +71,26 @@ export function NoticeDeadlines({ notice }: { notice: NoticeDetail }) {
 
 function NoticeDeadline({ deadline }: { deadline: Deadline }) {
 	const { seen, changed, accept } = useSeenVersion(deadline.version);
-	const { dueOn, status, warnings } = deadline;
+	const { status, warnings, needsReading } = deadline;
+	const { date, when, later } = describeDates(deadline, todayInOffice());
 	const pending = status === "proposed" || status === "open";
 	return (
 		<li className="space-y-4 py-5 first:pt-0 last:pb-0">
 			<div>
 				<div className="mb-1.5 flex flex-wrap gap-2 empty:hidden">
-					{status === "open" && <Badge tone="success">Confirmado</Badge>}
 					<DeadlineBadges deadline={deadline} />
 				</div>
 				<h3 className="text-lg font-semibold wrap-anywhere">
 					{deadline.title}
 				</h3>
-				<p className="tabular-nums">
-					{formatDayWithWeekday(dueOn)}
-					{pending && `, ${describeDue(dueOn, todayInOffice())}`}
-				</p>
+				{/* A data provisória só serve para o Rito lembrar; mostrada, pareceria vencimento. */}
+				{!needsReading && (
+					<p className="tabular-nums">
+						{formatDayWithWeekday(date)}
+						{pending && `, ${when}`}
+						{later && ` (ou em ${formatCivilDate(later)})`}
+					</p>
+				)}
 			</div>
 			{changed && (
 				<Notice tone="danger" title="Este prazo mudou enquanto você lia">
@@ -97,8 +100,7 @@ function NoticeDeadline({ deadline }: { deadline: Deadline }) {
 					</Button>
 				</Notice>
 			)}
-			{status === "proposed" && <OtherDate {...deadline} />}
-			{pending && warnings.length > 0 && (
+			{status === "proposed" && warnings.length > 0 && (
 				<Notice tone="warning">
 					<Warnings items={warnings} />
 				</Notice>
@@ -108,7 +110,7 @@ function NoticeDeadline({ deadline }: { deadline: Deadline }) {
 				search={{ id: deadline.id }}
 				className="text-primary inline-block underline underline-offset-4"
 			>
-				Ver a conta e o histórico
+				{needsReading ? "Definir o prazo" : "Ver a conta e o histórico"}
 			</Link>
 			{!changed && pending && (
 				<DeadlineActions

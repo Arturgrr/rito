@@ -1,5 +1,7 @@
+import { buttonVariants } from "@rito/ui/components/button";
 import { CopyButton } from "@rito/ui/components/copy-button";
 import { Notice } from "@rito/ui/components/notice";
+import { cn } from "@rito/ui/lib/utils";
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
@@ -42,6 +44,22 @@ export function EnrollApp({
 				desenho.
 			</AccessHeader>
 			<div className="mb-6 space-y-4">
+				<div className="hidden space-y-2 pointer-coarse:block">
+					<p>
+						O aplicativo de códigos está neste mesmo aparelho? Então não precisa
+						da câmera:
+					</p>
+					<a
+						href={enrollment.totpUri}
+						className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+					>
+						Abrir no aplicativo de códigos
+					</a>
+					<p className="text-muted-foreground">
+						Depois volte aqui e digite o código. Se nada abrir, copie a chave em
+						“Não consigo ler o desenho”.
+					</p>
+				</div>
 				<div className="flex justify-center">
 					<QrCode
 						value={enrollment.totpUri}
@@ -49,7 +67,7 @@ export function EnrollApp({
 					/>
 				</div>
 				<details className="rounded-lg border">
-					<summary className="focus-visible:ring-ring/50 cursor-pointer rounded-lg px-4 py-3 font-medium outline-none focus-visible:ring-3">
+					<summary className="focus-visible:ring-ring cursor-pointer rounded-lg px-4 py-3 font-medium outline-none focus-visible:ring-3">
 						Não consigo ler o desenho
 					</summary>
 					<div className="space-y-3 px-4 pb-4">

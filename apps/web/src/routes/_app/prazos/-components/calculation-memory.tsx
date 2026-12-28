@@ -61,8 +61,8 @@ export function CalculationMemory({
 				<Step label="De 20/12 a 20/01">
 					{input.recess === "runs" ||
 					(input.recess === null && input.counting === "calendar_days")
-						? "O prazo não para"
-						: "O prazo para"}
+						? "O prazo não fica suspenso"
+						: "O prazo fica suspenso"}
 				</Step>
 				<Step
 					label="Calendário oficial do tribunal"

@@ -212,7 +212,7 @@ export function createClientService(input: { db: ModuleDb }) {
 					action: "client.created",
 					entityType: "client",
 					entityId: row.id,
-					summary: "Cliente cadastrado.",
+					summary: `Cliente ${auditName(row.name)} cadastrado.`,
 				});
 				return toDetail(row, []);
 			});
@@ -250,7 +250,7 @@ export function createClientService(input: { db: ModuleDb }) {
 						action: "client.updated",
 						entityType: "client",
 						entityId: id,
-						summary: `Cadastro do cliente alterado: ${changed
+						summary: `Cadastro do cliente ${auditName(patch.name ?? current.name)} alterado: ${changed
 							.map((field) => FIELD_LABELS[field])
 							.join(", ")}.`,
 					});
@@ -266,7 +266,7 @@ export function createClientService(input: { db: ModuleDb }) {
 					.update(clients)
 					.set({ archivedAt: new Date() })
 					.where(and(eq(clients.id, id), isNull(clients.archivedAt)))
-					.returning({ id: clients.id });
+					.returning({ name: clients.name });
 				if (!row) {
 					await requireRow(tx, id);
 					throw new AppError("conflict", "Este cliente já está arquivado.");
@@ -276,7 +276,7 @@ export function createClientService(input: { db: ModuleDb }) {
 					action: "client.archived",
 					entityType: "client",
 					entityId: id,
-					summary: "Cliente arquivado.",
+					summary: `Cliente ${auditName(row.name)} arquivado.`,
 				});
 				return loadDetail(tx, id);
 			});
@@ -289,7 +289,7 @@ export function createClientService(input: { db: ModuleDb }) {
 					.update(clients)
 					.set({ archivedAt: null })
 					.where(and(eq(clients.id, id), isNotNull(clients.archivedAt)))
-					.returning({ id: clients.id });
+					.returning({ name: clients.name });
 				if (!row) {
 					await requireRow(tx, id);
 					throw new AppError("conflict", "Este cliente não está arquivado.");
@@ -298,7 +298,7 @@ export function createClientService(input: { db: ModuleDb }) {
 					action: "client.unarchived",
 					entityType: "client",
 					entityId: id,
-					summary: "Cliente voltou para a lista de ativos.",
+					summary: `Cliente ${auditName(row.name)} voltou para a lista de ativos.`,
 				});
 				return loadDetail(tx, id);
 			});
@@ -311,7 +311,7 @@ export function createClientService(input: { db: ModuleDb }) {
 		) {
 			assertHuman(ctx, "client_contact.create");
 			return run(ctx, async ({ tx, audit }) => {
-				await requireRow(tx, clientId);
+				const client = await requireRow(tx, clientId);
 				const [row] = await tx
 					.insert(clientContacts)
 					.values({ ...data, clientId, tenantId: ctx.tenantId })
@@ -321,7 +321,7 @@ export function createClientService(input: { db: ModuleDb }) {
 					action: "client_contact.created",
 					entityType: "client",
 					entityId: clientId,
-					summary: "Contato adicionado ao cliente.",
+					summary: `Contato adicionado ao cliente ${auditName(client.name)}.`,
 				});
 				return toContact(row);
 			});
@@ -347,11 +347,12 @@ export function createClientService(input: { db: ModuleDb }) {
 					.where(contactOf(clientId, contactId))
 					.returning();
 				if (!row) throw notFound("Contato");
+				const client = await requireRow(tx, clientId);
 				await audit({
 					action: "client_contact.updated",
 					entityType: "client",
 					entityId: clientId,
-					summary: "Contato do cliente alterado.",
+					summary: `Contato do cliente ${auditName(client.name)} alterado.`,
 				});
 				return toContact(row);
 			});
@@ -369,11 +370,12 @@ export function createClientService(input: { db: ModuleDb }) {
 					.where(contactOf(clientId, contactId))
 					.returning({ id: clientContacts.id });
 				if (!row) throw notFound("Contato");
+				const client = await requireRow(tx, clientId);
 				await audit({
 					action: "client_contact.deleted",
 					entityType: "client",
 					entityId: clientId,
-					summary: "Contato removido do cliente.",
+					summary: `Contato removido do cliente ${auditName(client.name)}.`,
 				});
 			});
 		},
@@ -489,6 +491,14 @@ function matches(ctx: RequestContext, query: string): SQL | undefined {
 	}
 	if (document.length < 3 || !/\d/.test(document)) return byName;
 	return or(byName, sql`position(${document} in ${clients.document}) > 0`);
+}
+
+/** Nome para a trilha: sem CPF/CNPJ e curto, porque o resumo da trilha tem limite de tamanho. */
+function auditName(name: string): string {
+	const letters = [...hideTaxIds(name)];
+	return letters.length > 120
+		? `${letters.slice(0, 120).join("")}…`
+		: letters.join("");
 }
 
 const normalize = (text: string) =>

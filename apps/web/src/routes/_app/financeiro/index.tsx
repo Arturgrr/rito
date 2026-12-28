@@ -42,6 +42,7 @@ function Receivables() {
 				{(items) => {
 					const overdue = items.filter(({ status }) => status === "overdue");
 					const upcoming = items.filter(({ status }) => status !== "overdue");
+					const today = todayInOffice();
 					return items.length === 0 ? (
 						<EmptyState
 							title={`Nada a receber até o fim de ${formatMonth(`${month}-01`)}`}
@@ -49,7 +50,14 @@ function Receivables() {
 					) : (
 						<div className="space-y-6">
 							<Group title="Atrasadas" items={overdue} />
-							<Group title="A vencer" items={upcoming} />
+							<Group
+								title="Vence hoje"
+								items={upcoming.filter(({ dueOn }) => dueOn === today)}
+							/>
+							<Group
+								title="A vencer"
+								items={upcoming.filter(({ dueOn }) => dueOn !== today)}
+							/>
 						</div>
 					);
 				}}

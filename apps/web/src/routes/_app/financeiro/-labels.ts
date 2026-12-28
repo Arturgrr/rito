@@ -48,7 +48,7 @@ export function isMethod(value: string | null): value is Method {
 	return value !== null && Object.hasOwn(METHOD, value);
 }
 
-export const INSTALLMENT_STATUS: Record<
+const INSTALLMENT_STATUS: Record<
 	AgreementInstallment["status"],
 	{ label: string; tone: "neutral" | "success" | "danger" }
 > = {
@@ -57,3 +57,12 @@ export const INSTALLMENT_STATUS: Record<
 	paid: { label: "Paga", tone: "success" },
 	cancelled: { label: "Cancelada", tone: "neutral" },
 };
+
+export function installmentStatus(
+	{ status, dueOn }: Pick<AgreementInstallment, "status" | "dueOn">,
+	today: string,
+) {
+	return status === "open" && dueOn === today
+		? { label: "Vence hoje", tone: "warning" as const }
+		: INSTALLMENT_STATUS[status];
+}

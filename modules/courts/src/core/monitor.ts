@@ -348,9 +348,9 @@ const sourceLabel = (source: AutomaticSource) =>
 function headline(cause: AlertCause, source: string): string {
 	const text: Record<AlertCause, string> = {
 		all: `Nenhuma consulta ao ${source} está funcionando.`,
-		oab: `A consulta pela OAB no ${source} não está funcionando: publicação nova pode não aparecer.`,
+		oab: `A consulta pela OAB no ${source} está com falha: pode faltar publicação.`,
 		unlisted: "O Rito não conseguiu abrir a lista do que consultar.",
-		partial: `Parte dos processos está sem consulta em dia no ${source}.`,
+		partial: `Parte dos processos está com a consulta incompleta no ${source}.`,
 		to_check: `Há registro do ${source} para conferir à mão.`,
 	};
 	return text[cause];

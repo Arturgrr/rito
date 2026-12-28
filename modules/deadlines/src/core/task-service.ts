@@ -12,9 +12,10 @@ import {
 } from "@rito/module-kit";
 import { and, asc, count, eq, getColumns, lt, lte, sql } from "drizzle-orm";
 import { deadlines, tasks } from "../persistence/schema.ts";
+import { nameOf } from "./text.ts";
 import {
 	agentVisibleCases,
-	caseTitles,
+	citedCases,
 	readableDeadline,
 	taskVisibility,
 	textFor,
@@ -50,7 +51,7 @@ export function createTaskService(input: {
 		agentVisibleCases(cases, ctx, (work) => db.run(ctx, work));
 
 	async function toViews(ctx: RequestContext, rows: readonly TaskRow[]) {
-		const titles = await caseTitles(
+		const cited = await citedCases(
 			cases,
 			logger,
 			ctx,
@@ -66,7 +67,7 @@ export function createTaskService(input: {
 			overdue:
 				row.status === "open" && row.dueOn !== null && row.dueOn < today(),
 			caseId: row.caseId,
-			caseTitle: row.caseId ? show(titles.get(row.caseId) ?? null) : null,
+			caseTitle: row.caseId ? show(cited.get(row.caseId)?.title ?? null) : null,
 			deadlineId: row.deadlineId,
 			createdByKind: row.createdByKind,
 			createdByUserId: row.createdByUserId,
@@ -141,7 +142,7 @@ export function createTaskService(input: {
 				action: `task.${options.verb}`,
 				entityType: "task",
 				entityId: id,
-				summary: options.summary,
+				summary: `${options.summary}: ${nameOf(updated)}.`,
 			});
 			return updated;
 		});
@@ -205,10 +206,7 @@ export function createTaskService(input: {
 					action: "task.created",
 					entityType: "task",
 					entityId: created.id,
-					summary:
-						ctx.actor.kind === "agent"
-							? "Tarefa criada por agente de IA."
-							: "Tarefa criada.",
+					summary: `${ctx.actor.kind === "agent" ? "Tarefa criada por agente de IA" : "Tarefa criada"}: ${nameOf(created)}.`,
 				});
 				return created;
 			});
@@ -226,7 +224,7 @@ export function createTaskService(input: {
 			return change(ctx, id, version, {
 				from: "open",
 				verb: "edited",
-				summary: "Tarefa alterada.",
+				summary: "Tarefa alterada",
 				async set(tx, current) {
 					const next = {
 						title: fields.title ?? current.title,
@@ -253,7 +251,7 @@ export function createTaskService(input: {
 			return change(ctx, id, version, {
 				from: "open",
 				verb: "completed",
-				summary: "Tarefa concluída.",
+				summary: "Tarefa concluída",
 				set: async () => ({
 					status: "done",
 					completedAt: new Date(),
@@ -267,7 +265,7 @@ export function createTaskService(input: {
 			return change(ctx, id, version, {
 				from: "done",
 				verb: "reopened",
-				summary: "Tarefa reaberta.",
+				summary: "Tarefa reaberta",
 				set: async () => ({
 					status: "open",
 					completedAt: null,
@@ -282,13 +280,13 @@ export function createTaskService(input: {
 				const [removed] = await tx
 					.delete(tasks)
 					.where(eq(tasks.id, id))
-					.returning({ id: tasks.id });
+					.returning({ title: tasks.title });
 				if (!removed) throw notFound("Tarefa");
 				await audit({
 					action: "task.deleted",
 					entityType: "task",
 					entityId: id,
-					summary: "Tarefa apagada.",
+					summary: `Tarefa apagada: ${nameOf(removed)}.`,
 				});
 			});
 		},

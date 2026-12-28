@@ -1,5 +1,5 @@
 import type { SyncStatus } from "@rito/contracts";
-import { daysBetween, today } from "@rito/module-kit";
+import { addDays, type CivilDate, daysBetween, today } from "@rito/module-kit";
 import type {
 	AlertCause,
 	AutomaticSource,
@@ -23,6 +23,21 @@ export function scheduleOf(cursor: Pick<Cursor, "source" | "targetKind">) {
 	return cursor.targetKind === "oab"
 		? { everyMs: 6 * HOUR, lateAfterMs: 13 * HOUR }
 		: { everyMs: 12 * HOUR, lateAfterMs: 26 * HOUR };
+}
+
+/** Leu tudo menos os dias que o tribunal não entrega: a consulta em si funciona. */
+const isOnlyStuck = (cursor: Cursor) =>
+	cursor.failures === 0 && cursor.stuckDays.length > 0;
+
+/** Último dia até onde não falta nenhum: para antes do primeiro dia que o tribunal não entregou. */
+export function readThrough(cursor: Cursor): CivilDate | null {
+	const { coveredFrom, coveredThrough, stuckDays } = cursor;
+	const [firstStuck] = stuckDays.toSorted();
+	if (!coveredThrough || !firstStuck || firstStuck > coveredThrough) {
+		return coveredThrough;
+	}
+	const before = addDays(firstStuck, -1);
+	return coveredFrom && before < coveredFrom ? null : before;
 }
 
 /** Falha mais curta que isto não vira aviso: o DJEN costuma sair do ar por alguns minutos. */
@@ -146,7 +161,11 @@ export function sourceStatus(input: SourceSnapshot, now: Date): SourceStatus {
 	const waiting = targets.filter(({ status }) => status === "never_ran");
 	const unread = waiting.length + input.missingTargets;
 	if (unread > 0) {
-		details.push(`${unread} de ${total} ainda não consultadas.`);
+		details.push(
+			unread === 1
+				? "Falta consultar 1."
+				: `Faltam consultar ${unread} de ${total}.`,
+		);
 	}
 	const withoutOab = source === "djen" && input.coverage !== "oab";
 	if (total === 0) {
@@ -235,11 +254,12 @@ function totalFailure(
 	broken: readonly Broken[],
 ): Broken | null {
 	const candidates: Broken[] = [];
-	const bySince = broken.toSorted((a, b) => +a.since - +b.since);
+	const stopped = broken.filter(({ cursor }) => !isOnlyStuck(cursor));
+	const bySince = stopped.toSorted((a, b) => +a.since - +b.since);
 	const last = bySince.at(-1);
 	// Com um alvo só, falha que é dele diz mais do que "tudo parou".
 	const several = cursors.length > 1 || last?.cursor.outage === true;
-	if (last && several && broken.length === cursors.length) {
+	if (last && several && stopped.length === cursors.length) {
 		candidates.push(last);
 	}
 	const newestSuccess = Math.max(

@@ -430,7 +430,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Prazos vencidos, de hoje, dos próximos 7 dias e a confirmar */
+        /** Prazos vencidos, de hoje, dos próximos 7 dias, a confirmar e publicações para ler */
         get: operations["getDeadlineBoard"];
         put?: never;
         post?: never;
@@ -711,6 +711,24 @@ export interface paths {
         put?: never;
         /** Marca a publicação como tratada */
         post: operations["markCourtNoticeHandled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courts/notices/handle-older": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conta as publicações antigas não tratadas, antes de marcar todas */
+        get: operations["previewOlderNotices"];
+        put?: never;
+        /** Marca como tratadas todas as publicações até uma data */
+        post: operations["handleOlderNotices"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3844,6 +3862,7 @@ export interface operations {
                 from?: string;
                 to?: string;
                 overdue?: "true" | "false";
+                needsReading?: "true" | "false";
             };
             header?: never;
             path?: never;
@@ -3867,6 +3886,13 @@ export interface operations {
                             status: "proposed" | "open" | "done" | "dismissed";
                             /** Format: date */
                             dueOn: string;
+                            /**
+                             * Format: date
+                             * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                             */
+                            earliestOn: string;
+                            /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                            needsReading: boolean;
                             computedDueOn: string | null;
                             overdue: boolean;
                             warnings: string[];
@@ -3886,6 +3912,9 @@ export interface operations {
                             caseId: string | null;
                             caseTitle: string | null;
                             noticeId: string | null;
+                            /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                            cnjNumber: string | null;
+                            courtCode: string | null;
                             /** @enum {string} */
                             createdByKind: "user" | "agent" | "system";
                             createdByUserId: string | null;
@@ -3991,6 +4020,13 @@ export interface operations {
                         status: "proposed" | "open" | "done" | "dismissed";
                         /** Format: date */
                         dueOn: string;
+                        /**
+                         * Format: date
+                         * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                         */
+                        earliestOn: string;
+                        /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                        needsReading: boolean;
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
@@ -4010,6 +4046,9 @@ export interface operations {
                         caseId: string | null;
                         caseTitle: string | null;
                         noticeId: string | null;
+                        /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                        cnjNumber: string | null;
+                        courtCode: string | null;
                         /** @enum {string} */
                         createdByKind: "user" | "agent" | "system";
                         createdByUserId: string | null;
@@ -4071,6 +4110,13 @@ export interface operations {
                                 status: "proposed" | "open" | "done" | "dismissed";
                                 /** Format: date */
                                 dueOn: string;
+                                /**
+                                 * Format: date
+                                 * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                                 */
+                                earliestOn: string;
+                                /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                                needsReading: boolean;
                                 computedDueOn: string | null;
                                 overdue: boolean;
                                 warnings: string[];
@@ -4090,6 +4136,9 @@ export interface operations {
                                 caseId: string | null;
                                 caseTitle: string | null;
                                 noticeId: string | null;
+                                /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                                cnjNumber: string | null;
+                                courtCode: string | null;
                                 /** @enum {string} */
                                 createdByKind: "user" | "agent" | "system";
                                 createdByUserId: string | null;
@@ -4112,6 +4161,13 @@ export interface operations {
                                 status: "proposed" | "open" | "done" | "dismissed";
                                 /** Format: date */
                                 dueOn: string;
+                                /**
+                                 * Format: date
+                                 * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                                 */
+                                earliestOn: string;
+                                /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                                needsReading: boolean;
                                 computedDueOn: string | null;
                                 overdue: boolean;
                                 warnings: string[];
@@ -4131,6 +4187,9 @@ export interface operations {
                                 caseId: string | null;
                                 caseTitle: string | null;
                                 noticeId: string | null;
+                                /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                                cnjNumber: string | null;
+                                courtCode: string | null;
                                 /** @enum {string} */
                                 createdByKind: "user" | "agent" | "system";
                                 createdByUserId: string | null;
@@ -4153,6 +4212,13 @@ export interface operations {
                                 status: "proposed" | "open" | "done" | "dismissed";
                                 /** Format: date */
                                 dueOn: string;
+                                /**
+                                 * Format: date
+                                 * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                                 */
+                                earliestOn: string;
+                                /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                                needsReading: boolean;
                                 computedDueOn: string | null;
                                 overdue: boolean;
                                 warnings: string[];
@@ -4172,6 +4238,9 @@ export interface operations {
                                 caseId: string | null;
                                 caseTitle: string | null;
                                 noticeId: string | null;
+                                /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                                cnjNumber: string | null;
+                                courtCode: string | null;
                                 /** @enum {string} */
                                 createdByKind: "user" | "agent" | "system";
                                 createdByUserId: string | null;
@@ -4194,6 +4263,13 @@ export interface operations {
                                 status: "proposed" | "open" | "done" | "dismissed";
                                 /** Format: date */
                                 dueOn: string;
+                                /**
+                                 * Format: date
+                                 * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                                 */
+                                earliestOn: string;
+                                /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                                needsReading: boolean;
                                 computedDueOn: string | null;
                                 overdue: boolean;
                                 warnings: string[];
@@ -4213,6 +4289,60 @@ export interface operations {
                                 caseId: string | null;
                                 caseTitle: string | null;
                                 noticeId: string | null;
+                                /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                                cnjNumber: string | null;
+                                courtCode: string | null;
+                                /** @enum {string} */
+                                createdByKind: "user" | "agent" | "system";
+                                createdByUserId: string | null;
+                                confirmedAt: string | null;
+                                closedAt: string | null;
+                                closingNote: string | null;
+                                version: number;
+                                /** Format: date-time */
+                                createdAt: string;
+                            }[];
+                        };
+                        readings: {
+                            total: number;
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                title: string;
+                                notes: string | null;
+                                /** @enum {string} */
+                                status: "proposed" | "open" | "done" | "dismissed";
+                                /** Format: date */
+                                dueOn: string;
+                                /**
+                                 * Format: date
+                                 * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                                 */
+                                earliestOn: string;
+                                /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                                needsReading: boolean;
+                                computedDueOn: string | null;
+                                overdue: boolean;
+                                warnings: string[];
+                                /** @enum {string} */
+                                basis: "calculated" | "hours" | "provisional" | "notice" | "typed";
+                                officialCalendar: boolean | null;
+                                /** @description A outra data possível, quando a regra depende do caso. Nulo se não há dúvida. */
+                                alternative: {
+                                    /** Format: date */
+                                    dueOn: string;
+                                    /** @enum {string} */
+                                    counting: "business_days" | "calendar_days";
+                                    /** @enum {string} */
+                                    recess: "suspends" | "runs";
+                                } | null;
+                                excerpt: string | null;
+                                caseId: string | null;
+                                caseTitle: string | null;
+                                noticeId: string | null;
+                                /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                                cnjNumber: string | null;
+                                courtCode: string | null;
                                 /** @enum {string} */
                                 createdByKind: "user" | "agent" | "system";
                                 createdByUserId: string | null;
@@ -4362,6 +4492,13 @@ export interface operations {
                         status: "proposed" | "open" | "done" | "dismissed";
                         /** Format: date */
                         dueOn: string;
+                        /**
+                         * Format: date
+                         * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                         */
+                        earliestOn: string;
+                        /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                        needsReading: boolean;
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
@@ -4381,6 +4518,9 @@ export interface operations {
                         caseId: string | null;
                         caseTitle: string | null;
                         noticeId: string | null;
+                        /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                        cnjNumber: string | null;
+                        courtCode: string | null;
                         /** @enum {string} */
                         createdByKind: "user" | "agent" | "system";
                         createdByUserId: string | null;
@@ -4437,6 +4577,8 @@ export interface operations {
                             status: "proposed" | "open" | "done" | "dismissed";
                             /** Format: date */
                             dueOn: string;
+                            /** Format: date */
+                            earliestOn: string;
                         }[];
                         history: {
                             action: string;
@@ -4519,6 +4661,8 @@ export interface operations {
                         /** @description Cidade da comarca, para usar os feriados locais do escritório. */
                         locality?: string;
                     };
+                    /** @description Verdadeiro só se a pessoa conferiu se os dias são úteis ou corridos. Sem isto, a dúvida da conta anterior continua, com a data mais cedo e o aviso. Vale junto com `calculation`. */
+                    countingConfirmed?: boolean;
                     reason?: string;
                 };
             };
@@ -4539,6 +4683,13 @@ export interface operations {
                         status: "proposed" | "open" | "done" | "dismissed";
                         /** Format: date */
                         dueOn: string;
+                        /**
+                         * Format: date
+                         * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                         */
+                        earliestOn: string;
+                        /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                        needsReading: boolean;
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
@@ -4558,6 +4709,9 @@ export interface operations {
                         caseId: string | null;
                         caseTitle: string | null;
                         noticeId: string | null;
+                        /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                        cnjNumber: string | null;
+                        courtCode: string | null;
                         /** @enum {string} */
                         createdByKind: "user" | "agent" | "system";
                         createdByUserId: string | null;
@@ -4627,6 +4781,13 @@ export interface operations {
                         status: "proposed" | "open" | "done" | "dismissed";
                         /** Format: date */
                         dueOn: string;
+                        /**
+                         * Format: date
+                         * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                         */
+                        earliestOn: string;
+                        /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                        needsReading: boolean;
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
@@ -4646,6 +4807,9 @@ export interface operations {
                         caseId: string | null;
                         caseTitle: string | null;
                         noticeId: string | null;
+                        /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                        cnjNumber: string | null;
+                        courtCode: string | null;
                         /** @enum {string} */
                         createdByKind: "user" | "agent" | "system";
                         createdByUserId: string | null;
@@ -4711,6 +4875,13 @@ export interface operations {
                         status: "proposed" | "open" | "done" | "dismissed";
                         /** Format: date */
                         dueOn: string;
+                        /**
+                         * Format: date
+                         * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                         */
+                        earliestOn: string;
+                        /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                        needsReading: boolean;
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
@@ -4730,6 +4901,9 @@ export interface operations {
                         caseId: string | null;
                         caseTitle: string | null;
                         noticeId: string | null;
+                        /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                        cnjNumber: string | null;
+                        courtCode: string | null;
                         /** @enum {string} */
                         createdByKind: "user" | "agent" | "system";
                         createdByUserId: string | null;
@@ -4795,6 +4969,13 @@ export interface operations {
                         status: "proposed" | "open" | "done" | "dismissed";
                         /** Format: date */
                         dueOn: string;
+                        /**
+                         * Format: date
+                         * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                         */
+                        earliestOn: string;
+                        /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                        needsReading: boolean;
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
@@ -4814,6 +4995,9 @@ export interface operations {
                         caseId: string | null;
                         caseTitle: string | null;
                         noticeId: string | null;
+                        /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                        cnjNumber: string | null;
+                        courtCode: string | null;
                         /** @enum {string} */
                         createdByKind: "user" | "agent" | "system";
                         createdByUserId: string | null;
@@ -4879,6 +5063,13 @@ export interface operations {
                         status: "proposed" | "open" | "done" | "dismissed";
                         /** Format: date */
                         dueOn: string;
+                        /**
+                         * Format: date
+                         * @description A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.
+                         */
+                        earliestOn: string;
+                        /** @description Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+                        needsReading: boolean;
                         computedDueOn: string | null;
                         overdue: boolean;
                         warnings: string[];
@@ -4898,6 +5089,9 @@ export interface operations {
                         caseId: string | null;
                         caseTitle: string | null;
                         noticeId: string | null;
+                        /** @description Processo da publicação ou, em prazo criado à mão, o único processo do caso. */
+                        cnjNumber: string | null;
+                        courtCode: string | null;
                         /** @enum {string} */
                         createdByKind: "user" | "agent" | "system";
                         createdByUserId: string | null;
@@ -5703,6 +5897,7 @@ export interface operations {
                             at: string;
                             userId: string | null;
                             note: string | null;
+                            dismiss: ("nothing" | "readings" | "suggestions") | null;
                             previous: {
                                 /** Format: date */
                                 availableOn: string;
@@ -5811,6 +6006,7 @@ export interface operations {
                             at: string;
                             userId: string | null;
                             note: string | null;
+                            dismiss: ("nothing" | "readings" | "suggestions") | null;
                             previous: {
                                 /** Format: date */
                                 availableOn: string;
@@ -5859,6 +6055,8 @@ export interface operations {
                     version: number;
                     /** @default null */
                     note?: string | null;
+                    /** @enum {string} */
+                    dismiss: "nothing" | "readings" | "suggestions";
                 };
             };
         };
@@ -5869,6 +6067,101 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewOlderNotices: {
+        parameters: {
+            query: {
+                availableThrough: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        count: number;
+                        firstAvailableOn: string | null;
+                        lastAvailableOn: string | null;
+                        fingerprint: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    handleOlderNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    availableThrough: string;
+                    fingerprint: string;
+                    /** @enum {string} */
+                    dismiss: "nothing" | "readings" | "suggestions";
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        handled: number;
+                    };
+                };
             };
             /** @description Default Response */
             "4XX": {
@@ -6019,6 +6312,7 @@ export interface operations {
                             status: "ok" | "late" | "failing" | "never_ran";
                             coveredFrom: string | null;
                             coveredThrough: string | null;
+                            stuckDays: string[];
                             lastAttemptAt: string | null;
                             lastSuccessAt: string | null;
                             failingSince: string | null;
@@ -6032,7 +6326,7 @@ export interface operations {
                             /** @enum {string} */
                             source: "djen" | "datajud" | "eproc" | "pje";
                             /** @enum {string} */
-                            kind: "unreadable" | "missing";
+                            kind: "unreadable" | "missing" | "not_yours";
                             externalKey: string;
                             reason: string;
                             raw: string;

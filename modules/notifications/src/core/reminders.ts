@@ -1,10 +1,16 @@
 import type { AgendaApi, DeadlinesApi, IdentityApi } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
-import { addDays, type RequestContext, today } from "@rito/module-kit";
-import { and, eq, inArray, like, lte } from "drizzle-orm";
+import {
+	addDays,
+	daysBetween,
+	type RequestContext,
+	today,
+} from "@rito/module-kit";
+import { and, eq, inArray, isNull, like, lt, ne } from "drizzle-orm";
 import { notifications } from "../persistence/schema.ts";
 import {
 	type Alert,
+	aboutSubject,
 	isUnsettled,
 	type OutsideChannels,
 	raiseAlerts,
@@ -15,9 +21,13 @@ import { refreshDeadlineAlerts } from "./deadline-alerts.ts";
 import {
 	appointmentReminder,
 	appointmentStage,
+	deadlineMilestone,
 	deadlineReminder,
-	deadlineStage,
+	deadlineState,
+	isReading,
 } from "./messages.ts";
+import { OLD_AFTER_DAYS, oldDeadlineArrivals } from "./old-arrivals.ts";
+import { remindReadings } from "./reading-reminders.ts";
 
 const LOOK_AHEAD_DAYS = 5;
 
@@ -37,9 +47,27 @@ export function createReminders(input: {
 	async function raise(ctx: RequestContext, alerts: Alert[]) {
 		if (alerts.length === 0) return;
 		const members = await deps.identity.listMembers(ctx);
-		const queued = await db.run(ctx, (uow) =>
-			raiseAlerts(uow, ctx, members, alerts, { available, now: now() }),
-		);
+		const queued = await db.run(ctx, async (uow) => {
+			const raised = await raiseAlerts(uow, ctx, members, alerts, {
+				available,
+				now: now(),
+			});
+			for (const { subject, dedupeKey } of alerts) {
+				if (subject.type !== "deadline") continue;
+				// O lembrete novo diz o mesmo, com mais urgência: um aviso não lido por prazo basta.
+				await uow.tx
+					.update(notifications)
+					.set({ readAt: now() })
+					.where(
+						and(
+							aboutSubject(subject),
+							ne(notifications.dedupeKey, dedupeKey),
+							isNull(notifications.readAt),
+						),
+					);
+			}
+			return raised;
+		});
 		if (queued) await requestDelivery(ctx);
 	}
 
@@ -90,29 +118,31 @@ export function createReminders(input: {
 			const until = addDays(on, LOOK_AHEAD_DAYS);
 			const pending = await deps.deadlines.listPending(ctx, { until });
 			const current = new Map(pending.map((item) => [item.id, item]));
-			await db.run(ctx, async ({ tx }) => {
+			const arrivals = await db.run(ctx, async ({ tx }) => {
+				const old = await oldDeadlineArrivals(tx);
 				// Reserva para o caso de o evento de mudança do prazo atrasar ou falhar.
 				const shown = await tx
 					.select({
 						id: notifications.id,
 						deadlineId: notifications.subjectId,
-						dueOn: notifications.subjectState,
+						state: notifications.subjectState,
 					})
 					.from(notifications)
 					.where(
 						and(
 							eq(notifications.subjectType, "deadline"),
 							isUnsettled,
-							lte(notifications.subjectState, until),
+							lt(notifications.subjectState, addDays(until, 1)),
 						),
 					);
-				const stale = shown.filter(
-					(item) => current.get(item.deadlineId)?.dueOn !== item.dueOn,
-				);
-				if (stale.length === 0) return;
+				const stale = shown.filter((item) => {
+					const deadline = current.get(item.deadlineId);
+					return !deadline || deadlineState(deadline) !== item.state;
+				});
+				if (stale.length === 0) return old;
 				for (const id of new Set(stale.map((item) => item.deadlineId))) {
 					const deadline = current.get(id);
-					if (deadline) await refreshDeadlineAlerts(tx, deadline);
+					if (deadline) await refreshDeadlineAlerts(tx, deadline, on);
 				}
 				await settleAlerts(
 					tx,
@@ -121,12 +151,31 @@ export function createReminders(input: {
 						stale.map(({ id }) => id),
 					),
 				);
+				return old;
 			});
+			const members = await deps.identity.listMembers(ctx);
+			const queued = await db.run(ctx, (uow) =>
+				remindReadings(uow, ctx, members, pending, {
+					available,
+					now: now(),
+					on,
+				}),
+			);
+			if (queued) await requestDelivery(ctx);
 			await raise(
 				ctx,
 				pending.flatMap((deadline) => {
-					const stage = deadlineStage(deadline.dueOn, on);
-					return stage ? [deadlineReminder(deadline, stage)] : [];
+					if (isReading(deadline)) return [];
+					const milestone = deadlineMilestone(deadline, on);
+					if (!milestone) return [];
+					const arrivedOn = arrivals.get(deadline.id);
+					// Já tinha passado havia dias quando a publicação antiga chegou: fica no aviso agrupado e no resumo.
+					const grouped =
+						deadline.status === "proposed" &&
+						milestone.stage === "overdue" &&
+						arrivedOn !== undefined &&
+						daysBetween(milestone.date, arrivedOn) > OLD_AFTER_DAYS;
+					return grouped ? [] : [deadlineReminder(deadline, on, milestone)];
 				}),
 			);
 		},

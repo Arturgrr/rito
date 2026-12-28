@@ -87,18 +87,18 @@ export const noticeDeadlinesQuery = (noticeId: string) =>
 	});
 
 /**
- * Publicações, disponibilizadas a partir de `since`, de que já saiu algum prazo, resolvido ou não. O
- * vencimento nunca é antes da disponibilização, e isso limita a busca nos já resolvidos.
+ * Prazos por resolver e os já resolvidos das publicações disponibilizadas a partir de `since`. O vencimento
+ * nunca é antes da disponibilização, e isso limita a busca nos já resolvidos.
  */
-export const noticeIdsWithDeadlineQuery = (since: string) =>
+export const deadlinesOfNoticesQuery = (since: string) =>
 	queryOptions({
-		queryKey: [...deadlinesKey, "notice-ids", since],
+		queryKey: [...deadlinesKey, "of-notices", since],
 		async queryFn({ signal }) {
 			const [pending, closed] = await Promise.all([
 				listAll({ status: ["proposed", "open"] }, signal),
 				listAll({ status: ["done", "dismissed"], from: since }, signal),
 			]);
-			return [...pending, ...closed].flatMap(({ noticeId }) => noticeId ?? []);
+			return [...pending, ...closed];
 		},
 		refetchInterval: REFRESH_MS,
 	});

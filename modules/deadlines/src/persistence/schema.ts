@@ -6,8 +6,8 @@ import {
 	tenantIdColumn,
 	timestamps,
 } from "@rito/db";
-import type { CivilDate } from "@rito/module-kit";
-import { sql } from "drizzle-orm";
+import type { Actor, CivilDate } from "@rito/module-kit";
+import { type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import {
 	boolean,
 	check,
@@ -64,11 +64,19 @@ export interface StoredCalculation {
 			recess: "suspends" | "runs";
 		} | null;
 	};
+	/** Uma pessoa refez a conta sem confirmar se os dias são úteis ou corridos: a dúvida continua. */
+	countingOpen?: true;
 	/** Só em prazo que veio de publicação. */
 	term?: StoredTerm;
 	/** Se o caso era penal quando a conta foi feita. `null`: não deu para saber. */
 	criminalCase?: boolean | null;
 }
+
+/** Texto para data sem depender da configuração do banco, como a coluna gerada exige. */
+const dateAt = (calculation: SQLWrapper, path: string) => {
+	const value = sql`(${calculation} #>> ${sql.raw(`'{${path}}'`)})`;
+	return sql`make_date(substr(${value}, 1, 4)::int, substr(${value}, 6, 2)::int, substr(${value}, 9, 2)::int)`;
+};
 
 const actorColumns = () => ({
 	createdByKind: text("created_by_kind", {
@@ -83,11 +91,35 @@ export const deadlines = schema.table(
 		id: idColumn(),
 		tenantId: tenantIdColumn(),
 		title: text("title").notNull(),
+		/** Uma pessoa escreveu o título: refazer a conta não troca mais. */
+		titleSetByPerson: boolean("title_set_by_person").notNull().default(false),
 		notes: text("notes"),
 		status: text("status", {
 			enum: ["proposed", "open", "done", "dismissed"],
 		}).notNull(),
 		dueOn: date("due_on", { mode: "string" }).notNull(),
+		/**
+		 * Uma pessoa escolheu a data desta proposta, ou confirmou como contar. Volta a falso se a conta passar a
+		 * dar uma data mais cedo que a escolhida.
+		 */
+		dateSettled: boolean("date_settled").notNull().default(false),
+		/**
+		 * A mais cedo das datas possíveis enquanto há dúvida; depois, o vencimento. O banco calcula, para nenhum
+		 * caminho que grava prazo esquecer. `least` ignora o que for nulo.
+		 */
+		earliestOn: date("earliest_on", { mode: "string" })
+			.notNull()
+			.generatedAlwaysAs(
+				(): SQL =>
+					sql`case when ${deadlines.status} = 'proposed' and not ${deadlines.dateSettled} then least(${deadlines.dueOn}, ${dateAt(deadlines.calculation, "result,dueOn")}, ${dateAt(deadlines.calculation, "result,alternative,dueOn")}) else ${deadlines.dueOn} end`,
+			),
+		/** Publicação sem prazo claro, que ninguém leu ainda. */
+		needsReading: boolean("needs_reading")
+			.notNull()
+			.generatedAlwaysAs(
+				(): SQL =>
+					sql`${deadlines.status} = 'proposed' and not ${deadlines.dateSettled} and coalesce(${deadlines.calculation} #>> '{term,kind}' = 'provisional', false)`,
+			),
 		/** Primeira data que o Rito calculou. Nunca muda, mesmo que a pessoa altere o vencimento. */
 		computedDueOn: date("computed_due_on", { mode: "string" }),
 		calculation: jsonb("calculation").$type<StoredCalculation>(),
@@ -100,7 +132,11 @@ export const deadlines = schema.table(
 		caseSetByPerson: boolean("case_set_by_person").notNull().default(false),
 		/** Número do processo da publicação, para ligar ao caso quando ele for cadastrado depois. */
 		cnjNumber: text("cnj_number"),
+		/** Tribunal da publicação. */
+		courtCode: text("court_code"),
 		noticeId: uuid("notice_id"),
+		/** Disponibilização da publicação de onde saiu. Nulo se foi criado à mão. */
+		noticeAvailableOn: date("notice_available_on", { mode: "string" }),
 		/** Cópia do sigilo da publicação. O agente só lê se uma pessoa liberou o caso já como sigiloso. */
 		secret: boolean("secret").notNull().default(false),
 		/** Publicação original, quando esta veio de uma republicação. Liga as duas propostas. */
@@ -117,7 +153,11 @@ export const deadlines = schema.table(
 	},
 	(table) => [
 		unique("deadlines_tenant_id_uq").on(table.tenantId, table.id),
-		index("deadlines_due_idx").on(table.tenantId, table.status, table.dueOn),
+		index("deadlines_due_idx").on(
+			table.tenantId,
+			table.status,
+			table.earliestOn,
+		),
 		index("deadlines_case_idx").on(table.tenantId, table.caseId),
 		index("deadlines_notice_idx").on(table.tenantId, table.noticeId),
 		index("deadlines_unlinked_cnj_idx")
@@ -198,6 +238,12 @@ export const noticeStates = schema.table(
 		linkedCaseId: uuid("linked_case_id"),
 		/** Sinal de segredo de justiça. Uma vez marcado, não sai. Nulo: a publicação ainda não chegou. */
 		secret: boolean("secret"),
+		/** Última vez que uma pessoa a marcou como tratada, quem foi e o que mandou dispensar. */
+		handledAt: instant("handled_at"),
+		handledBy: jsonb("handled_by").$type<Extract<Actor, { kind: "user" }>>(),
+		handledDismiss: text("handled_dismiss", {
+			enum: ["nothing", "readings", "suggestions"],
+		}),
 	},
 	(table) => [
 		unique("notice_states_notice_uq").on(table.tenantId, table.noticeId),

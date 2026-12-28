@@ -146,10 +146,11 @@ export function createDatajudClient(input: {
 		if (!response.ok) {
 			const serverFault = response.status >= 500;
 			if (serverFault) spacer.pause(5_000);
-			throw new SourceError(
-				`O DataJud respondeu com erro (HTTP ${response.status}).`,
-				{ retryable: serverFault, outage: serverFault },
-			);
+			throw new SourceError("O DataJud está fora do ar ou com problema.", {
+				retryable: serverFault,
+				outage: serverFault,
+				httpStatus: response.status,
+			});
 		}
 		return readResult(body, cnj);
 	}

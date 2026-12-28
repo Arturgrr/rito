@@ -1,12 +1,12 @@
 import { Button, buttonVariants } from "@rito/ui/components/button";
 import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
 import { Field } from "@rito/ui/components/field";
-import { Notice } from "@rito/ui/components/notice";
 import { RadioGroup } from "@rito/ui/components/radio-group";
 import { toast } from "@rito/ui/components/toast";
 import { cn } from "@rito/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { MaskedField } from "@/components/masked-field.tsx";
 import { UnsavedGuard } from "@/components/unsaved-guard.tsx";
@@ -210,22 +210,18 @@ export function ClientForm({ client }: { client?: Client }) {
 						{(field) => <field.TextareaField label="Observações" optional />}
 					</form.AppField>
 				</Card>
-				{save.isError && (
-					<Notice tone="danger">
-						<p>{documentError ?? errorMessage(save.error)}</p>
-						{duplicate && (
-							<Link
-								to="/clientes/$id"
-								params={{ id: duplicate }}
-								className={cn(
-									buttonVariants({ variant: "outline", size: "sm" }),
-								)}
-							>
-								Abrir o cadastro que já existe
-							</Link>
-						)}
-					</Notice>
-				)}
+				<ErrorNotice error={save.error}>
+					<p>{documentError ?? errorMessage(save.error)}</p>
+					{duplicate && (
+						<Link
+							to="/clientes/$id"
+							params={{ id: duplicate }}
+							className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+						>
+							Abrir o cadastro que já existe
+						</Link>
+					)}
+				</ErrorNotice>
 				<div className="flex flex-col gap-3 sm:flex-row">
 					<form.SubmitButton>
 						{client ? "Salvar alterações" : "Cadastrar cliente"}

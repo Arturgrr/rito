@@ -1,5 +1,4 @@
 import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
-import { Notice } from "@rito/ui/components/notice";
 import { Pagination } from "@rito/ui/components/pagination";
 import { toast } from "@rito/ui/components/toast";
 import { cn } from "@rito/ui/lib/utils";
@@ -7,10 +6,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
 import { AgentBadge } from "@/components/agent-badge.tsx";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { UnsavedGuard } from "@/components/unsaved-guard.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import {
 	formatCivilDate,
 	formatCnj,
@@ -187,11 +187,7 @@ function AddNote({ caseId, onAdded }: { caseId: string; onAdded: () => void }) {
 					}
 				/>
 				<form.Form className="flex flex-col items-start gap-4">
-					{add.isError && (
-						<Notice tone="danger" className="w-full">
-							{errorMessage(add.error)}
-						</Notice>
-					)}
+					<ErrorNotice error={add.error} className="w-full" />
 					<form.AppField name="body">
 						{(field) => (
 							<field.TextareaField

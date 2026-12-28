@@ -15,9 +15,12 @@ const WEEKDAYS = [
 	"sábado",
 ];
 
+export const shortDate = (date: CivilDate) =>
+	date.split("-").reverse().join("/");
+
 /** Sempre com a data completa: "amanhã" num e-mail atrasado enganaria. */
 export function dateText(date: CivilDate): string {
-	return `${date.split("-").reverse().join("/")} (${WEEKDAYS[weekday(date)]})`;
+	return `${shortDate(date)} (${WEEKDAYS[weekday(date)]})`;
 }
 
 const timeFormat = new Intl.DateTimeFormat("pt-BR", {
@@ -53,3 +56,10 @@ export const agentText = (value: string) =>
 
 export const plural = (count: number, one: string, many: string) =>
 	`${count} ${count === 1 ? one : many}`;
+
+export function formatCnj(digits: string): string {
+	return digits.replace(
+		/^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/,
+		"$1-$2.$3.$4.$5.$6",
+	);
+}

@@ -16,7 +16,15 @@ import { useDecision } from "@/lib/use-decision.ts";
 import { SyncNow } from "./-components/sync-now.tsx";
 import { SyncStatus } from "./-components/sync-status.tsx";
 import { courtsKey, type SyncOverview, syncQuery } from "./-queries.ts";
-import { parseMissing, summarizeSync } from "./-sync.ts";
+import {
+	describeOab,
+	describeStuckDays,
+	parseLeftOut,
+	parseMissing,
+	plainError,
+	summarizeSync,
+	targetStatus,
+} from "./-sync.ts";
 
 export const Route = createFileRoute("/_app/publicacoes/consultas")({
 	head: () => ({ meta: [{ title: "Consultas aos tribunais · Rito" }] }),
@@ -84,6 +92,11 @@ function Problems({ items }: { items: readonly Problem[] }) {
 				description="O Rito já tinha recebido, mas o DJEN deixou de mostrar. Pode ser falha do DJEN ou o tribunal pode ter retirado. Elas continuam no Rito, com os prazos."
 				items={items.filter(({ kind }) => kind === "missing")}
 			/>
+			<ProblemList
+				title="Publicações de outra pessoa com o mesmo número de OAB"
+				description="O número é igual ao seu, mas a letra e o nome são diferentes. O Rito deixou de fora. Se alguma for sua, cadastre-a à mão."
+				items={items.filter(({ kind }) => kind === "not_yours")}
+			/>
 		</>
 	);
 }
@@ -108,15 +121,56 @@ function ProblemList({
 			<ul className="divide-y">
 				{items.map((problem) => (
 					<li key={problem.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
-						{problem.kind === "missing" ? (
-							<Missing problem={problem} />
-						) : (
-							<Unreadable problem={problem} />
-						)}
+						<ProblemItem problem={problem} />
 					</li>
 				))}
 			</ul>
 		</Card>
+	);
+}
+
+function ProblemItem({ problem }: { problem: Problem }) {
+	if (problem.kind === "missing") return <Missing problem={problem} />;
+	if (problem.kind === "not_yours") return <LeftOut problem={problem} />;
+	return <Unreadable problem={problem} />;
+}
+
+function LeftOut({ problem }: { problem: Problem }) {
+	const known = parseLeftOut(problem.raw);
+	const process = known?.processo;
+	return (
+		<>
+			<div>
+				<p className="font-medium">
+					{known
+						? `${known.tribunal}, disponibilizada em ${formatCivilDate(known.disponibilizacao)}`
+						: `${SOURCES[problem.source]}, recebida em ${formatInstant(problem.foundAt)}`}
+				</p>
+				<p className="text-muted-foreground wrap-anywhere">
+					{process &&
+						`Processo ${/^\d{20}$/.test(process) ? formatCnj(process) : process}. `}
+					{known?.orgao && `${known.orgao}.`}
+				</p>
+			</div>
+			<Disclosure title="Ver a publicação">
+				<p className="bg-muted max-h-96 overflow-auto rounded-lg p-3 wrap-anywhere whitespace-pre-wrap">
+					{known?.texto ?? problem.raw}
+				</p>
+			</Disclosure>
+			<div className="flex flex-wrap gap-3">
+				<Resolve
+					problem={problem}
+					label="Já conferi"
+					description="O aviso some. Se a publicação for sua, cadastre-a à mão antes, para o Rito criar o prazo."
+				/>
+				<Link
+					to="/publicacoes/nova"
+					className={cn(buttonVariants({ variant: "outline" }))}
+				>
+					Cadastrar publicação
+				</Link>
+			</div>
+		</>
 	);
 }
 
@@ -191,14 +245,16 @@ function Missing({ problem }: { problem: Problem }) {
 function Resolve({
 	problem,
 	description,
+	label = "Já conferi no tribunal",
 }: {
 	problem: Problem;
 	description: string;
+	label?: string;
 }) {
 	const decide = useDecision(courtsKey);
 	return (
 		<ConfirmAction
-			trigger={<Button variant="outline">Já conferi no tribunal</Button>}
+			trigger={<Button variant="outline">{label}</Button>}
 			title="Marcar como conferido?"
 			description={description}
 			confirmLabel="Marcar como conferido"
@@ -255,13 +311,13 @@ const byKindAndKey = (a: Target, b: Target) =>
 	a.kind.localeCompare(b.kind) || a.key.localeCompare(b.key);
 
 function TargetItem({ target }: { target: Target }) {
-	const [state, number] = target.key.split(":");
-	const status = STATUS[target.status];
+	const current = targetStatus(target);
+	const status = STATUS[current];
 	return (
 		<li className="space-y-1 py-3 first:pt-0 last:pb-0">
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
 				<p className="font-medium tabular-nums">
-					{target.kind === "oab" ? `OAB/${state} ${number ?? ""}` : "Processo "}
+					{target.kind === "oab" ? describeOab(target.key) : "Processo "}
 					{target.kind === "proceeding" && (
 						<span className="whitespace-nowrap">{formatCnj(target.key)}</span>
 					)}
@@ -276,11 +332,16 @@ function TargetItem({ target }: { target: Target }) {
 					target.coveredThrough &&
 					` Lido de ${formatCivilDate(target.coveredFrom)} até ${formatCivilDate(target.coveredThrough)}.`}
 			</p>
-			{target.status !== "ok" && (
+			{target.stuckDays.length > 0 && (
+				<p className="font-medium">{describeStuckDays(target.stuckDays)}</p>
+			)}
+			{current !== "ok" && (
 				<p>
 					{target.failingSince &&
 						`Com falha desde ${formatInstant(target.failingSince)}. `}
-					{target.lastError && `${target.lastError} `}
+					{target.stuckDays.length === 0 &&
+						target.lastError &&
+						`${plainError(target.lastError)} `}
 					{Date.parse(target.nextAttemptAt) > Date.now() &&
 						`Próxima tentativa ${describeInstant(target.nextAttemptAt)}.`}
 				</p>
@@ -304,7 +365,7 @@ function Datajud({ overview }: { overview: SyncOverview }) {
 					{STATUS[source.status].label}
 				</Badge>
 			</CardHeader>
-			{source.detail && <p>{source.detail}</p>}
+			{source.detail && <p>{plainError(source.detail)}</p>}
 			{items.length > 0 && (
 				<Disclosure title="Ver por processo">
 					<ul className="divide-y">

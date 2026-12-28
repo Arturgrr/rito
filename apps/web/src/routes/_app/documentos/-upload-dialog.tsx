@@ -14,8 +14,8 @@ import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileIcon, UploadIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { SessionExpired } from "@/components/session-expired.tsx";
-import { errorMessage } from "@/lib/api.ts";
 import { useCaseOptions, useClientOptions } from "@/lib/case-client.ts";
 import { ACCEPT, fileProblem, formatBytes, uploadFile } from "./-upload.ts";
 import { useTypedText } from "./-use-unsaved-text.tsx";
@@ -116,10 +116,10 @@ function UploadForm({
 			}}
 		>
 			<SessionExpired />
-			{upload.isError && (
-				<Notice tone={cancelled ? "info" : "danger"}>
-					{cancelled ? "Envio cancelado." : errorMessage(upload.error)}
-				</Notice>
+			{cancelled ? (
+				<Notice>Envio cancelado.</Notice>
+			) : (
+				<ErrorNotice error={upload.error} />
 			)}
 			<div className="space-y-2">
 				<input

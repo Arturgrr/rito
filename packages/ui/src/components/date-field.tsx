@@ -79,7 +79,7 @@ function DateField({
 				<Popover.Trigger
 					disabled={disabled}
 					aria-label="Escolher no calendário"
-					className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg outline-none focus-visible:ring-3 disabled:pointer-events-none"
+					className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg outline-none focus-visible:ring-3 disabled:pointer-events-none"
 				>
 					<CalendarIcon aria-hidden className="size-5" />
 				</Popover.Trigger>
@@ -214,7 +214,7 @@ function Calendar({
 										}
 										onClick={() => onSelect(date)}
 										className={cn(
-											"hover:bg-accent focus-visible:ring-ring/50 grid size-10 place-items-center rounded-md tabular-nums outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-40",
+											"hover:bg-accent focus-visible:ring-ring grid size-10 place-items-center rounded-md tabular-nums outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-40",
 											date.slice(0, 7) !== focused.slice(0, 7) &&
 												"text-muted-foreground",
 											date === today &&

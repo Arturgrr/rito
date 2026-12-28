@@ -30,7 +30,7 @@ function Segmented<Value extends string>({
 				<Radio.Root
 					key={option.value}
 					value={option.value}
-					className="text-muted-foreground data-unchecked:hover:text-foreground focus-visible:ring-ring/50 data-checked:bg-primary data-checked:text-primary-foreground flex flex-1 cursor-pointer items-center justify-center rounded-md px-3 font-medium whitespace-nowrap outline-none select-none focus-visible:ring-3"
+					className="text-muted-foreground data-unchecked:hover:text-foreground focus-visible:ring-ring data-checked:bg-primary data-checked:text-primary-foreground flex flex-1 cursor-pointer items-center justify-center rounded-md px-3 font-medium whitespace-nowrap outline-none select-none focus-visible:ring-3"
 				>
 					{option.label}
 				</Radio.Root>

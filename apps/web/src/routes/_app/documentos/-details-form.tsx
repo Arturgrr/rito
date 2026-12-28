@@ -5,6 +5,7 @@ import { Notice } from "@rito/ui/components/notice";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { z } from "zod";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { api, errorMessage, unwrap } from "@/lib/api.ts";
 import {
@@ -107,7 +108,7 @@ export function DetailsForm({
 	return (
 		<form.AppForm>
 			<form.Form>
-				{error !== null && <Notice tone="danger">{errorMessage(error)}</Notice>}
+				<ErrorNotice error={error} />
 				{withTemplate && (
 					<>
 						<form.AppField

@@ -79,7 +79,11 @@ function Form({ case: initialCase }: Pick<DeadlineFields, "case">) {
 	const navigate = Route.useNavigate();
 	const queryClient = useQueryClient();
 	const create = useMutation({
-		mutationFn: ({ reason: _reason, ...body }: DeadlinePayload) =>
+		mutationFn: ({
+			reason: _reason,
+			countingConfirmed: _confirmed,
+			...body
+		}: DeadlinePayload) =>
 			unwrap(
 				api.POST("/deadlines/", {
 					body: { ...body, noticeId: publicacao ?? null },

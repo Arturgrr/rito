@@ -6,9 +6,10 @@ import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { SessionExpired } from "@/components/session-expired.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { formatInstant } from "@/lib/format.ts";
 import { useMemberName } from "@/lib/members.ts";
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts";
@@ -170,10 +171,8 @@ function DocumentEditor({
 						<CopyButton text={text}>Copiar meu texto</CopyButton>
 					</Notice>
 				)}
-				{save.isError && !newer && (
-					<Notice tone="danger" title="A versão não foi salva">
-						{errorMessage(save.error)}
-					</Notice>
+				{!newer && (
+					<ErrorNotice error={save.error} title="A versão não foi salva" />
 				)}
 				{newer && !alreadySaved && document.status === "draft" && (
 					<NewerText

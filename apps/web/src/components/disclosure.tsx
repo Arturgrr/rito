@@ -11,7 +11,7 @@ export function Disclosure({
 }) {
 	return (
 		<details className="group">
-			<summary className="text-primary focus-visible:ring-ring/50 flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg font-medium outline-none focus-visible:ring-3 [&::-webkit-details-marker]:hidden">
+			<summary className="text-primary focus-visible:ring-ring flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg font-medium outline-none focus-visible:ring-3 [&::-webkit-details-marker]:hidden">
 				<ChevronRightIcon
 					aria-hidden
 					className="size-5 shrink-0 transition-transform group-open:rotate-90"

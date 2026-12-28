@@ -15,7 +15,6 @@ import {
 	deadlineHistory,
 	deadlines,
 	noticeStates,
-	type StoredCalculation,
 } from "../persistence/schema.ts";
 import { loadClosures } from "./closure-store.ts";
 import {
@@ -24,7 +23,7 @@ import {
 	moveTasks,
 	publishChange,
 } from "./deadline-changes.ts";
-import { computeTerm, termLabel } from "./notice-term.ts";
+import { computeTerm, isReplaced, retitle } from "./notice-term.ts";
 import { formatDate, withoutDateWarnings } from "./text.ts";
 
 export const RECHECK_CASES = "recheck-cases";
@@ -224,7 +223,10 @@ async function recalculateRow(
 	row: DeadlineRow,
 	{ criminal }: Target,
 ): Promise<
-	Pick<Partial<DeadlineRow>, "calculation" | "warnings" | "dueOn" | "title">
+	Pick<
+		Partial<DeadlineRow>,
+		"calculation" | "warnings" | "dueOn" | "title" | "dateSettled"
+	>
 > {
 	const before = row.calculation;
 	if (!before?.term) return {};
@@ -232,6 +234,7 @@ async function recalculateRow(
 		criminalCase: criminal,
 		closures: await loadClosures(tx, before.term.courtCode),
 	});
+	if (isReplaced(row)) return { calculation, warnings: row.warnings };
 	const { dueOn } = calculation.result;
 	const why = criminal
 		? "O caso deste prazo é de matéria penal, em que o prazo corre em dias corridos."
@@ -240,7 +243,7 @@ async function recalculateRow(
 		return {
 			calculation,
 			dueOn,
-			title: retitle(row.title, before, calculation),
+			title: retitle(row, { dueOn, calculation }),
 			warnings:
 				dueOn === row.dueOn
 					? row.warnings
@@ -252,6 +255,7 @@ async function recalculateRow(
 	}
 	return {
 		calculation,
+		dateSettled: row.dateSettled && dueOn >= row.dueOn,
 		warnings:
 			dueOn >= row.dueOn
 				? row.warnings
@@ -260,18 +264,6 @@ async function recalculateRow(
 						...withoutDateWarnings(row.warnings),
 					],
 	};
-}
-
-/** "Contestação: 15 dias úteis" vira "Contestação: 15 dias corridos"; título escrito por pessoa fica. */
-function retitle(
-	title: string,
-	before: StoredCalculation,
-	after: StoredCalculation,
-): string {
-	const label = termLabel(before);
-	return title.endsWith(`: ${label}`)
-		? `${title.slice(0, -label.length)}${termLabel(after)}`
-		: title;
 }
 
 async function dateWasEdited(

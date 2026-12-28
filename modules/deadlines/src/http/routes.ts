@@ -39,6 +39,7 @@ export function deadlineRoutes(services: {
 						from: z.iso.date().optional(),
 						to: z.iso.date().optional(),
 						overdue: s.flag,
+						needsReading: s.flag,
 					}),
 					response: { 200: pageOf(s.deadlineView), ...errorResponses },
 				},
@@ -55,7 +56,7 @@ export function deadlineRoutes(services: {
 				schema: {
 					operationId: "getDeadlineBoard",
 					summary:
-						"Prazos vencidos, de hoje, dos próximos 7 dias e a confirmar",
+						"Prazos vencidos, de hoje, dos próximos 7 dias, a confirmar e publicações para ler",
 					response: { 200: s.board, ...errorResponses },
 				},
 			},

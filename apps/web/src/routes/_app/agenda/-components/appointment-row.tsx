@@ -56,7 +56,7 @@ export function AppointmentRow({
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 					<AppointmentLink
 						id={item.id}
-						className="text-primary focus-visible:after:ring-ring/50 font-medium wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3"
+						className="text-primary focus-visible:after:ring-ring font-medium wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3"
 					>
 						{item.title}
 					</AppointmentLink>

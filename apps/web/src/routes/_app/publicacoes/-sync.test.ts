@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { SyncOverview } from "./-queries.ts";
-import { parseMissing, summarizeSync } from "./-sync.ts";
+import {
+	parseLeftOut,
+	parseMissing,
+	summarizeSync,
+	targetStatus,
+} from "./-sync.ts";
 
 const now = new Date("2027-01-04T18:00:00Z");
 const success = "2027-01-04T17:30:00Z";
@@ -15,6 +20,8 @@ function overview({
 	missing = 0,
 	coverage = "oab",
 	coveredFrom = ["2026-12-01"],
+	stuckDays = [],
+	lastError = null,
 }: {
 	status: Status;
 	lastSuccessAt?: string | null;
@@ -23,6 +30,8 @@ function overview({
 	missing?: number;
 	coverage?: SyncOverview["coverage"];
 	coveredFrom?: (string | null)[];
+	stuckDays?: string[];
+	lastError?: string | null;
 }): SyncOverview {
 	const problem = (kind: "unreadable" | "missing", index: number) => ({
 		id: `${kind}${index}`,
@@ -48,7 +57,7 @@ function overview({
 			id: `${index}`,
 			source: "djen" as const,
 			kind: "oab" as const,
-			key: `MG-${index}`,
+			key: `MG:${index}`,
 			status: target,
 			coveredFrom: coveredFrom[index] ?? null,
 			coveredThrough: null,
@@ -56,7 +65,8 @@ function overview({
 			lastSuccessAt,
 			failingSince: null,
 			nextAttemptAt: success,
-			lastError: null,
+			lastError,
+			stuckDays,
 		})),
 		problems: [
 			...Array.from({ length: unread }, (_, i) => problem("unreadable", i)),
@@ -167,6 +177,59 @@ describe("situação do DJEN", () => {
 		expect(summary.fix).toBe("read-details");
 	});
 
+	test("a explicação diz o que falhou, sem código de erro nem contagem de consultas", () => {
+		const { detail } = summarizeSync(
+			overview({
+				status: "failing",
+				targets: ["failing", "ok"],
+				lastError: "O DJEN está fora do ar ou com problema (HTTP 503).",
+			}),
+			now,
+		);
+		expect(detail).toBe(
+			"A consulta da OAB/MG 0 está falhando. O DJEN está fora do ar ou com problema.",
+		);
+	});
+
+	test("dia que o DJEN não entrega é dito pela data", () => {
+		const summary = summarizeSync(
+			overview({
+				status: "failing",
+				targets: ["failing"],
+				stuckDays: ["2026-06-10"],
+			}),
+			now,
+		);
+		expect(summary.reliable).toBe(false);
+		expect(summary.detail).toContain("Falta ler: 10/06/2026.");
+	});
+
+	test("a lista de consultas não mostra em dia o que o aviso chama de atrasado", () => {
+		const [target] = overview({
+			status: "ok",
+			lastSuccessAt: "2027-01-03T15:00:00Z",
+		}).targets;
+		expect(target && targetStatus(target, now)).toBe("late");
+		const [fresh] = overview({ status: "ok" }).targets;
+		expect(fresh && targetStatus(fresh, now)).toBe("ok");
+	});
+
+	test("publicação de homônimo tem aviso próprio e também derruba a confiança", () => {
+		const base = overview({ status: "failing", targets: ["ok"], missing: 1 });
+		const summary = summarizeSync(
+			{
+				...base,
+				problems: base.problems.map((problem) => ({
+					...problem,
+					kind: "not_yours" as const,
+				})),
+			},
+			now,
+		);
+		expect(summary).toMatchObject({ reliable: false, fix: "read-details" });
+		expect(summary.title).toContain("de outra pessoa");
+	});
+
 	test("resposta sem o DJEN não é tratada como tudo certo", () => {
 		expect(
 			summarizeSync(
@@ -187,4 +250,17 @@ test("publicação que sumiu é identificada, e registro estranho não quebra a 
 	expect(parseMissing(JSON.stringify(known))).toEqual(known);
 	expect(parseMissing("{}")).toBeNull();
 	expect(parseMissing("<html>")).toBeNull();
+});
+
+test("publicação de outra pessoa cortada no meio ainda pode ser conferida", () => {
+	const raw = JSON.stringify({
+		tribunal: "TJMG",
+		processo: null,
+		disponibilizacao: "2027-01-04",
+		orgao: null,
+		advogados: [],
+		texto: "Texto.",
+	});
+	expect(parseLeftOut(raw)).toMatchObject({ texto: "Texto." });
+	expect(parseLeftOut(raw.slice(0, 60))).toBeNull();
 });

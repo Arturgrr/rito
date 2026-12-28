@@ -8,7 +8,7 @@ export const BackLink = createLink(
 	({ className, children, ...props }: ComponentProps<"a">) => (
 		<a
 			className={cn(
-				"text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mb-2 -ml-1 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 font-medium outline-none focus-visible:ring-3",
+				"text-muted-foreground hover:text-foreground focus-visible:ring-ring mb-2 -ml-1 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 font-medium outline-none focus-visible:ring-3",
 				className,
 			)}
 			{...props}

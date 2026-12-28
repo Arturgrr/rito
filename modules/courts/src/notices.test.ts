@@ -68,12 +68,14 @@ test("marcar e desmarcar como tratada, com nota e histórico", async () => {
 	const { id, version } = await register();
 	const handled = await post(`/notices/${id}/handle`, {
 		version,
+		dismiss: "readings",
 		note: "Prazo lançado",
 	});
 	expect(handled.statusCode).toBe(204);
-	expect((await post(`/notices/${id}/handle`, { version })).statusCode).toBe(
-		409,
-	);
+	expect(
+		(await post(`/notices/${id}/handle`, { version, dismiss: "nothing" }))
+			.statusCode,
+	).toBe(409);
 	expect((await app.inject(`/notices/${id}`)).json()).toMatchObject({
 		handled: true,
 		handledNote: "Prazo lançado",
@@ -97,7 +99,10 @@ test("não dá para marcar como tratada uma versão que o tribunal já mudou", a
 		"update courts.notices set version = version + 1 where id = $1",
 		[id],
 	);
-	const response = await post(`/notices/${id}/handle`, { version });
+	const response = await post(`/notices/${id}/handle`, {
+		version,
+		dismiss: "nothing",
+	});
 	expect(response.statusCode).toBe(409);
 	expect(response.json().message).toContain("Leia de novo");
 });
@@ -110,7 +115,10 @@ test("filtros da lista", async () => {
 		availableOn: TODAY,
 		text: "Sentença com 100% de procedência.",
 	});
-	await post(`/notices/${tj.id}/handle`, { version: tj.version });
+	await post(`/notices/${tj.id}/handle`, {
+		version: tj.version,
+		dismiss: "nothing",
+	});
 	const ids = async (query: string) =>
 		(await app.inject(`/notices?${query}`))
 			.json()
@@ -151,7 +159,17 @@ test("agente e rotina automática não fazem nenhuma ação crítica", async () 
 	const { id, version } = await register();
 	const requests = [
 		["POST", "/notices", manual],
-		["POST", `/notices/${id}/handle`, { version }],
+		["POST", `/notices/${id}/handle`, { version, dismiss: "nothing" }],
+		[
+			"POST",
+			"/notices/handle-older",
+			{
+				availableThrough: "2026-06-01",
+				fingerprint: "x",
+				dismiss: "suggestions",
+			},
+		],
+		["GET", "/notices/handle-older?availableThrough=2026-06-01", undefined],
 		["POST", `/notices/${id}/unhandle`, {}],
 		["PUT", `/notices/${id}/link`, { caseId: null }],
 		["POST", "/sync", {}],
@@ -164,7 +182,11 @@ test("agente e rotina automática não fazem nenhuma ação crítica", async () 
 	for (const ctx of [asAgent(office.ctx), system]) {
 		caller = () => ctx;
 		for (const [method, url, payload] of requests) {
-			const response = await app.inject({ method, url, payload });
+			const response = await app.inject({
+				method,
+				url,
+				...(payload && { payload }),
+			});
 			expect([url, response.json().code]).toEqual([url, "human_required"]);
 		}
 	}
@@ -435,16 +457,153 @@ test("a lista traz o título do caso, e continua funcionando sem o módulo de ca
 	expect(await titles()).toEqual([null, null]);
 });
 
-test("marcar como tratada avisa os outros módulos uma vez", async () => {
+test("marcar como tratada avisa os outros módulos uma vez, com o que dispensar", async () => {
 	const { id, version } = await register();
 	const handle = (payload: Record<string, unknown>) =>
-		app.inject({ method: "POST", url: `/notices/${id}/handle`, payload });
-	expect((await handle({ version: version + 1 })).statusCode).toBe(409);
+		post(`/notices/${id}/handle`, payload);
+	const dismiss = "readings";
+	expect((await handle({ version })).statusCode).toBe(400);
+	expect((await handle({ version: version + 1, dismiss })).statusCode).toBe(
+		409,
+	);
 	expect(await office.events("courts.notice_handled")).toEqual([]);
-	expect((await handle({ version })).statusCode).toBe(204);
-	expect((await handle({ version })).statusCode).toBe(409);
+	expect((await handle({ version, dismiss })).statusCode).toBe(204);
+	expect((await handle({ version, dismiss })).statusCode).toBe(409);
 	const events = await office.events("courts.notice_handled");
-	expect(events.map(({ payload }) => payload)).toEqual([{ noticeId: id }]);
+	expect(events.map(({ payload }) => payload)).toEqual([
+		{ noticeId: id, dismiss },
+	]);
+	const { history } = (await app.inject(`/notices/${id}`)).json();
+	expect(history).toMatchObject([{ action: "handled", dismiss }]);
+});
+
+test("primeiro dia: marca de uma vez as antigas que a pessoa conferiu, e só elas", async () => {
+	const on = (availableOn: string) =>
+		register({ availableOn, text: `Publicação de ${availableOn}.` });
+	const first = await on("2026-04-02");
+	const done = await on("2026-04-20");
+	await post(`/notices/${done.id}/handle`, {
+		version: done.version,
+		dismiss: "nothing",
+	});
+	const last = await on("2026-06-10");
+	const recent = await on("2026-06-11");
+	const availableThrough = "2026-06-10";
+	const preview = async (date: string) =>
+		app.inject(`/notices/handle-older?availableThrough=${date}`);
+	expect((await preview(availableThrough)).json()).toEqual({
+		fingerprint: expect.any(String),
+		count: 2,
+		firstAvailableOn: "2026-04-02",
+		lastAvailableOn: "2026-06-10",
+	});
+	expect((await preview("2026-01-01")).json()).toEqual({
+		fingerprint: expect.any(String),
+		count: 0,
+		firstAvailableOn: null,
+		lastAvailableOn: null,
+	});
+
+	const { fingerprint } = (await preview(availableThrough)).json();
+	const run = (body: Record<string, unknown>) =>
+		post("/notices/handle-older", {
+			availableThrough,
+			fingerprint,
+			dismiss: "suggestions",
+			...body,
+		});
+	const pending = async () =>
+		(await app.inject("/notices?handled=false"))
+			.json()
+			.items.map(({ id }: { id: string }) => id);
+	const before = await office.events("courts.notice_handled");
+
+	// Recente demais: precisa ser lida.
+	expect((await preview("2026-06-11")).statusCode).toBe(400);
+	expect((await run({ availableThrough: "2026-06-11" })).statusCode).toBe(400);
+	// Chegou mais uma entre conferir e confirmar.
+	const late = await on("2026-05-05");
+	expect((await run({})).statusCode).toBe(409);
+	expect(await pending()).toHaveLength(4);
+	expect(await office.events("courts.notice_handled")).toEqual(before);
+
+	const current = (await preview(availableThrough)).json();
+	expect(current.count).toBe(3);
+	const again = { fingerprint: current.fingerprint };
+	const done3 = await run(again);
+	expect(done3.statusCode).toBe(200);
+	expect(done3.json()).toEqual({ handled: 3 });
+	expect(await pending()).toEqual([recent.id]);
+	const events = (await office.events("courts.notice_handled")).slice(
+		before.length,
+	);
+	expect(
+		events
+			.map(({ payload }) => (payload as { noticeId: string }).noticeId)
+			.sort(),
+	).toEqual([first.id, last.id, late.id].sort());
+	expect(events[0]?.payload).toMatchObject({ dismiss: "suggestions" });
+	const { history, handledNote } = (
+		await app.inject(`/notices/${first.id}`)
+	).json();
+	expect(history).toMatchObject([
+		{ action: "handled", dismiss: "suggestions" },
+	]);
+	expect(handledNote).toContain("10/06/2026");
+	expect((await run(again)).statusCode).toBe(409);
+	const audits = (await office.events("audit.entry_recorded")).flatMap(
+		({ payload }) => {
+			const { action, summary } = payload as {
+				action: string;
+				summary: string;
+			};
+			return action === "notice.older_handled" ? [summary] : [];
+		},
+	);
+	expect(audits).toEqual([expect.stringMatching(/^3 .*10\/06\/2026/)]);
+});
+
+test("marcar as antigas recusa troca com a mesma quantidade e publicação alterada no meio", async () => {
+	office.addCase();
+	const item = djenItem({ data_disponibilizacao: "2026-06-01" });
+	office.courts.items = [item];
+	await office.sync();
+	const first = await register({ availableOn: "2026-05-05" });
+	const availableThrough = "2026-06-01";
+	const preview = async () =>
+		(
+			await app.inject(
+				`/notices/handle-older?availableThrough=${availableThrough}`,
+			)
+		).json();
+	const run = (fingerprint: string) =>
+		post("/notices/handle-older", {
+			availableThrough,
+			fingerprint,
+			dismiss: "nothing",
+		});
+
+	// Uma sai e outra entra: a quantidade é a mesma.
+	const swapped = await preview();
+	await post(`/notices/${first.id}/handle`, {
+		version: first.version,
+		dismiss: "nothing",
+	});
+	await register({ availableOn: "2026-05-06", text: "Outra publicação." });
+	expect((await preview()).count).toBe(swapped.count);
+	expect((await run(swapped.fingerprint)).statusCode).toBe(409);
+
+	// O tribunal altera uma delas.
+	const rectified = await preview();
+	item.texto = "Texto alterado pelo tribunal.";
+	office.clock.advanceHours(25);
+	await office.sync();
+	expect((await preview()).count).toBe(rectified.count);
+	expect((await run(rectified.fingerprint)).statusCode).toBe(409);
+	expect(await office.events("courts.notice_handled")).toHaveLength(1);
+
+	const response = await run((await preview()).fingerprint);
+	expect(response.json()).toEqual({ handled: 2 });
 });
 
 test("dúvida sobre de quem é a publicação aparece na tela e para o agente, até ter caso", async () => {
@@ -472,4 +631,18 @@ test("dúvida sobre de quem é a publicação aparece na tela e para o agente, a
 	});
 	expect((await list()).ownershipDoubtful).toBe(false);
 	expect(await readByAgent()).toMatchObject({ ownershipDoubtful: false });
+});
+
+test("a trilha diz de que processo é a publicação", async () => {
+	const { id, version } = await register();
+	await post(`/notices/${id}/handle`, { version, dismiss: "nothing" });
+	await register({ cnjNumber: null, text: "Publicação sem número." });
+	const entries = await office.events("audit.entry_recorded");
+	expect(
+		entries.map(({ payload }) => (payload as { summary: string }).summary),
+	).toEqual([
+		"Publicação do processo 0000002-00.2026.5.03.0002 (TRT3) foi cadastrada à mão.",
+		"Publicação do processo 0000002-00.2026.5.03.0002 (TRT3) foi marcada como tratada.",
+		"Publicação do TRT3 foi cadastrada à mão.",
+	]);
 });

@@ -43,6 +43,10 @@ export const SUBJECT_TYPES = [
 	"document",
 	"proceeding",
 	"system",
+	/** Aviso único de publicações que já chegaram antigas; o id é a primeira chegada que ele conta. */
+	"old_notices",
+	/** Lembrete único das publicações sem prazo claro; o estado diz quais ele lembrou. */
+	"readings",
 ] as const;
 
 export const DELIVERY_STATUS = [
@@ -75,8 +79,8 @@ export const notifications = notificationsSchema.table(
 		subjectType: text("subject_type", { enum: SUBJECT_TYPES }).notNull(),
 		subjectId: text("subject_id").notNull(),
 		/**
-		 * Vencimento ou início de que o aviso fala; se mudou, o aviso não vale mais. Em publicação e documento,
-		 * a hora do fato avisado.
+		 * Vencimento (com a data mais cedo antes, se houver duas) ou início de que o aviso fala; se mudou, o
+		 * aviso não vale mais. Em publicação e documento, a hora do fato avisado.
 		 */
 		subjectState: text("subject_state"),
 		/** O aviso é sobre algo que ainda vai acontecer: antes de enviar, confere se continua valendo. */
@@ -117,6 +121,32 @@ export const closures = notificationsSchema.table(
 	},
 	(table) => [
 		unique("closures_subject_uq").on(
+			table.tenantId,
+			table.subjectType,
+			table.subjectId,
+		),
+	],
+);
+
+/**
+ * Publicação que chegou antiga e espera leitura, ou prazo achado numa delas e ainda não conferido. Sai daqui
+ * quando uma pessoa resolve. É o que o aviso agrupado conta.
+ */
+export const oldArrivals = notificationsSchema.table(
+	"old_arrivals",
+	{
+		id: idColumn(),
+		tenantId: tenantIdColumn(),
+		subjectType: text("subject_type", {
+			enum: ["notice", "deadline"],
+		}).notNull(),
+		subjectId: uuid("subject_id").notNull(),
+		availableOn: date("available_on", { mode: "string" }).notNull(),
+		arrivedOn: date("arrived_on", { mode: "string" }).notNull(),
+		...timestamps(),
+	},
+	(table) => [
+		unique("old_arrivals_subject_uq").on(
 			table.tenantId,
 			table.subjectType,
 			table.subjectId,

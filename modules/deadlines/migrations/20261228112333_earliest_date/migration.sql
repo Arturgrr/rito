@@ -1,0 +1,11 @@
+ALTER TABLE "deadlines"."deadlines" ADD COLUMN "title_set_by_person" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "deadlines"."deadlines" ADD COLUMN "date_settled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "deadlines"."deadlines" ADD COLUMN "earliest_on" date GENERATED ALWAYS AS (case when "deadlines"."deadlines"."status" = 'proposed' and not "deadlines"."deadlines"."date_settled" then least("deadlines"."deadlines"."due_on", make_date(substr(("deadlines"."deadlines"."calculation" #>> '{result,dueOn}'), 1, 4)::int, substr(("deadlines"."deadlines"."calculation" #>> '{result,dueOn}'), 6, 2)::int, substr(("deadlines"."deadlines"."calculation" #>> '{result,dueOn}'), 9, 2)::int), make_date(substr(("deadlines"."deadlines"."calculation" #>> '{result,alternative,dueOn}'), 1, 4)::int, substr(("deadlines"."deadlines"."calculation" #>> '{result,alternative,dueOn}'), 6, 2)::int, substr(("deadlines"."deadlines"."calculation" #>> '{result,alternative,dueOn}'), 9, 2)::int)) else "deadlines"."deadlines"."due_on" end) STORED;--> statement-breakpoint
+ALTER TABLE "deadlines"."deadlines" ADD COLUMN "needs_reading" boolean GENERATED ALWAYS AS ("deadlines"."deadlines"."status" = 'proposed' and not "deadlines"."deadlines"."date_settled" and coalesce("deadlines"."deadlines"."calculation" #>> '{term,kind}' = 'provisional', false)) STORED;--> statement-breakpoint
+ALTER TABLE "deadlines"."deadlines" ADD COLUMN "court_code" text;--> statement-breakpoint
+ALTER TABLE "deadlines"."deadlines" ADD COLUMN "notice_available_on" date;--> statement-breakpoint
+ALTER TABLE "deadlines"."notice_states" ADD COLUMN "handled_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "deadlines"."notice_states" ADD COLUMN "handled_by" jsonb;--> statement-breakpoint
+ALTER TABLE "deadlines"."notice_states" ADD COLUMN "handled_dismiss" text;--> statement-breakpoint
+DROP INDEX "deadlines"."deadlines_due_idx";--> statement-breakpoint
+CREATE INDEX "deadlines_due_idx" ON "deadlines"."deadlines" ("tenant_id","status","earliest_on");

@@ -20,7 +20,7 @@ import {
 } from "drizzle-orm";
 import {
 	type AutomaticSource,
-	type problemKind,
+	type ProblemKind,
 	syncCursors,
 	syncProblems,
 	syncRuns,
@@ -29,7 +29,12 @@ import type { Clock } from "./clock.ts";
 import { datajudIndex } from "./court-codes.ts";
 import type { NoticeStore } from "./notice-store.ts";
 import { oabKey } from "./oab.ts";
-import { isExpectedFailure, isOutage, SourcePaused } from "./source-error.ts";
+import {
+	isExpectedFailure,
+	isOutage,
+	type SourceError,
+	SourcePaused,
+} from "./source-error.ts";
 import { type Cursor, scheduleOf } from "./sync-status.ts";
 import type { ItemToCheck } from "./unreadable.ts";
 
@@ -41,6 +46,16 @@ const FIRST_RETRY_MS = 15 * 60_000;
 const MAX_RETRY_MS = 2 * 3_600_000;
 /** Espera de quem nem chegou a ser consultado porque a fonte estava em pausa. */
 const POSTPONE_MS = 10 * 60_000;
+
+/** Um dia que falha para muitos alvos é pedido de novo por um deles de cada vez, com este intervalo. */
+const STUCK_RETRY_MS = 3 * 3_600_000;
+
+/** O que uma consulta conseguiu. */
+export interface SyncResult {
+	added: number;
+	/** Leu tudo, menos uns dias que o tribunal não entrega. Não é falha a repetir com pressa, mas não está em dia. */
+	incomplete: { error: SourceError; retrySoon: boolean } | null;
+}
 
 export interface Target {
 	source: AutomaticSource;
@@ -259,29 +274,55 @@ export function createSyncCursors(input: {
 		async track(
 			ctx: RequestContext,
 			claimed: { cursor: Cursor; runId: string; startedAt: Date },
-			work: () => Promise<number>,
+			work: () => Promise<SyncResult>,
 		): Promise<void> {
 			const { cursor, runId, startedAt } = claimed;
 			try {
-				const added = await work();
+				const { added, incomplete } = await work();
+				if (incomplete) {
+					logger.warn(
+						{
+							err: incomplete.error,
+							source: cursor.source,
+							cursorId: cursor.id,
+						},
+						"court sync incomplete",
+					);
+				}
+				const nextAttemptAt = new Date(
+					startedAt.getTime() +
+						(incomplete?.retrySoon
+							? FIRST_RETRY_MS
+							: scheduleOf(cursor).everyMs),
+				);
 				await db.run(ctx, async ({ tx }) => {
 					await tx
 						.update(syncCursors)
 						.set({
-							lastSuccessAt: startedAt,
-							failingSince: null,
+							...(incomplete
+								? {
+										failingSince: failingSince(startedAt),
+										lastError: incomplete.error.message,
+									}
+								: {
+										lastSuccessAt: startedAt,
+										failingSince: null,
+										lastError: null,
+									}),
 							failures: 0,
 							outage: false,
-							lastError: null,
 							leaseUntil: null,
-							nextAttemptAt: new Date(
-								startedAt.getTime() + scheduleOf(cursor).everyMs,
-							),
+							nextAttemptAt,
 						})
 						.where(eq(syncCursors.id, cursor.id));
 					await tx
 						.update(syncRuns)
-						.set({ outcome: "succeeded", finishedAt: clock.now(), added })
+						.set({
+							outcome: incomplete ? "failed" : "succeeded",
+							finishedAt: clock.now(),
+							added,
+							error: incomplete?.error.message ?? null,
+						})
 						.where(eq(syncRuns.id, runId));
 				});
 			} catch (error) {
@@ -322,7 +363,7 @@ export function createSyncCursors(input: {
 					await tx
 						.update(syncCursors)
 						.set({
-							failingSince: sql`coalesce(${syncCursors.failingSince}, ${startedAt.toISOString()}::timestamptz)`,
+							failingSince: failingSince(startedAt),
 							failures: sql`${syncCursors.failures} + 1`,
 							outage: isOutage(error),
 							lastError: message,
@@ -339,16 +380,21 @@ export function createSyncCursors(input: {
 			}
 		},
 
-		/** Marca um período lido por inteiro, depois de gravado. Nunca volta atrás. */
+		/**
+		 * Marca um período como lido, depois de gravado. Os dias que ficaram de fora vão na mesma gravação, para
+		 * nunca haver dia pulado sem registro.
+		 */
 		async advance(
 			ctx: RequestContext,
 			cursorId: string,
 			window: { from: CivilDate; to: CivilDate },
+			stuckDays: readonly CivilDate[],
 		) {
 			await db.run(ctx, ({ tx }) =>
 				tx
 					.update(syncCursors)
 					.set({
+						stuckDays: [...stuckDays],
 						// `least` e `greatest` do PostgreSQL ignoram nulo.
 						coveredFrom: sql`least(${syncCursors.coveredFrom}, ${window.from}::date)`,
 						coveredThrough: sql`greatest(${syncCursors.coveredThrough}, ${window.to}::date)`,
@@ -357,22 +403,66 @@ export function createSyncCursors(input: {
 			);
 		},
 
+		/** `tried`: todos eles foram pedidos ao tribunal agora. */
+		async saveStuckDays(
+			ctx: RequestContext,
+			cursorId: string,
+			stuckDays: readonly CivilDate[],
+			tried: boolean,
+		) {
+			await db.run(ctx, ({ tx }) =>
+				tx
+					.update(syncCursors)
+					.set({
+						stuckDays: [...stuckDays],
+						...(tried ? { stuckTriedAt: clock.now() } : {}),
+					})
+					.where(eq(syncCursors.id, cursorId)),
+			);
+		},
+
 		/**
-		 * Guarda o que uma pessoa precisa conferir e encerra o que voltou a ser lido. O que já foi conferido só
-		 * reabre se o conteúdo mudar. Devolve quantos destes itens continuam abertos.
+		 * Dias que a mesma fonte não entrega para outros alvos: os primeiros suspeitos quando este falha. Em
+		 * `recent`, os que falharam para algum deles há pouco: pedir de novo só repetiria a resposta.
+		 */
+		async stuckElsewhere(ctx: RequestContext, cursor: Cursor) {
+			const rows = await db.run(ctx, ({ tx }) =>
+				tx
+					.select({
+						days: syncCursors.stuckDays,
+						triedAt: syncCursors.stuckTriedAt,
+					})
+					.from(syncCursors)
+					.where(
+						and(
+							eq(syncCursors.active, true),
+							eq(syncCursors.source, cursor.source),
+							ne(syncCursors.id, cursor.id),
+							sql`${syncCursors.stuckDays} <> '{}'`,
+						),
+					),
+			);
+			const limit = clock.now().getTime() - STUCK_RETRY_MS;
+			const recent = rows.filter(
+				({ triedAt }) => triedAt !== null && triedAt.getTime() > limit,
+			);
+			return {
+				all: new Set(rows.flatMap(({ days }) => days)),
+				recent: new Set(recent.flatMap(({ days }) => days)),
+			};
+		},
+
+		/**
+		 * Guarda o que uma pessoa precisa conferir. O que já foi conferido só reabre se o conteúdo mudar. Devolve
+		 * quantos destes itens continuam abertos.
 		 */
 		async recordProblems(
 			ctx: RequestContext,
-			uow: UnitOfWork,
+			{ tx }: UnitOfWork,
 			source: AutomaticSource,
-			found: {
-				kind: (typeof problemKind)[number];
-				items: readonly ItemToCheck[];
-				readable: readonly string[];
-			},
+			kind: ProblemKind,
+			items: readonly ItemToCheck[],
 		): Promise<number> {
-			const { tx } = uow;
-			const { kind, items, readable } = found;
 			const now = clock.now();
 			let open = 0;
 			for (const item of items) {
@@ -409,44 +499,37 @@ export function createSyncCursors(input: {
 					.from(syncProblems)
 					.where(
 						and(
-							eq(syncProblems.source, source),
-							eq(syncProblems.kind, kind),
-							eq(syncProblems.externalKey, item.externalKey),
+							ofKind(source, kind, [item.externalKey]),
 							isNull(syncProblems.resolvedAt),
 						),
 					);
 				if (row) open += 1;
 			}
-			if (readable.length > 0) {
-				await tx
-					.update(syncProblems)
-					.set({ resolvedAt: now })
-					.where(
-						and(
-							eq(syncProblems.source, source),
-							eq(syncProblems.kind, "unreadable"),
-							isNull(syncProblems.resolvedAt),
-							inArray(syncProblems.externalKey, [...readable]),
-						),
-					);
-			}
-			const present = [
-				...readable,
-				...(kind === "unreadable" ? items.map((item) => item.externalKey) : []),
-			];
-			if (present.length > 0) {
-				// A que tinha sumido voltou. Se sumir de novo, é outra pendência.
-				await tx
-					.delete(syncProblems)
-					.where(
-						and(
-							eq(syncProblems.source, source),
-							eq(syncProblems.kind, "missing"),
-							inArray(syncProblems.externalKey, present),
-						),
-					);
-			}
 			return open;
+		},
+
+		/** O motivo da pendência acabou. */
+		async closeProblems(
+			{ tx }: UnitOfWork,
+			source: AutomaticSource,
+			kind: ProblemKind,
+			externalKeys: readonly string[],
+		): Promise<void> {
+			if (externalKeys.length === 0) return;
+			if (kind === "missing") {
+				// A que tinha sumido voltou. Se sumir de novo, é outra pendência.
+				await tx.delete(syncProblems).where(ofKind(source, kind, externalKeys));
+				return;
+			}
+			await tx
+				.update(syncProblems)
+				.set({ resolvedAt: clock.now() })
+				.where(
+					and(
+						ofKind(source, kind, externalKeys),
+						isNull(syncProblems.resolvedAt),
+					),
+				);
 		},
 
 		async pruneRuns(ctx: RequestContext) {
@@ -457,6 +540,20 @@ export function createSyncCursors(input: {
 		},
 	};
 }
+
+const ofKind = (
+	source: AutomaticSource,
+	kind: ProblemKind,
+	externalKeys: readonly string[],
+) =>
+	and(
+		eq(syncProblems.source, source),
+		eq(syncProblems.kind, kind),
+		inArray(syncProblems.externalKey, [...externalKeys]),
+	);
+
+const failingSince = (startedAt: Date) =>
+	sql`coalesce(${syncCursors.failingSince}, ${startedAt.toISOString()}::timestamptz)`;
 
 function claimable(now: Date, force: boolean) {
 	return and(

@@ -17,7 +17,7 @@ export class SourceError extends Error {
 		options: ErrorOptions & {
 			retryable?: boolean;
 			outage?: boolean;
-			httpStatus?: number;
+			httpStatus?: number | undefined;
 		} = {},
 	) {
 		super(message, options);

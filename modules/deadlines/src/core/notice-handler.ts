@@ -1,6 +1,7 @@
 import {
 	type CasesApi,
 	noticeChanged,
+	noticeHandled,
 	noticeLinked,
 	noticeReceived,
 	proceedingRegistered,
@@ -24,6 +25,7 @@ import {
 	markSecret,
 	updateNotice,
 } from "./notice-changes.ts";
+import { dismissHandled, recordHandled } from "./notice-handled.ts";
 import { readProposals } from "./notice-proposals.ts";
 
 export function noticeSubscriptions(input: {
@@ -101,6 +103,7 @@ export function noticeSubscriptions(input: {
 					});
 				}
 			});
+			await dismissHandled(db, ctx, notice.noticeId);
 			await recheck(ctx, notice.noticeId, found);
 		}),
 
@@ -117,7 +120,24 @@ export function noticeSubscriptions(input: {
 					found,
 				}),
 			);
+			await dismissHandled(db, ctx, notice.noticeId);
 			await recheck(ctx, notice.noticeId, found);
+		}),
+
+		subscribe(noticeHandled, "follow-notice-handled", async (ctx, event) => {
+			const { actor } = event;
+			if (actor.kind !== "user") {
+				logger.warn({ eventId: event.id }, "notice handled by non-person");
+				return;
+			}
+			await db.runOnce(ctx, event, "follow-notice-handled", (uow) =>
+				recordHandled(ctx, uow, {
+					...event.payload,
+					at: new Date(event.occurredAt),
+					by: actor,
+				}),
+			);
+			await dismissHandled(db, ctx, event.payload.noticeId);
 		}),
 
 		// Liga a publicação que chegou antes do cadastro do processo, e acompanha o processo que uma pessoa

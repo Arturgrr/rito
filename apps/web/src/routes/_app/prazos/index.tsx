@@ -83,17 +83,23 @@ function Pending() {
 						<Section title="Vencidos" items={groups.overdue} today={today} />
 						<Section title="Vencem hoje" items={groups.today} today={today} />
 						<Section
-							title="Faltam confirmar"
-							description="Sugestões do Rito ou da IA. Confira cada uma antes de confirmar."
-							items={groups.toConfirm}
-							today={today}
-						/>
-						<Section
 							title="Próximos 7 dias"
 							items={groups.week}
 							today={today}
 						/>
+						<Section
+							title="Outras sugestões para confirmar"
+							description="Sugestões do Rito ou da IA que só vencem depois."
+							items={groups.toConfirm}
+							today={today}
+						/>
 						<Section title="Depois" items={groups.later} today={today} />
+						<Section
+							title="Publicações para ler"
+							description="O Rito não achou um prazo claro nelas. Leia e decida se há algo a cumprir."
+							items={groups.readings}
+							today={today}
+						/>
 					</div>
 				);
 			}}

@@ -32,6 +32,7 @@ import {
 	renderEmail,
 } from "./email.ts";
 import { paths } from "./links.ts";
+import { waitingOldNotices } from "./old-arrivals.ts";
 import { loadChannels } from "./preferences.ts";
 import type { PushSender } from "./push.ts";
 import { endOfDay, plural } from "./text.ts";
@@ -260,8 +261,8 @@ export function createDeliveryService(input: {
 		on: CivilDate,
 	): Promise<Outcome> {
 		// Há no máximo um aviso não lido por processo.
-		const movements = await db.run(ctx, ({ tx }) =>
-			tx.$count(
+		const own = await db.run(ctx, async ({ tx }) => ({
+			movements: await tx.$count(
 				notifications,
 				and(
 					eq(notifications.userId, member.userId),
@@ -270,10 +271,11 @@ export function createDeliveryService(input: {
 					isNull(notifications.readAt),
 				),
 			),
-		);
+			oldNotices: await waitingOldNotices(tx),
+		}));
 		const digest = composeDigest({
 			...(await gatherDigest(deps, ctx, { on, now: now(), logger })),
-			movements,
+			...own,
 		});
 		if (digest.quiet && isWeekend(on)) return "cancelled";
 		return mail(member.email, batchId, renderEmail({ ...digest, publicUrl }));

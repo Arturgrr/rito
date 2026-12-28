@@ -4,6 +4,7 @@
  */
 export const paths = {
 	home: "/hoje",
+	deadlines: "/prazos",
 	deadline: (id: string) => `/prazos?id=${id}`,
 	appointment: (id: string) => `/agenda?id=${id}`,
 	notice: (id: string) => `/publicacoes?id=${id}`,

@@ -1,10 +1,11 @@
-import { addDays } from "@rito/module-kit";
+import { addDays, type CivilDate } from "@rito/module-kit";
 import type { StoredCalculation, StoredTerm } from "../persistence/schema.ts";
 import {
 	type CalculationInput,
 	calculate,
 	type OfficeClosure,
 } from "./calculate.ts";
+import type { DeadlineRow } from "./deadline-changes.ts";
 import { formatDate } from "./text.ts";
 
 export interface TermContext {
@@ -51,10 +52,124 @@ export function recalculate(
 	calculation: StoredCalculation,
 	closures: readonly OfficeClosure[],
 ): StoredCalculation {
-	const { input, term, criminalCase = false } = calculation;
-	return term
-		? computeTerm(term, { criminalCase, closures })
+	const { input, term, criminalCase = false, countingOpen } = calculation;
+	if (term) return computeTerm(term, { criminalCase, closures });
+	return countingOpen
+		? calculateUnsure(input, closures)
 		: { input, result: calculate(input, closures) };
+}
+
+/** Ainda não se sabe se os dias são úteis ou corridos? Vale mesmo quando as duas contas dão a mesma data. */
+export function hasOpenCounting(calculation: StoredCalculation): boolean {
+	const { input, result, term, countingOpen = false } = calculation;
+	return (
+		countingOpen ||
+		(result.alternative !== null &&
+			result.alternative.counting !== input.counting) ||
+		(term?.kind === "days" &&
+			(term.counting === null || term.counting === "both"))
+	);
+}
+
+/** Conta de uma pessoa que não disse ter conferido se os dias são úteis ou corridos: mostra as duas datas. */
+export function calculateUnsure(
+	input: StoredCalculation["input"],
+	closures: readonly OfficeClosure[],
+): StoredCalculation {
+	const result = calculate(input, closures);
+	const [counting, name, otherName] =
+		input.counting === "business_days"
+			? (["calendar_days", "úteis", "corridos"] as const)
+			: (["business_days", "corridos", "úteis"] as const);
+	// O recesso informado era da contagem escolhida; na outra vale a regra dela.
+	const other = calculate({ ...input, counting, recess: undefined }, closures);
+	const [alternative = null] = [
+		{
+			dueOn: other.dueOn,
+			counting,
+			recess:
+				counting === "business_days"
+					? ("suspends" as const)
+					: ("runs" as const),
+		},
+		result.alternative,
+		other.alternative,
+	]
+		.filter((item) => item !== null && item.dueOn !== result.dueOn)
+		.toSorted((a, b) => ((a?.dueOn ?? "") < (b?.dueOn ?? "") ? -1 : 1));
+	return {
+		input,
+		countingOpen: true,
+		result: {
+			...result,
+			alternative,
+			warnings: [
+				`Ninguém confirmou se os dias são úteis ou corridos. Contei em dias ${name}; em dias ${otherName}, vence em ${formatDate(other.dueOn)}.`,
+				...result.warnings,
+			],
+		},
+	};
+}
+
+type Dated = Pick<
+	DeadlineRow,
+	"dueOn" | "calculation" | "dateSettled" | "confirmedByUserId"
+>;
+
+/** A pessoa trocou a data provisória: a conta dela não explica mais nada. */
+export const isReplaced = (row: Dated): boolean =>
+	row.dateSettled && row.calculation?.term?.kind === "provisional";
+
+/** Com os feriados de agora, o prazo pode vencer antes do que estava guardado? */
+export function earlierNow(
+	row: Dated,
+	closures: readonly OfficeClosure[],
+): { calculation: StoredCalculation; dueOn: CivilDate } | null {
+	if (!row.calculation || isReplaced(row)) return null;
+	const inDoubt = !row.dateSettled && row.confirmedByUserId === null;
+	const earliest = ({ result }: StoredCalculation) =>
+		inDoubt && result.alternative && result.alternative.dueOn < result.dueOn
+			? result.alternative.dueOn
+			: result.dueOn;
+	const calculation = recalculate(row.calculation, closures);
+	const dueOn = earliest(calculation);
+	return dueOn < earliest(row.calculation) && dueOn < row.dueOn
+		? { calculation, dueOn }
+		: null;
+}
+
+/**
+ * "Contestação: 15 dias úteis" vira "Contestação: 15 dias corridos" quando a conta muda, e "até 10/03/2027"
+ * segue a data. Título escrito por uma pessoa fica.
+ */
+export function retitle(
+	row: Pick<
+		DeadlineRow,
+		"title" | "titleSetByPerson" | "dueOn" | "calculation"
+	>,
+	next: { dueOn: CivilDate; calculation: StoredCalculation | null },
+): string {
+	const { title, calculation } = row;
+	const { calculation: computed } = next;
+	if (row.titleSetByPerson || computed?.term?.kind === "provisional") {
+		return title;
+	}
+	const swap = (from: string, to: string) =>
+		title.endsWith(`: ${from}`) ? `${title.slice(0, -from.length)}${to}` : null;
+	const written = `até ${formatDate(row.dueOn)}`;
+	if (!computed) {
+		return swap(written, `até ${formatDate(next.dueOn)}`) ?? title;
+	}
+	const label = termLabel(computed);
+	if (calculation?.term?.kind === "provisional") {
+		const act = /^Conferir prazo: (.+)$/.exec(title)?.[1] ?? "Prazo";
+		return `${act}: ${label}`;
+	}
+	return (
+		(calculation && swap(termLabel(calculation), label)) ??
+		swap(written, label) ??
+		title
+	);
 }
 
 /** "15 dias úteis", "48 horas" */

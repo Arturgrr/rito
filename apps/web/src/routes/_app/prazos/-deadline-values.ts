@@ -10,7 +10,8 @@ export const calculationFields = z.object({
 	basis: z.enum(["availableOn", "publishedOn"]),
 	baseOn: z.string(),
 	days: z.string(),
-	counting: z.enum(["business_days", "calendar_days"]),
+	/** Vazio: há dúvida, e a pessoa precisa responder. */
+	counting: z.enum(["", "business_days", "calendar_days"]),
 	doubled: z.boolean(),
 	recess: z.enum(["auto", "suspends", "runs"]),
 	locality: z.string(),
@@ -44,6 +45,11 @@ export const deadlineFields = calculationFields
 		if (values.mode === "calculate") {
 			check("court", values.court !== null, "Escolha o tribunal.");
 			check("baseOn", date.safeParse(values.baseOn).success, dateMessage);
+			check(
+				"counting",
+				values.counting !== "",
+				"Escolha se os dias são úteis ou corridos.",
+			);
 			check("days", readDays(values.days) !== null, "Digite de 1 a 3650.");
 			check(
 				"locality",
@@ -79,6 +85,7 @@ export function toCalculationInput(
 	if (
 		!values.court ||
 		days === null ||
+		values.counting === "" ||
 		!date.safeParse(values.baseOn).success ||
 		locality.length === 1
 	) {
@@ -131,6 +138,8 @@ export interface DeadlinePayload {
 	/** Ausente se a data não muda. */
 	dueOn?: string;
 	calculation?: CalculationInput;
+	/** Só ao alterar: a pessoa mesma escolheu úteis ou corridos. */
+	countingConfirmed?: true;
 }
 
 /** Só o que a pessoa mudou: o resto pode ter sido alterado por outra enquanto o formulário estava aberto. */

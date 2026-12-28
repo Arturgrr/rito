@@ -6,7 +6,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import { type ReactNode, useEffect } from "react";
 import { DAILY, OFFICE, SETTINGS } from "@/components/shell/navigation.ts";
-import { ApiError, errorMessage } from "@/lib/api.ts";
+import { ApiError, errorMessage, isSignedOut } from "@/lib/api.ts";
 import { pageBeyondEnd } from "@/lib/page-beyond-end.ts";
 
 /**
@@ -58,15 +58,20 @@ export function QueryView<Data>({
 					title="Estes dados podem estar desatualizados"
 					className="mb-4"
 				>
-					<p>{errorMessage(query.error)}</p>
-					<Button
-						variant="outline"
-						size="sm"
-						pending={query.isFetching}
-						onClick={() => void query.refetch()}
-					>
-						Tentar de novo
-					</Button>
+					{/* Sessão vencida: quem diz o que fazer é `SessionExpired`. */}
+					{!isSignedOut(query.error) && (
+						<>
+							<p>{errorMessage(query.error)}</p>
+							<Button
+								variant="outline"
+								size="sm"
+								pending={query.isFetching}
+								onClick={() => void query.refetch()}
+							>
+								Tentar de novo
+							</Button>
+						</>
+					)}
 				</Notice>
 			)}
 			{children(query.data)}

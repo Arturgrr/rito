@@ -124,7 +124,7 @@ function Clients() {
 														to="/clientes/$id"
 														params={{ id: client.id }}
 														// A linha inteira é clicável, com um link só para leitor de tela.
-														className="text-primary focus-visible:after:ring-ring/50 font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3"
+														className="text-primary focus-visible:after:ring-ring font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3"
 													>
 														{client.name}
 													</Link>

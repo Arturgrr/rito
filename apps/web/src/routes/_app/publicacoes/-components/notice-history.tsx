@@ -16,6 +16,13 @@ const ACTIONS: Record<Entry["action"], string> = {
 	reactivated: "O tribunal reativou a publicação",
 };
 
+const DISMISSED = {
+	nothing: null,
+	readings: "Os lembretes de leitura foram dispensados junto.",
+	suggestions:
+		"Os lembretes de leitura e as sugestões de prazo foram dispensados junto.",
+} as const;
+
 /** O que o tribunal mudou aparece antes, com o texto antigo; o que o escritório fez, também. */
 export function NoticeHistory({ history }: { history: readonly Entry[] }) {
 	const actorName = useActorName();
@@ -32,6 +39,9 @@ export function NoticeHistory({ history }: { history: readonly Entry[] }) {
 						</p>
 						{entry.note && (
 							<p className="wrap-anywhere whitespace-pre-wrap">{entry.note}</p>
+						)}
+						{entry.dismiss && DISMISSED[entry.dismiss] && (
+							<p>{DISMISSED[entry.dismiss]}</p>
 						)}
 						{entry.previous && <Previous previous={entry.previous} />}
 					</li>

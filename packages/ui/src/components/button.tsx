@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Loader2Icon } from "lucide-react";
 
 const buttonVariants = cva(
-	"focus-visible:ring-ring/50 inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 data-disabled:pointer-events-none data-disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+	"focus-visible:ring-ring inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 data-disabled:pointer-events-none data-disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
 	{
 		variants: {
 			variant: {
@@ -23,8 +23,9 @@ const buttonVariants = cva(
 				sm: "h-9 px-3 text-sm [&_svg:not([class*='size-'])]:size-4",
 				icon: "size-11",
 				"icon-sm": "size-9",
-				/** Dentro de um texto, sem altura própria. */
-				inline: "h-auto px-0 text-[length:inherit]",
+				/** Dentro de um texto, sem altura própria. No toque, a área cresce sem empurrar o que está em volta. */
+				inline:
+					"h-auto px-0 text-[length:inherit] pointer-coarse:-my-2.5 pointer-coarse:py-2.5",
 			},
 		},
 		defaultVariants: {

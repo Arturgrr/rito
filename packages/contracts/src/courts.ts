@@ -89,10 +89,17 @@ export const noticeLinked = defineEvent(
 	}),
 );
 
-/** Uma pessoa marcou a publicação como tratada. */
+/**
+ * Uma pessoa marcou a publicação como tratada e decidiu, na mesma confirmação, o que fazer com o que ninguém
+ * confirmou: nada, dispensar só o item "Analisar publicação", ou dispensar toda sugestão (o que ela já tinha
+ * resolvido antes de usar o Rito). Prazo confirmado nunca muda por aqui.
+ */
 export const noticeHandled = defineEvent(
 	"courts.notice_handled",
-	z.object({ noticeId: z.uuid() }),
+	z.object({
+		noticeId: z.uuid(),
+		dismiss: z.enum(["nothing", "readings", "suggestions"]),
+	}),
 );
 
 export const syncFailing = defineEvent(

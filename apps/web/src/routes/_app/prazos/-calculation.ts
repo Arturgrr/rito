@@ -1,7 +1,6 @@
 import { addDays, monthGrid } from "@rito/ui/lib/civil-date";
-import { formatCivilDate } from "@/lib/format.ts";
 import { daysBetween } from "@/lib/relative-date.ts";
-import type { Computation, Deadline, DeadlineDetail } from "./-queries.ts";
+import type { Computation, Deadline, StoredCalculation } from "./-queries.ts";
 
 type Skipped = Computation["skipped"];
 
@@ -131,44 +130,48 @@ export function describeTerm(term: {
 	return `${total} ${unit}${term.doubled ? ` (${term.days} em dobro)` : ""}`;
 }
 
+type Rule = Pick<NonNullable<Deadline["alternative"]>, "counting" | "recess">;
+
 /**
- * A outra data possível, dita pela regra que levaria a ela. `chosen` é o vencimento do prazo. `used` é a
- * contagem dele, se conhecida: quando é a mesma, o que muda é o recesso.
+ * As duas datas possíveis, da mais cedo para a mais tarde, cada uma com a regra que leva a ela. Se a contagem
+ * das duas é a mesma, o que muda é o recesso.
  */
-export function describeAlternative(
-	{ dueOn, counting, recess }: NonNullable<Deadline["alternative"]>,
-	chosen: string,
-	used?: { counting: "business_days" | "calendar_days" } | undefined,
-): string {
-	const days = counting === "business_days" ? "dias úteis" : "dias corridos";
-	const usualRecess = counting === "business_days" ? "suspends" : "runs";
-	const aboutRecess = recess !== usualRecess || used?.counting === counting;
-	const rule = aboutRecess
-		? recess === "runs"
-			? "sem parar no recesso (20/12 a 20/01)"
-			: "parando no recesso (20/12 a 20/01)"
-		: `em ${days}`;
-	const when = dueOn < chosen ? "antes, em" : "em";
-	return `Se a contagem fosse ${rule}, venceria ${when} ${formatCivilDate(dueOn)}.`;
+export function describePossibilities(
+	{ input, result }: StoredCalculation,
+	alternative: NonNullable<Deadline["alternative"]>,
+): { dueOn: string; rule: string }[] {
+	const used: Rule = {
+		counting: input.counting,
+		recess:
+			input.recess ??
+			(input.counting === "business_days" ? "suspends" : "runs"),
+	};
+	const rule = ({ counting, recess }: Rule) =>
+		used.counting === alternative.counting
+			? recess === "suspends"
+				? "se o prazo ficar suspenso de 20/12 a 20/01"
+				: "se o prazo não ficar suspenso de 20/12 a 20/01"
+			: counting === "business_days"
+				? "se os dias forem úteis"
+				: "se os dias forem corridos";
+	return [
+		{ dueOn: result.dueOn, rule: rule(used) },
+		{ dueOn: alternative.dueOn, rule: rule(alternative) },
+	].sort((a, b) => a.dueOn.localeCompare(b.dueOn));
 }
 
-/** Por que não há conta de dias para mostrar. */
-export function explainMissingCalculation({
-	basis,
-	computedDueOn,
-	dueOn,
-}: Pick<DeadlineDetail, "basis" | "computedDueOn" | "dueOn">): string {
-	if (computedDueOn !== null && computedDueOn !== dueOn) {
-		return "Esta data foi escolhida por uma pessoa, no lugar da que o Rito tinha sugerido.";
-	}
-	switch (basis) {
-		case "hours":
-			return "O prazo é em horas. O Rito mostra o dia mais cedo em que ele pode vencer. Confira a hora exata na publicação.";
-		case "notice":
-			return "A data está escrita na publicação ou depende de um ato com data marcada. Confira no texto.";
-		case "provisional":
-			return "O Rito não achou um prazo claro. Esta é a data mais cedo possível, só para nada passar em branco. Leia a publicação e, se o prazo for outro, altere a data.";
-		default:
-			return "A data deste prazo não veio de uma conta.";
-	}
-}
+const NO_CALCULATION: Record<
+	Exclude<Deadline["basis"], "calculated">,
+	string
+> = {
+	provisional:
+		"A data é provisória: o primeiro dia útil depois da publicação, só para ela não passar em branco. Leia a publicação e, se houver prazo, altere a data.",
+	hours:
+		"O prazo é em horas, contadas desde a intimação. O Rito mostra o dia mais cedo; confira a hora na publicação.",
+	notice: "A data está escrita na publicação. O Rito não fez conta.",
+	typed: "A data deste prazo foi digitada, não veio de uma conta.",
+};
+
+/** De onde veio a data quando não há conta de dias para mostrar. */
+export const explainMissingCalculation = (basis: Deadline["basis"]) =>
+	basis === "calculated" ? null : NO_CALCULATION[basis];

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
 	countingCalendar,
-	describeAlternative,
+	describePossibilities,
 	describeTerm,
 	explainMissingCalculation,
 	groupSkipped,
 } from "./-calculation.ts";
-import type { Computation } from "./-queries.ts";
+import type { Computation, StoredCalculation } from "./-queries.ts";
 
 const day = (date: string, reason: string) => ({ date, reason });
 
@@ -96,42 +96,71 @@ test.each([
 	expect(describeTerm(term)).toBe(text);
 });
 
-describe("a outra data possível", () => {
-	const dueOn = "2027-01-20";
-	test("diz a contagem que levaria a ela", () => {
+describe("as duas datas possíveis", () => {
+	const calculation = (
+		counting: "business_days" | "calendar_days",
+		dueOn: string,
+	): StoredCalculation => ({
+		input: {
+			courtCode: "TJMG",
+			availableOn: "2026-12-10",
+			publishedOn: null,
+			days: 8,
+			counting,
+			doubled: false,
+			recess: null,
+			locality: null,
+		},
+		result: {
+			publishedOn: "2026-12-11",
+			startsOn: "2026-12-14",
+			dueOn,
+			skipped: [],
+			warnings: [],
+			officialCalendar: true,
+			alternative: null,
+		},
+	});
+
+	test("cada data vem com a contagem que leva a ela, a mais cedo primeiro", () => {
 		expect(
-			describeAlternative(
-				{ dueOn, counting: "calendar_days", recess: "runs" },
-				"2027-02-11",
-				{ counting: "business_days" },
-			),
-		).toBe(
-			"Se a contagem fosse em dias corridos, venceria antes, em 20/01/2027.",
-		);
+			describePossibilities(calculation("business_days", "2027-01-27"), {
+				dueOn: "2026-12-21",
+				counting: "calendar_days",
+				recess: "runs",
+			}),
+		).toEqual([
+			{ dueOn: "2026-12-21", rule: "se os dias forem corridos" },
+			{ dueOn: "2027-01-27", rule: "se os dias forem úteis" },
+		]);
 	});
 
 	test("se a contagem é a mesma, o que muda é o recesso", () => {
-		const text = (recess: "runs" | "suspends") =>
-			describeAlternative(
-				{ dueOn, counting: "business_days", recess },
-				"2027-01-10",
-				{ counting: "business_days" },
-			);
-		expect(text("runs")).toContain("sem parar no recesso");
-		expect(text("suspends")).toContain("fosse parando no recesso");
+		expect(
+			describePossibilities(calculation("business_days", "2027-01-27"), {
+				dueOn: "2026-12-23",
+				counting: "business_days",
+				recess: "runs",
+			}),
+		).toEqual([
+			{
+				dueOn: "2026-12-23",
+				rule: "se o prazo não ficar suspenso de 20/12 a 20/01",
+			},
+			{
+				dueOn: "2027-01-27",
+				rule: "se o prazo ficar suspenso de 20/12 a 20/01",
+			},
+		]);
 	});
 });
 
 test("prazo sem conta de dias explica de onde veio a data", () => {
-	const explain = (
-		basis: Parameters<typeof explainMissingCalculation>[0]["basis"],
-		computedDueOn: string | null = "2027-01-05",
-	) => explainMissingCalculation({ basis, computedDueOn, dueOn: "2027-01-05" });
-	expect(explain("provisional")).toContain("mais cedo possível");
-	expect(explain("hours")).toContain("em horas");
-	expect(explain("notice")).toContain("escrita na publicação");
-	expect(explain("typed", null)).toContain("não veio de uma conta");
-	expect(explain("provisional", "2027-01-04")).toContain(
-		"escolhida por uma pessoa",
+	expect(explainMissingCalculation("provisional")).toContain("provisória");
+	expect(explainMissingCalculation("hours")).toContain("em horas");
+	expect(explainMissingCalculation("notice")).toContain(
+		"escrita na publicação",
 	);
+	expect(explainMissingCalculation("typed")).toContain("digitada");
+	expect(explainMissingCalculation("calculated")).toBeNull();
 });

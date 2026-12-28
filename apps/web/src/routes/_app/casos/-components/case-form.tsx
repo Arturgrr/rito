@@ -8,10 +8,12 @@ import { toast } from "@rito/ui/components/toast";
 import { cn } from "@rito/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { MaskedField } from "@/components/masked-field.tsx";
 import { UnsavedGuard } from "@/components/unsaved-guard.tsx";
 import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { formatCnj } from "@/lib/format.ts";
 import { maskPhone } from "@/lib/masks.ts";
 import { BY_KIND, KIND_OPTIONS } from "../../clientes/-client-values.ts";
 import {
@@ -20,15 +22,24 @@ import {
 	duplicatedClientId,
 	fieldError,
 } from "../../clientes/-queries.ts";
+import type { NoticeDetail } from "../../publicacoes/-queries.ts";
 import {
 	type CaseValues,
 	caseBody,
 	caseSchema,
 	caseValues,
 } from "../-case-values.ts";
+import { courtOfCnj } from "../-cnj.ts";
 import { AREA_OPTIONS, STATUS } from "../-labels.ts";
-import { type CaseDetail, caseQuery, casesKey } from "../-queries.ts";
+import {
+	type CaseDetail,
+	caseQuery,
+	casesKey,
+	refreshProceedings,
+} from "../-queries.ts";
+import { SEALED_LABEL } from "./case-badges.tsx";
 import { ClientsField } from "./clients-field.tsx";
+import { MonitoringSummary } from "./monitoring-summary.tsx";
 
 const STATUS_OPTIONS = (["prospect", "active", "suspended"] as const).map(
 	(value) => ({ value, label: STATUS[value].label }),
@@ -38,14 +49,19 @@ const STATUS_OPTIONS = (["prospect", "active", "suspended"] as const).map(
 export function CaseForm({
 	current,
 	client,
+	notice,
 }: {
 	current?: CaseDetail;
 	/** Cliente já escolhido, quando se vem da tela dele. */
 	client?: ComboboxOption;
+	/** Publicação que deu origem ao caso: o processo dela entra junto, e ela fica vinculada. */
+	notice?: NoticeDetail;
 }) {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
 	const router = useRouter();
+	// Se cadastrar o processo ou vincular falhar, tentar de novo continua neste caso em vez de abrir outro.
+	const [openedId, setOpenedId] = useState<string>();
 
 	const addClient = useMutation({
 		meta: { inlineError: true },
@@ -68,16 +84,30 @@ export function CaseForm({
 				clientIds.push(added.id);
 			}
 			const body = caseBody(values, clientIds);
-			return current
-				? unwrap(
-						api.PATCH("/cases/{id}", {
-							params: { path: { id: current.id } },
-							body,
-						}),
-					)
-				: unwrap(api.POST("/cases/", { body }));
+			const id = current?.id ?? openedId;
+			const saved = await unwrap(
+				id
+					? api.PATCH("/cases/{id}", { params: { path: { id } }, body })
+					: api.POST("/cases/", { body }),
+			);
+			if (notice) {
+				setOpenedId(saved.id);
+				await attachNotice(saved, notice, values.sealed);
+			}
+			return saved;
 		},
 		async onSuccess(saved) {
+			if (notice) {
+				toast.success("Caso aberto e publicação vinculada.");
+				await navigate({
+					to: "/publicacoes",
+					search: { id: notice.id },
+					replace: true,
+				});
+				// Só depois de sair: atualizar antes trocaria este formulário por "já está vinculada".
+				await refreshProceedings(queryClient);
+				return;
+			}
 			await queryClient.invalidateQueries({ queryKey: casesKey });
 			queryClient.setQueryData(caseQuery(saved.id).queryKey, saved);
 			toast.success(current ? "Caso atualizado." : "Caso aberto.");
@@ -92,6 +122,7 @@ export function CaseForm({
 		defaultValues: caseValues({
 			...(current ? { current } : {}),
 			...(client ? { client } : {}),
+			...(notice ? { notice } : {}),
 		}),
 		validationLogic: revalidateLogic(),
 		validators: { onDynamic: caseSchema },
@@ -120,6 +151,23 @@ export function CaseForm({
 				}
 			/>
 			<form.Form className="flex max-w-3xl flex-col gap-6">
+				{notice?.cnjNumber && (
+					<Card>
+						<div>
+							<p className="text-muted-foreground">
+								Processo que entra neste caso
+							</p>
+							<p className="text-lg font-semibold tabular-nums">
+								{formatCnj(notice.cnjNumber)}
+							</p>
+							<p>{courtOfCnj(notice.cnjNumber) ?? notice.courtCode}</p>
+						</div>
+						<form.AppField name="sealed">
+							{(field) => <field.CheckboxField label={SEALED_LABEL} />}
+						</form.AppField>
+						<MonitoringSummary />
+					</Card>
+				)}
 				<Card>
 					{!current && (
 						<form.AppField name="clientMode">
@@ -271,6 +319,12 @@ export function CaseForm({
 				{save.isError && (
 					<Notice tone="danger">
 						<p>{documentError ?? errorMessage(save.error)}</p>
+						{openedId && (
+							<p>
+								O caso já foi aberto, mas a publicação ainda não está vinculada
+								a ele. Tente de novo: não será aberto outro caso.
+							</p>
+						)}
 						{duplicate && (
 							<div className="flex flex-wrap gap-3">
 								<Button
@@ -303,5 +357,28 @@ export function CaseForm({
 				</div>
 			</form.Form>
 		</form.AppForm>
+	);
+}
+
+/** Cadastra o processo da publicação no caso e vincula a publicação. Pode repetir: o que já foi feito não se refaz. */
+async function attachNotice(
+	{ id: caseId, proceedings }: CaseDetail,
+	{ id, cnjNumber }: NoticeDetail,
+	sealed: boolean,
+) {
+	const proceeding =
+		cnjNumber &&
+		(proceedings.find((item) => item.cnjNumber === cnjNumber) ??
+			(await unwrap(
+				api.POST("/cases/{id}/proceedings", {
+					params: { path: { id: caseId } },
+					body: { cnjNumber, sealed },
+				}),
+			)));
+	await unwrap(
+		api.PUT("/courts/notices/{id}/link", {
+			params: { path: { id } },
+			body: { caseId, proceedingId: proceeding ? proceeding.id : null },
+		}),
 	);
 }

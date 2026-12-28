@@ -20,7 +20,7 @@ function PasswordInput({ className, ...props }: Omit<InputProps, "type">) {
 				type="button"
 				aria-label={visible ? "Esconder a senha" : "Mostrar a senha"}
 				aria-pressed={visible}
-				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg outline-none focus-visible:ring-3"
+				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg outline-none focus-visible:ring-3"
 				onClick={() => setVisible((current) => !current)}
 			>
 				<Icon aria-hidden className="size-5" />

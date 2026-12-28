@@ -111,6 +111,8 @@ export const noticeCommunications = courtsSchema.table(
 		noticeId: uuid("notice_id").notNull(),
 		source: text("source", { enum: ["djen", "manual"] }).notNull(),
 		externalId: text("external_id").notNull(),
+		/** Alvos (`sync_cursors`) cuja própria consulta já trouxe esta comunicação. */
+		foundBy: uuid("found_by").array().notNull().default([]),
 		/** Código da certidão no site do DJEN. */
 		certificateHash: text("certificate_hash"),
 		number: bigint("number", { mode: "number" }),
@@ -162,6 +164,10 @@ export interface PreviousContent {
 }
 
 /** O que aconteceu com a publicação, com o texto anterior quando o tribunal retificou. */
+/** O que fazer, ao tratar a publicação, com o que ninguém confirmou no módulo de prazos. */
+export const noticeDismiss = ["nothing", "readings", "suggestions"] as const;
+export type NoticeDismiss = (typeof noticeDismiss)[number];
+
 export const noticeHistory = courtsSchema.table(
 	"notice_history",
 	{
@@ -171,6 +177,8 @@ export const noticeHistory = courtsSchema.table(
 		action: text("action", { enum: noticeAction }).notNull(),
 		userId: uuid("user_id"),
 		note: text("note"),
+		/** Só em `handled`: o que a pessoa mandou dispensar junto. */
+		dismiss: text("dismiss", { enum: noticeDismiss }),
 		previous: jsonb("previous").$type<PreviousContent>(),
 		...timestamps(),
 	},
@@ -205,8 +213,15 @@ export const syncCursors = courtsSchema.table(
 		activeSince: instant("active_since").notNull(),
 		/** Primeiro dia lido. Antes dele, o Rito não sabe o que saiu. */
 		coveredFrom: date("covered_from", { mode: "string" }),
-		/** Último dia lido por inteiro. Só avança depois de gravar a janela completa. */
+		/** Último dia lido, fora os de `stuckDays`. Só avança depois de gravar a janela completa. */
 		coveredThrough: date("covered_through", { mode: "string" }),
+		/** Dias que o tribunal não entrega. As consultas leem em volta deles e tentam cada um de novo. */
+		stuckDays: date("stuck_days", { mode: "string" })
+			.array()
+			.notNull()
+			.default([]),
+		/** Última vez que todos os `stuckDays` foram pedidos de novo ao tribunal. */
+		stuckTriedAt: instant("stuck_tried_at"),
 		lastAttemptAt: instant("last_attempt_at"),
 		lastSuccessAt: instant("last_success_at"),
 		failingSince: instant("failing_since"),
@@ -259,11 +274,13 @@ export const syncRuns = courtsSchema.table(
 	],
 );
 
-export const problemKind = ["unreadable", "missing"] as const;
+export const problemKind = ["unreadable", "missing", "not_yours"] as const;
+export type ProblemKind = (typeof problemKind)[number];
 
 /**
- * O que uma pessoa precisa conferir no tribunal: registro que o Rito não leu ou deixou de fora (`unreadable`) ou
- * publicação conhecida que a consulta deixou de trazer (`missing`). Encerra sozinho se o registro voltar.
+ * O que uma pessoa precisa conferir no tribunal: registro que o Rito não conseguiu ler (`unreadable`), publicação
+ * conhecida que a consulta deixou de trazer (`missing`) ou deixada de fora por parecer de outra pessoa
+ * (`not_yours`). Encerra sozinho se o registro voltar.
  */
 export const syncProblems = courtsSchema.table(
 	"sync_problems",

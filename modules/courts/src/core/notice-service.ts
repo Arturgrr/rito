@@ -9,6 +9,7 @@ import {
 import type { ModuleDb, Transaction } from "@rito/db";
 import {
 	AppError,
+	addDays,
 	assertHuman,
 	type CivilDate,
 	hideTaxIds,
@@ -26,12 +27,14 @@ import {
 	eq,
 	gte,
 	ilike,
+	inArray,
 	isNotNull,
 	isNull,
 	lte,
 	or,
 } from "drizzle-orm";
 import {
+	type NoticeDismiss,
 	noticeCommunications,
 	noticeHistory,
 	notices,
@@ -82,6 +85,10 @@ export interface NoticeDetail extends NoticeView {
 /** O que o agente recebe no lugar do conteúdo de publicação sem caso. */
 export const WITHHELD =
 	"Publicação ainda sem caso, então ninguém disse se o assunto é sigiloso. Peça à pessoa para vincular a publicação a um caso na tela do Rito; depois disso o conteúdo aparece aqui.";
+
+/** Marcar em massa é para o que é antigo; o recente se lê uma a uma. */
+const OLDER_THAN_DAYS = 5;
+const OLDER_BATCH = 500;
 
 const AGENT_BATCH = 50;
 const AGENT_MAX_SCAN = 1_000;
@@ -288,7 +295,7 @@ export function createNoticeService(input: {
 		async markHandled(
 			ctx: RequestContext,
 			id: string,
-			data: { version: number; note: string | null },
+			data: { version: number; note: string | null; dismiss: NoticeDismiss },
 		): Promise<void> {
 			assertHuman(ctx, "notice.handle");
 			const { userId } = ctx.actor;
@@ -323,14 +330,94 @@ export function createNoticeService(input: {
 					action: "handled",
 					userId,
 					note: data.note,
+					dismiss: data.dismiss,
 				});
-				await publish(noticeHandled, { noticeId: id });
+				await publish(noticeHandled, { noticeId: id, dismiss: data.dismiss });
 				await audit({
 					action: "notice.handled",
 					entityType: "notice",
 					entityId: id,
-					summary: `Publicação do ${row.courtCode} foi marcada como tratada.`,
+					summary: `${nameOf(row)} foi marcada como tratada.`,
 				});
+			});
+		},
+
+		/** Quantas publicações antigas `handleOlder` marcaria, para a pessoa conferir antes. */
+		async previewOlder(ctx: RequestContext, availableThrough: CivilDate) {
+			assertHuman(ctx, "notice.preview_older");
+			assertOld(availableThrough, today(clock.now()));
+			const rows = await db.run(ctx, ({ tx }) =>
+				selectOlder(tx, availableThrough),
+			);
+			const days = rows.map((row) => row.availableOn).sort();
+			return {
+				count: rows.length,
+				firstAvailableOn: days[0] ?? null,
+				lastAvailableOn: days.at(-1) ?? null,
+				fingerprint: fingerprintOf(rows),
+			};
+		},
+
+		/**
+		 * Primeiro dia de uso: a pessoa já cuidou das publicações antigas antes de ter o Rito. Ou marca exatamente
+		 * as que ela conferiu, na versão que ela conferiu, ou não marca nenhuma.
+		 */
+		async handleOlder(
+			ctx: RequestContext,
+			data: {
+				availableThrough: CivilDate;
+				/** De `previewOlder`. */
+				fingerprint: string;
+				dismiss: NoticeDismiss;
+			},
+		): Promise<number> {
+			assertHuman(ctx, "notice.handle_older");
+			const { userId } = ctx.actor;
+			const { availableThrough, fingerprint, dismiss } = data;
+			assertOld(availableThrough, today(clock.now()));
+			const until = availableThrough.split("-").reverse().join("/");
+			const note = `Marcada junto com as publicações até ${until}.`;
+			return db.run(ctx, async ({ tx, publish, audit }) => {
+				const rows = await selectOlder(tx, availableThrough).for("update");
+				if (fingerprintOf(rows) !== fingerprint) {
+					throw new AppError(
+						"conflict",
+						"As publicações mudaram desde que você conferiu. Veja de novo antes de marcar.",
+					);
+				}
+				for (let at = 0; at < rows.length; at += OLDER_BATCH) {
+					const ids = rows.slice(at, at + OLDER_BATCH).map(({ id }) => id);
+					await tx
+						.update(notices)
+						.set({
+							handledAt: clock.now(),
+							handledBy: userId,
+							handledNote: note,
+						})
+						.where(inArray(notices.id, ids));
+					await tx.insert(noticeHistory).values(
+						ids.map((noticeId) => ({
+							tenantId: ctx.tenantId,
+							noticeId,
+							action: "handled" as const,
+							userId,
+							note,
+							dismiss,
+						})),
+					);
+				}
+				for (const { id } of rows) {
+					await publish(noticeHandled, { noticeId: id, dismiss });
+				}
+				if (rows.length > 0) {
+					await audit({
+						action: "notice.older_handled",
+						entityType: "notice",
+						entityId: null,
+						summary: `${rows.length} publicação(ões) disponibilizada(s) até ${until} foram marcadas como tratadas de uma vez.`,
+					});
+				}
+				return rows.length;
 			});
 		},
 
@@ -365,7 +452,7 @@ export function createNoticeService(input: {
 					action: "notice.unhandled",
 					entityType: "notice",
 					entityId: id,
-					summary: `Publicação do ${row.courtCode} voltou para não tratada.`,
+					summary: `${nameOf(row)} voltou para não tratada.`,
 				});
 			});
 		},
@@ -414,8 +501,8 @@ export function createNoticeService(input: {
 					entityType: "notice",
 					entityId: id,
 					summary: target.caseId
-						? "Publicação foi vinculada a um caso."
-						: "Publicação foi desvinculada do caso.",
+						? `${nameOf(after)} foi vinculada a um caso.`
+						: `${nameOf(after)} foi desvinculada do caso.`,
 				});
 			});
 			await secrecy.reportPending(ctx);
@@ -478,12 +565,44 @@ export function createNoticeService(input: {
 					action: "notice.created",
 					entityType: "notice",
 					entityId: row.id,
-					summary: `Publicação do ${data.courtCode} foi cadastrada à mão.`,
+					summary: `${nameOf(data)} foi cadastrada à mão.`,
 				});
 				return row.id;
 			});
 		},
 	};
+}
+
+const selectOlder = (tx: Transaction, availableThrough: CivilDate) =>
+	tx
+		.select({
+			id: notices.id,
+			version: notices.version,
+			availableOn: notices.availableOn,
+		})
+		.from(notices)
+		.where(matching({ handled: false, to: availableThrough }))
+		.orderBy(asc(notices.id));
+
+/** Muda se uma publicação entra, sai ou é alterada pelo tribunal. */
+const fingerprintOf = (rows: readonly { id: string; version: number }[]) =>
+	hashOf(...rows.map(({ id, version }) => `${id}:${version}`));
+
+/** Como a publicação aparece na trilha: pelo processo, ou só pelo tribunal se não houver número. */
+const nameOf = (notice: { courtCode: string; cnjNumber: string | null }) =>
+	notice.cnjNumber
+		? `Publicação do processo ${notice.cnjNumber.replace(
+				/^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/,
+				"$1-$2.$3.$4.$5.$6",
+			)} (${notice.courtCode})`
+		: `Publicação do ${notice.courtCode}`;
+
+function assertOld(availableThrough: CivilDate, now: CivilDate) {
+	if (availableThrough <= addDays(now, -OLDER_THAN_DAYS)) return;
+	throw new AppError(
+		"invalid_input",
+		`Só dá para marcar de uma vez publicações de ${OLDER_THAN_DAYS} dias atrás ou mais antigas. As recentes precisam ser lidas uma a uma.`,
+	);
 }
 
 function assertProceedingOf(

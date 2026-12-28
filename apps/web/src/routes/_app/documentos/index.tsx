@@ -1,11 +1,5 @@
 import { Badge } from "@rito/ui/components/badge";
-import { Button } from "@rito/ui/components/button";
 import { Combobox } from "@rito/ui/components/combobox";
-import {
-	Dialog,
-	DialogContent,
-	DialogTrigger,
-} from "@rito/ui/components/dialog";
 import { Pagination } from "@rito/ui/components/pagination";
 import { Select } from "@rito/ui/components/select";
 import { EmptyState } from "@rito/ui/components/states";
@@ -17,24 +11,16 @@ import {
 	TableHeader,
 	TableRow,
 } from "@rito/ui/components/table";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-	createFileRoute,
-	Link,
-	redirect,
-	useNavigate,
-} from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { AgentBadge } from "@/components/agent-badge.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { SearchField } from "@/components/search-field.tsx";
-import { api, unwrap } from "@/lib/api.ts";
 import { useCaseOptions, useCaseTitles } from "@/lib/case-client.ts";
 import { formatInstant } from "@/lib/format.ts";
-import { DetailsForm, type DetailsInput } from "./-details-form.tsx";
 import { KIND, linkedTo, STATUS } from "./-labels.ts";
+import { NewDocument } from "./-new-document.tsx";
 import { documentsQuery } from "./-queries.ts";
 import { DocumentsHeader } from "./-sections.tsx";
 
@@ -96,7 +82,17 @@ function Documents() {
 
 	return (
 		<>
-			<DocumentsHeader action={<NewDocument />} />
+			<DocumentsHeader
+				action={
+					<NewDocument
+						about={
+							caso
+								? { value: caso, label: caseTitles.get(caso) ?? "" }
+								: undefined
+						}
+					/>
+				}
+			/>
 			<div className="mb-5 flex flex-wrap gap-3">
 				<SearchField
 					label="Buscar documento"
@@ -191,74 +187,5 @@ function Documents() {
 				}
 			</QueryView>
 		</>
-	);
-}
-
-function NewDocument() {
-	const [open, setOpen] = useState(false);
-	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger
-				render={
-					<Button>
-						<PlusIcon aria-hidden />
-						Novo documento
-					</Button>
-				}
-			/>
-			<DialogContent title="Novo documento">
-				<NewDocumentForm />
-			</DialogContent>
-		</Dialog>
-	);
-}
-
-function NewDocumentForm() {
-	const { caso } = Route.useSearch();
-	const caseTitles = useCaseTitles([caso ?? null]);
-	const navigate = useNavigate();
-	const queryClient = useQueryClient();
-	const create = useMutation({
-		meta: { inlineError: true },
-		mutationFn: ({
-			details,
-			templateId,
-		}: {
-			details: DetailsInput;
-			templateId: string | null;
-		}) =>
-			unwrap(
-				api.POST("/documents/", {
-					body: { ...details, ...(templateId ? { templateId } : {}) },
-				}),
-			),
-		async onSuccess({ id }, { templateId }) {
-			// Também a lista de documentos do caso, que é outra consulta.
-			void queryClient.invalidateQueries({ queryKey: ["documents"] });
-			// Do modelo, primeiro se vê o que faltou preencher; em branco, só resta escrever.
-			await navigate({
-				to: "/documentos/$id",
-				params: { id },
-				search: templateId ? {} : { modo: "editar" },
-			});
-		},
-	});
-	return (
-		<DetailsForm
-			withTemplate
-			initial={{
-				title: "",
-				kind: null,
-				case: caso ? { value: caso, label: caseTitles.get(caso) ?? "" } : null,
-				client: null,
-				proceedingId: null,
-				oabRegistrationId: null,
-			}}
-			submitLabel="Criar"
-			error={create.error}
-			onSubmit={(details, templateId) =>
-				create.mutateAsync({ details, templateId })
-			}
-		/>
 	);
 }

@@ -49,6 +49,7 @@ describe("o que vai para a conta", () => {
 
 	test.each([
 		{ court: null },
+		{ counting: "" as const },
 		{ days: "" },
 		{ days: "0" },
 		{ days: "1,5" },

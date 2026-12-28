@@ -37,7 +37,7 @@ import {
 import type { Clock } from "./clock.ts";
 import type { CourtSecrecy } from "./court-secrecy.ts";
 import type { CourtCommunication } from "./djen-client.ts";
-import { hasSameOab, type OabTarget } from "./oab.ts";
+import type { Cursor } from "./sync-status.ts";
 
 export type NoticeRow = typeof notices.$inferSelect;
 type Origin = NoticeRow["origin"];
@@ -278,17 +278,41 @@ export function createNoticeStore(input: {
 				);
 		},
 
-		/** As publicações ativas do DJEN que uma consulta deste alvo e período deveria trazer. */
+		/** Anota que a própria consulta deste alvo trouxe estas comunicações. */
+		async markFound(
+			{ tx }: UnitOfWork,
+			cursorId: string,
+			externalIds: readonly string[],
+		): Promise<void> {
+			if (externalIds.length === 0) return;
+			await tx
+				.update(noticeCommunications)
+				.set({
+					foundBy: sql`array_append(${noticeCommunications.foundBy}, ${cursorId}::uuid)`,
+				})
+				.where(
+					and(
+						eq(noticeCommunications.source, "djen"),
+						inArray(noticeCommunications.externalId, [...externalIds]),
+						sql`not ${cursorId}::uuid = any(${noticeCommunications.foundBy})`,
+					),
+				);
+		},
+
+		/**
+		 * As publicações ativas do DJEN que uma consulta deste alvo e período deveria trazer: as deste processo ou,
+		 * na OAB, só as que a própria consulta já trouxe. Pelo número gravado não dá para saber: há registro sem
+		 * estado ou com a sigla junto, que a busca do DJEN não acha.
+		 */
 		async knownActive(
 			ctx: RequestContext,
-			target: { cnjNumber: string } | OabTarget,
+			cursor: Pick<Cursor, "id" | "targetKind" | "targetKey">,
 			window: { from: CivilDate; to: CivilDate },
 		) {
-			const rows = await db.run(ctx, ({ tx }) =>
+			return db.run(ctx, ({ tx }) =>
 				tx
 					.select({
 						key: noticeCommunications.externalId,
-						lawyers: noticeCommunications.lawyers,
 						courtCode: notices.courtCode,
 						cnjNumber: notices.cnjNumber,
 						availableOn: notices.availableOn,
@@ -302,17 +326,12 @@ export function createNoticeStore(input: {
 							eq(noticeCommunications.cancelled, false),
 							gte(notices.availableOn, window.from),
 							lte(notices.availableOn, window.to),
-							"cnjNumber" in target
-								? eq(notices.cnjNumber, target.cnjNumber)
-								: undefined,
+							cursor.targetKind === "proceeding"
+								? eq(notices.cnjNumber, cursor.targetKey)
+								: sql`${cursor.id}::uuid = any(${noticeCommunications.foundBy})`,
 						),
 					),
 			);
-			return rows
-				.filter(
-					({ lawyers }) => "cnjNumber" in target || hasSameOab(lawyers, target),
-				)
-				.map(({ lawyers: _, ...row }) => row);
 		},
 
 		/**

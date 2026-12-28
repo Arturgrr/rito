@@ -17,3 +17,19 @@ export const normalize = (text: string) =>
 		.toLowerCase()
 		.replace(/\s+/g, " ")
 		.trim();
+
+/** Título do caso para a trilha: sem CPF/CNPJ e curto, porque o resumo da trilha tem limite de tamanho. */
+export function caseLabel(title: string): string {
+	const letters = [...hideTaxIds(title)];
+	const short =
+		letters.length > 120
+			? `${letters.slice(0, 120).join("")}…`
+			: letters.join("");
+	return `"${short}"`;
+}
+
+export const formatCnj = (number: string) =>
+	number.replace(
+		/^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/,
+		"$1-$2.$3.$4.$5.$6",
+	);

@@ -37,7 +37,7 @@ export function Versions({
 									}
 									aria-current={version.number === shown ? "true" : undefined}
 									className={cn(
-										"hover:bg-accent focus-visible:ring-ring/50 block rounded-lg px-2 py-2 outline-none focus-visible:ring-3",
+										"hover:bg-accent focus-visible:ring-ring block rounded-lg px-2 py-2 outline-none focus-visible:ring-3",
 										version.number === shown && "bg-accent",
 									)}
 								>

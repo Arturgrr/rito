@@ -12,6 +12,7 @@ import type {
 import {
 	addDays,
 	type CivilDate,
+	daysBetween,
 	type Logger,
 	type RequestContext,
 	weekday,
@@ -22,8 +23,12 @@ import { paths } from "./links.ts";
 import {
 	appointmentText,
 	failedTasksText,
+	isReading,
 	noticeCountText,
+	type OldNotices,
 	syncProblemText,
+	twoDatesText,
+	waitingOldNoticesText,
 } from "./messages.ts";
 import { dateText, endOfDay, plural } from "./text.ts";
 
@@ -42,6 +47,8 @@ export interface DigestData {
 	failedTasks: number | null;
 	/** Processos com andamento que esta pessoa ainda não leu. */
 	movements: number;
+	/** Publicações que já chegaram antigas e ninguém tratou. */
+	oldNotices: OldNotices | null;
 }
 
 export interface Digest {
@@ -61,7 +68,7 @@ export async function gatherDigest(
 	},
 	ctx: RequestContext,
 	input: { on: CivilDate; now: Date; logger: Logger },
-): Promise<Omit<DigestData, "movements">> {
+): Promise<Omit<DigestData, "movements" | "oldNotices">> {
 	const { on, now, logger } = input;
 	const orNull = async <T>(work: Promise<T>): Promise<T | null> => {
 		try {
@@ -99,11 +106,22 @@ export async function gatherDigest(
 export function composeDigest(data: DigestData): Digest {
 	const { on, deadlines, appointments, notices, sync, movements } = data;
 	const byDate = (deadlines ?? []).toSorted((a, b) =>
-		a.dueOn.localeCompare(b.dueOn),
+		a.earliestOn.localeCompare(b.earliestOn),
 	);
-	const overdue = byDate.filter(({ dueOn }) => dueOn < on);
-	const dueToday = byDate.filter(({ dueOn }) => dueOn === on);
-	const next = byDate.filter(({ dueOn }) => dueOn > on);
+	const dated = byDate.filter((item) => !isReading(item));
+	// O mais recente primeiro: numa lista cortada, é o que ainda dá para salvar.
+	const past = dated.filter(({ earliestOn }) => earliestOn < on).reverse();
+	const maybeOverdue = past.filter(({ dueOn }) => dueOn >= on);
+	const overdue = past.filter(({ dueOn }) => dueOn < on);
+	const dueToday = dated.filter(({ earliestOn }) => earliestOn === on);
+	const next = dated.filter(({ earliestOn }) => earliestOn > on);
+	const reading = byDate
+		.filter(isReading)
+		.toSorted(
+			(a, b) =>
+				Math.abs(daysBetween(on, a.earliestOn)) -
+				Math.abs(daysBetween(on, b.earliestOn)),
+		);
 	const missingOab = data.hasOab === false;
 	// Sem OAB, "nunca consultado" é só consequência.
 	const watched = sync?.filter(
@@ -162,10 +180,15 @@ export function composeDigest(data: DigestData): Digest {
 		problems.map((text) => ({ text, path: paths.courtSync })),
 	);
 	if (deadlines) {
-		add("Prazos vencidos", overdue.map(deadlineLine));
-		add("Vencem hoje", dueToday.map(deadlineLine));
-		add("Vencem nos próximos 7 dias", next.map(deadlineLine));
-		if (byDate.length === 0) {
+		const line = (item: DeadlineSummary) => deadlineLine(item, on);
+		add("Prazos vencidos", [
+			...overdue.filter(({ status }) => status !== "proposed").map(line),
+			...overdue.filter(({ status }) => status === "proposed").map(line),
+		]);
+		add("Prazos que podem ter vencido", maybeOverdue.map(line));
+		add("Vencem hoje", dueToday.map(line));
+		add("Vencem nos próximos 7 dias", next.map(line));
+		if (dated.length === 0) {
 			add("Prazos", [
 				{ text: "Nenhum prazo vencido, para hoje ou para os próximos 7 dias." },
 			]);
@@ -182,6 +205,14 @@ export function composeDigest(data: DigestData): Digest {
 							text: `${noticeCountText(notices.length, MAX_NOTICES)}.`,
 							path: paths.notices,
 						},
+						...(data.oldNotices
+							? [
+									{
+										text: waitingOldNoticesText(data.oldNotices),
+										path: paths.notices,
+									},
+								]
+							: []),
 					]
 				: [
 						{
@@ -195,6 +226,13 @@ export function composeDigest(data: DigestData): Digest {
 	} else {
 		add("Publicações", failed("as publicações"));
 	}
+	add(
+		"Publicações para ler",
+		reading.map((item) => ({
+			text: `Não achei prazo claro no texto. Data provisória: ${dateText(item.earliestOn)}.`,
+			path: paths.deadline(item.id),
+		})),
+	);
 	if (movements > 0) {
 		add("Andamentos", [
 			{
@@ -214,6 +252,13 @@ export function composeDigest(data: DigestData): Digest {
 	const urgent = [
 		overdue.length > 0
 			? plural(overdue.length, "prazo vencido", "prazos vencidos")
+			: null,
+		maybeOverdue.length > 0
+			? plural(
+					maybeOverdue.length,
+					"prazo que pode ter vencido",
+					"prazos que podem ter vencido",
+				)
 			: null,
 		dueToday.length > 0 ? `${dueToday.length} para hoje` : null,
 		missingOab ? "cadastre sua OAB" : null,
@@ -242,13 +287,13 @@ const isOkOrNew = ({ status }: SyncStatus) =>
 
 export const isWeekend = (date: CivilDate) => [0, 6].includes(weekday(date));
 
-function deadlineLine(deadline: DeadlineSummary) {
+function deadlineLine(deadline: DeadlineSummary, on: CivilDate) {
 	const notes = [
 		deadline.status === "proposed" ? "ainda não conferido" : null,
 		deadline.warnings.length > 0 ? "há um alerta sobre a data" : null,
 	].filter((note) => note !== null);
 	return {
-		text: `Prazo de ${dateText(deadline.dueOn)}${notes.length > 0 ? `: ${notes.join(", ")}` : ""}.`,
+		text: `${deadline.earliestOn === deadline.dueOn ? `Prazo de ${dateText(deadline.dueOn)}` : twoDatesText(deadline, on)}${notes.length > 0 ? `: ${notes.join(", ")}` : ""}.`,
 		path: paths.deadline(deadline.id),
 	};
 }

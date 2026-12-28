@@ -10,6 +10,7 @@ import {
 import { useUnsavedChanges } from "@rito/ui/components/discard-guard";
 import { Field } from "@rito/ui/components/field";
 import { Notice } from "@rito/ui/components/notice";
+import { RadioGroup } from "@rito/ui/components/radio-group";
 import { isCivilDate } from "@rito/ui/lib/civil-date";
 import { type ReactNode, useState } from "react";
 import { NoteDialog } from "@/components/note-dialog.tsx";
@@ -17,8 +18,13 @@ import { api, unwrap } from "@/lib/api.ts";
 import { formatCivilDate, todayInOffice } from "@/lib/format.ts";
 import { describeDue, formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useDecision } from "@/lib/use-decision.ts";
-import { type Deadline, deadlinesKey } from "../-queries.ts";
-import { OtherDate } from "./other-date.tsx";
+import { describePossibilities } from "../-calculation.ts";
+import { describeDates } from "../-dates.ts";
+import {
+	type Deadline,
+	deadlinesKey,
+	type StoredCalculation,
+} from "../-queries.ts";
 
 /**
  * Decisões sobre um prazo. `version` é a que a pessoa viu na tela; `onChanged` recebe a nova, para quem
@@ -28,9 +34,12 @@ export function DeadlineActions({
 	deadline,
 	version,
 	onChanged,
+	calculation = null,
 	children,
 }: {
 	deadline: Deadline;
+	/** Se conhecida, a confirmação diz a regra de cada data possível. */
+	calculation?: StoredCalculation | null;
 	version: number;
 	onChanged: (version: number) => void;
 	/** Outras ações, entre a principal e a de dispensar. */
@@ -44,9 +53,11 @@ export function DeadlineActions({
 
 	return (
 		<div className="flex flex-wrap gap-3">
-			{deadline.status === "proposed" && (
+			{/* Data provisória não se confirma: primeiro alguém lê e diz qual é o prazo. */}
+			{deadline.status === "proposed" && !deadline.needsReading && (
 				<ConfirmDeadline
 					deadline={deadline}
+					calculation={calculation}
 					onConfirm={(dueOn) =>
 						run(
 							() =>
@@ -88,7 +99,7 @@ export function DeadlineActions({
 				<NoteDialog
 					trigger={<Button variant="outline">Dispensar</Button>}
 					title="Dispensar este prazo?"
-					description={`${deadline.title}, com vencimento em ${formatCivilDate(deadline.dueOn)}. O Rito para de avisar sobre ele.`}
+					description={`${deadline.title}${deadline.needsReading ? "" : `, com vencimento em ${formatCivilDate(deadline.earliestOn)}`}. O Rito para de avisar sobre ele.`}
 					noteLabel="Por que não precisa ser cumprido"
 					requiredMessage="Escreva o motivo, para lembrar depois."
 					confirmLabel="Dispensar prazo"
@@ -133,9 +144,11 @@ export function DeadlineActions({
 
 function ConfirmDeadline({
 	deadline,
+	calculation,
 	onConfirm,
 }: {
 	deadline: Deadline;
+	calculation: StoredCalculation | null;
 	onConfirm: (dueOn: string) => Promise<unknown>;
 }) {
 	const [open, setOpen] = useState(false);
@@ -145,6 +158,7 @@ function ConfirmDeadline({
 			<DialogContent title="Confirmar este prazo?" description={deadline.title}>
 				<ConfirmForm
 					deadline={deadline}
+					calculation={calculation}
 					onConfirm={onConfirm}
 					onDone={() => setOpen(false)}
 				/>
@@ -155,19 +169,24 @@ function ConfirmDeadline({
 
 function ConfirmForm({
 	deadline,
+	calculation,
 	onConfirm,
 	onDone,
 }: {
 	deadline: Deadline;
+	calculation: StoredCalculation | null;
 	onConfirm: (dueOn: string) => Promise<unknown>;
 	onDone: () => void;
 }) {
-	const [dueOn, setDueOn] = useState(deadline.dueOn);
-	const [changing, setChanging] = useState(false);
+	const today = todayInOffice();
+	const { date, later } = describeDates(deadline, today);
+	// Com duas datas possíveis nenhuma vem escolhida: confirmar sem ler seria decidir por ela.
+	const suggested = later ? "" : date;
+	const [dueOn, setDueOn] = useState(suggested);
+	const [typing, setTyping] = useState(false);
 	const [pending, setPending] = useState(false);
 	const valid = isCivilDate(dueOn);
-	const today = todayInOffice();
-	useUnsavedChanges(() => dueOn !== deadline.dueOn && !pending);
+	useUnsavedChanges(() => dueOn !== suggested && !pending);
 
 	async function submit() {
 		setPending(true);
@@ -181,9 +200,29 @@ function ConfirmForm({
 		}
 	}
 
+	const rules =
+		calculation && deadline.alternative
+			? describePossibilities(calculation, deadline.alternative)
+			: [];
 	return (
 		<>
-			{valid && (
+			{typing ? (
+				<Field label="Vencimento">
+					<DateField value={dueOn} onValueChange={setDueOn} />
+				</Field>
+			) : later ? (
+				<Field label="Qual data vale?">
+					<RadioGroup
+						value={dueOn}
+						onValueChange={setDueOn}
+						options={[date, later].map((option) => ({
+							value: option,
+							label: `${formatDayWithWeekday(option)}, ${describeDue(option, today)}`,
+							description: rules.find((item) => item.dueOn === option)?.rule,
+						}))}
+					/>
+				</Field>
+			) : (
 				<div>
 					<p className="text-xl font-semibold tabular-nums">
 						{formatDayWithWeekday(dueOn)}
@@ -191,25 +230,20 @@ function ConfirmForm({
 					<p className="text-muted-foreground">{describeDue(dueOn, today)}</p>
 				</div>
 			)}
-			<OtherDate {...deadline} />
-			{changing ? (
-				<Field label="Vencimento">
-					<DateField value={dueOn} onValueChange={setDueOn} />
-				</Field>
-			) : (
+			{!typing && (
 				<Button
 					variant="link"
 					size="inline"
 					className="self-start"
-					onClick={() => setChanging(true)}
+					onClick={() => setTyping(true)}
 				>
 					O vencimento é outro
 				</Button>
 			)}
-			{valid && dueOn > deadline.dueOn && (
-				<Notice tone="danger" title="Esta data é depois da sugerida">
+			{valid && dueOn > date && (
+				<Notice tone="danger" title="Esta não é a data mais cedo">
 					<p>
-						A sugestão é {formatCivilDate(deadline.dueOn)}. Confirme a data mais
+						O prazo pode vencer em {formatCivilDate(date)}. Confirme a mais
 						tarde só se tiver certeza.
 					</p>
 				</Notice>

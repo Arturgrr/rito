@@ -2,15 +2,15 @@ import { Button } from "@rito/ui/components/button";
 import { Card, CardHeader, CardTitle } from "@rito/ui/components/card";
 import { CopyButton } from "@rito/ui/components/copy-button";
 import { Notice } from "@rito/ui/components/notice";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ExternalLinkIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { BackLink } from "@/components/back-link.tsx";
 import { NoteDialog } from "@/components/note-dialog.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { api, unwrap } from "@/lib/api.ts";
-import { formatCnj, formatInstant } from "@/lib/format.ts";
+import { formatCnj, formatInstant, todayInOffice } from "@/lib/format.ts";
 import { formatDayWithWeekday } from "@/lib/relative-date.ts";
 import { useActorName } from "@/lib/use-actor-name.ts";
 import { useDecision } from "@/lib/use-decision.ts";
@@ -18,13 +18,20 @@ import { useSeenVersion } from "@/lib/use-seen-version.ts";
 import { CaseLink } from "../../prazos/-components/case-link.tsx";
 import { Warnings } from "../../prazos/-components/warnings.tsx";
 import { noticeDeadlinesQuery } from "../../prazos/-queries.ts";
-import { checkBeforeHandling } from "../-handling.ts";
+import {
+	checkBeforeHandling,
+	DEFAULT_CHOICE,
+	pickUnconfirmed,
+	refreshDeadlinesSoon,
+	toDismiss,
+} from "../-handling.ts";
 import {
 	type NoticeDetail as Detail,
 	type ListSearch,
 	noticeQuery,
 	noticesKey,
 } from "../-queries.ts";
+import { DismissFields } from "./dismiss-fields.tsx";
 import { LinkToCase } from "./link-to-case.tsx";
 import { NoticeBadges } from "./notice-badges.tsx";
 import { NoticeCommunications } from "./notice-communications.tsx";
@@ -154,9 +161,11 @@ function Decision({ notice, version }: { notice: Detail; version: number }) {
 	const decide = useDecision(noticesKey);
 	const actorName = useActorName();
 	const deadlines = useQuery(noticeDeadlinesQuery(notice.id));
-	const check = checkBeforeHandling(
-		deadlines.isError ? undefined : deadlines.data,
-	);
+	const known = deadlines.isError ? undefined : deadlines.data;
+	const check = checkBeforeHandling(known);
+	const unconfirmed = pickUnconfirmed(known ?? []);
+	const [choice, setChoice] = useState(DEFAULT_CHOICE);
+	const queryClient = useQueryClient();
 	const path = { id: notice.id };
 
 	if (notice.handled) {
@@ -214,24 +223,31 @@ function Decision({ notice, version }: { notice: Detail; version: number }) {
 				description="Ela sai da lista de publicações esperando decisão."
 				noteLabel="O que foi decidido"
 				confirmLabel="Marcar como tratada"
-				onConfirm={(note) =>
-					decide(
+				onConfirm={async (note) => {
+					const dismiss = toDismiss(choice, unconfirmed);
+					const handled = await decide(
 						() =>
 							unwrap(
 								api.POST("/courts/notices/{id}/handle", {
 									params: { path },
-									body: { version, note },
+									body: { version, note, dismiss },
 								}),
 							),
 						"Publicação marcada como tratada.",
-					)
-				}
+					);
+					if (handled) refreshDeadlinesSoon(queryClient);
+				}}
 			>
 				{check && (
 					<Notice tone="warning" title={check.title}>
 						<p>{check.message}</p>
 					</Notice>
 				)}
+				<DismissFields
+					unconfirmed={unconfirmed}
+					choice={choice}
+					onChange={setChoice}
+				/>
 			</NoteDialog>
 		</Card>
 	);
@@ -252,7 +268,13 @@ function Facts({ notice }: { notice: Detail }) {
 				>
 					{formatDayWithWeekday(notice.availableOn)}
 				</Fact>
-				<Fact label="Publicada">
+				<Fact
+					label={
+						notice.publishedOn > todayInOffice()
+							? "Será considerada publicada em"
+							: "Publicada"
+					}
+				>
 					{formatDayWithWeekday(notice.publishedOn)}
 				</Fact>
 				{dateWarnings.length > 0 && (

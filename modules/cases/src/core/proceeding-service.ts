@@ -29,6 +29,7 @@ import {
 	toProceedingSummary,
 } from "./case-store.ts";
 import { onlyDigits, parseCnjNumber } from "./cnj.ts";
+import { caseLabel, formatCnj } from "./text.ts";
 
 export interface ProceedingDetails {
 	instance?: ProceedingRow["instance"];
@@ -76,8 +77,7 @@ export function createProceedingService(run: ModuleDb["run"]) {
 					action: "proceeding.sealed",
 					entityType: "proceeding",
 					entityId: proceedingId,
-					summary:
-						"Processo marcado como segredo de justiça por indicação do tribunal.",
+					summary: `Processo ${formatCnj(current.cnjNumber)} marcado como segredo de justiça por indicação do tribunal.`,
 				});
 			});
 		},
@@ -135,7 +135,7 @@ export function createProceedingService(run: ModuleDb["run"]) {
 					action: "proceeding.registered",
 					entityType: "proceeding",
 					entityId: row.id,
-					summary: `Processo do ${courtCode} cadastrado e monitoramento ligado.`,
+					summary: `Processo ${formatCnj(number)} (${courtCode}) cadastrado no caso ${caseLabel(parent.title)}, com monitoramento ligado.`,
 				});
 				return toProceedingDetail(row);
 			});
@@ -172,7 +172,7 @@ export function createProceedingService(run: ModuleDb["run"]) {
 					action: "proceeding.updated",
 					entityType: "proceeding",
 					entityId: id,
-					summary: `Processo alterado${facts.length > 0 ? `: ${facts.join(", ")}` : ""}.`,
+					summary: `Processo ${formatCnj(row.cnjNumber)} alterado${facts.length > 0 ? `: ${facts.join(", ")}` : ""}.`,
 				});
 				return toProceedingDetail(row);
 			});
@@ -213,7 +213,7 @@ export function createProceedingService(run: ModuleDb["run"]) {
 					action: "proceeding.moved",
 					entityType: "proceeding",
 					entityId: id,
-					summary: `Processo movido do caso ${before.caseId} para o caso ${caseId}.`,
+					summary: `Processo ${formatCnj(row.cnjNumber)} movido do caso ${caseLabel(from.title)} para o caso ${caseLabel(to.title)}.`,
 				});
 				return toProceedingDetail(row);
 			});
@@ -231,12 +231,13 @@ export function createProceedingService(run: ModuleDb["run"]) {
 					);
 				}
 				await tx.delete(proceedings).where(eq(proceedings.id, id));
-				await keepHiddenWithout(tx, await lockCase(tx, row.caseId), row);
+				const parent = await lockCase(tx, row.caseId);
+				await keepHiddenWithout(tx, parent, row);
 				await audit({
 					action: "proceeding.deleted",
 					entityType: "proceeding",
 					entityId: id,
-					summary: `Processo do ${row.courtCode} removido: cadastro errado, sem andamentos.`,
+					summary: `Processo ${formatCnj(row.cnjNumber)} removido do caso ${caseLabel(parent.title)}: cadastro errado, sem andamentos.`,
 				});
 			});
 		},
@@ -293,6 +294,7 @@ export function createProceedingService(run: ModuleDb["run"]) {
 		) {
 			assertHuman(ctx, "movement.create");
 			await run(ctx, async (uow) => {
+				const { cnjNumber } = await lockProceeding(uow.tx, proceedingId);
 				await appendMovements(ctx, uow, {
 					proceedingId,
 					source: "manual",
@@ -302,7 +304,7 @@ export function createProceedingService(run: ModuleDb["run"]) {
 					action: "movement.created",
 					entityType: "proceeding",
 					entityId: proceedingId,
-					summary: "Andamento incluído à mão.",
+					summary: `Andamento incluído à mão no processo ${formatCnj(cnjNumber)}.`,
 				});
 			});
 		},

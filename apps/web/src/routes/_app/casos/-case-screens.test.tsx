@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { todayInOffice } from "@/lib/format.ts";
 import { closeScreen } from "../-test-browser.ts";
 import { emptyPage, openScreen } from "../-test-screen.tsx";
-import type { SyncOverview } from "../publicacoes/-queries.ts";
+import type { NoticeDetail, SyncOverview } from "../publicacoes/-queries.ts";
 import type { CaseDetail } from "./-queries.ts";
 
 afterEach(closeScreen);
@@ -58,6 +59,38 @@ const sync: SyncOverview = {
 	],
 	targets: [],
 	problems: [],
+};
+
+const notice: NoticeDetail = {
+	id: noticeId,
+	version: 1,
+	origin: "manual",
+	status: "active",
+	courtCode: "TJMG",
+	cnjNumber: "00000016520268130024",
+	rawNumber: null,
+	proceedingId: null,
+	caseId: null,
+	caseTitle: null,
+	availableOn: "2027-01-04",
+	publishedOn: "2027-01-05",
+	dateWarnings: [],
+	kind: "Intimação",
+	court: null,
+	secret: true,
+	ownershipDoubtful: false,
+	republicationOf: null,
+	handled: false,
+	documentType: null,
+	className: null,
+	medium: null,
+	text: "Texto de exemplo",
+	link: null,
+	handledAt: null,
+	handledBy: null,
+	handledNote: null,
+	communications: [],
+	history: [],
 };
 
 const answers = {
@@ -205,4 +238,175 @@ test("página que não existe mais volta para a última, em casos e em clientes"
 		);
 		await closeScreen();
 	}
+});
+
+test("publicação sem caso leva ao caso novo, já com o processo", async () => {
+	await openScreen(`/publicacoes?id=${noticeId}`, {
+		...answers,
+		"GET /cases/": emptyPage,
+		[`GET /courts/notices/${noticeId}`]: notice,
+	});
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Vincular a um caso" }),
+	);
+	expect(await hrefOf("Criar caso com este processo")).toBe(
+		`/casos/novo?publicacao=${noticeId}`,
+	);
+});
+
+test("publicação cujo processo já está em um caso oferece esse caso", async () => {
+	const link = vi.fn(async (request: Request) => {
+		expect(await request.json()).toEqual({ caseId, proceedingId });
+		return new Response(null, { status: 204 });
+	});
+	const found = {
+		...answers,
+		"GET /cases/": { ...emptyPage, total: 1, items: [legalCase] },
+		[`GET /courts/notices/${noticeId}`]: notice,
+		[`PUT /courts/notices/${noticeId}/link`]: link,
+	};
+	await openScreen(`/publicacoes?id=${noticeId}`, found);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Vincular a um caso" }),
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Vincular a este caso" }),
+	);
+	await waitFor(() => expect(link).toHaveBeenCalledOnce());
+	await closeScreen();
+
+	await openScreen(`/casos/novo?publicacao=${noticeId}`, found);
+	await screen.findByText("O processo já está no caso Divórcio de exemplo");
+	expect(screen.queryByRole("button", { name: "Abrir caso" })).toBeNull();
+});
+
+test("caso da publicação cadastra o processo e vincula; repetir após falha não abre outro caso", async () => {
+	const opened: CaseDetail = { ...legalCase, proceedings: [] };
+	const create = vi.fn(() => Response.json(opened, { status: 201 }));
+	const register = vi.fn(async (request: Request) => {
+		expect(await request.json()).toEqual({
+			cnjNumber: notice.cnjNumber,
+			// O tribunal marcou segredo: o processo já nasce fechado para os agentes.
+			sealed: true,
+		});
+		return Response.json(legalCase.proceedings[0], { status: 201 });
+	});
+	let online = false;
+	const link = vi.fn(async (request: Request) => {
+		expect(await request.json()).toEqual({ caseId, proceedingId });
+		return online
+			? new Response(null, { status: 204 })
+			: Response.json(
+					{ code: "internal", message: "O servidor não respondeu." },
+					{ status: 500 },
+				);
+	});
+	const router = await openScreen(`/casos/novo?publicacao=${noticeId}`, {
+		...answers,
+		"GET /cases/": emptyPage,
+		"GET /clients/": emptyPage,
+		"POST /clients/": { id: clientId, name: "Maria Exemplo" },
+		[`GET /courts/notices/${noticeId}`]: notice,
+		"POST /cases/": create,
+		[`PATCH /cases/${caseId}`]: legalCase,
+		[`POST /cases/${caseId}/proceedings`]: register,
+		[`PUT /courts/notices/${noticeId}/link`]: link,
+	});
+	await screen.findByText("0000001-65.2026.8.13.0024");
+	fireEvent.click(screen.getByRole("radio", { name: "É cliente novo" }));
+	fireEvent.change(await screen.findByLabelText("Nome completo"), {
+		target: { value: "Maria Exemplo" },
+	});
+	fireEvent.change(screen.getByLabelText("Título do caso"), {
+		target: { value: "Divórcio de exemplo" },
+	});
+	fireEvent.click(screen.getByRole("combobox", { name: "Área" }));
+	const family = await screen.findByRole("option", { name: "Família" });
+	fireEvent.pointerDown(family);
+	fireEvent.click(family);
+	fireEvent.click(screen.getByRole("button", { name: "Abrir caso" }));
+	await screen.findByText(/não será aberto outro caso/);
+
+	online = true;
+	fireEvent.click(screen.getByRole("button", { name: "Abrir caso" }));
+	await waitFor(() =>
+		expect(router.state.location.href).toBe(`/publicacoes?id=${noticeId}`),
+	);
+	expect(create).toHaveBeenCalledOnce();
+	expect(register).toHaveBeenCalledOnce();
+	expect(link).toHaveBeenCalledTimes(2);
+});
+
+test("documento novo aberto do caso já vem com o caso", async () => {
+	await openScreen(`/casos/${caseId}?aba=documentos`, {
+		...answers,
+		"GET /cases/": emptyPage,
+		"GET /clients/": emptyPage,
+		"GET /documents/": emptyPage,
+		"GET /documents/files": emptyPage,
+		"GET /documents/templates": [],
+		"GET /identity/oab-registrations": [],
+	});
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Novo documento" }),
+	);
+	await screen.findByRole("dialog");
+	expect(screen.getByLabelText<HTMLInputElement>(/^Caso/).value).toBe(
+		"Divórcio de exemplo",
+	);
+});
+
+test("honorários do caso mostram o que vence hoje", async () => {
+	const today = todayInOffice();
+	const installments = vi.fn((request: Request) => {
+		const query = new URL(request.url).searchParams;
+		expect([query.get("from"), query.get("to")]).toEqual([today, today]);
+		return { ...emptyPage, total: 1, items: [{ openCents: 12_345 }] };
+	});
+	await openScreen(`/casos/${caseId}`, {
+		...answers,
+		"GET /finance/agreements": {
+			...emptyPage,
+			total: 1,
+			items: [
+				{ id: noticeId, paidCents: 0, openCents: 99_900, overdueCents: 0 },
+			],
+		},
+		"GET /finance/installments": installments,
+	});
+	const label = await screen.findByText("Vence hoje");
+	expect(label.parentElement?.textContent).toContain("123,45");
+});
+
+test("só pergunta ao DataJud de processo que já foi consultado", async () => {
+	const snapshot = vi.fn(() => ({
+		found: false,
+		checkedAt: "2027-01-04T12:00:00.000Z",
+		sourceUpdatedAt: null,
+	}));
+	const datajud = {
+		...answers,
+		[`GET /courts/datajud/${proceedingId}`]: snapshot,
+	};
+	await openScreen(`/casos/${caseId}`, datajud);
+	await screen.findByText("Andamentos ainda não conferidos no DataJud.");
+	expect(snapshot).not.toHaveBeenCalled();
+	await closeScreen();
+
+	await openScreen(`/casos/${caseId}`, {
+		...datajud,
+		"GET /courts/sync": {
+			...sync,
+			targets: [
+				{
+					source: "datajud",
+					kind: "proceeding",
+					key: "00000016520268130024",
+					lastSuccessAt: "2027-01-04T12:00:00.000Z",
+				},
+			],
+		},
+	});
+	await screen.findByText(/O processo ainda não aparece lá/);
+	expect(snapshot).toHaveBeenCalled();
 });

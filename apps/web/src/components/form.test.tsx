@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useMutation } from "@tanstack/react-query";
 import {
 	createMemoryHistory,
 	createRootRoute,
@@ -20,11 +20,15 @@ import { ApiError } from "@/lib/api.ts";
 import { createQueryClient } from "@/lib/query-client.ts";
 import { watchTypedText } from "@/lib/typed-text.ts";
 import { DateFilter } from "./date-filter.tsx";
+import { ErrorNotice } from "./error-notice.tsx";
 import { useAppForm } from "./form.tsx";
 import { QueryView } from "./query-view.tsx";
 import { UnsavedGuard } from "./unsaved-guard.tsx";
 
 afterEach(cleanup);
+
+// O jsdom não tem rolagem.
+Element.prototype.scrollIntoView = () => undefined;
 
 async function open(
 	component: () => React.ReactNode,
@@ -95,6 +99,41 @@ test("sessão vencida com texto digitado mantém a tela e oferece entrar em outr
 	});
 	await lose();
 	expect(onLostAccess).toHaveBeenCalledOnce();
+	stop();
+});
+
+test("salvar com a sessão vencida mostra um aviso só", async () => {
+	const stop = watchTypedText();
+	await open(function Save() {
+		const save = useMutation({
+			meta: { inlineError: true },
+			mutationFn: expiredSession,
+		});
+		const form = useAppForm({
+			defaultValues: { note: "" },
+			onSubmit: () => save.mutateAsync(),
+		});
+		return (
+			<form.AppForm>
+				<form.Form>
+					<ErrorNotice error={save.error} />
+					<form.AppField name="note">
+						{(field) => <field.TextField label="Anotação" />}
+					</form.AppField>
+					<form.SubmitButton>Salvar</form.SubmitButton>
+				</form.Form>
+			</form.AppForm>
+		);
+	});
+	fireEvent.change(await screen.findByLabelText("Anotação"), {
+		target: { value: "ligar amanhã" },
+	});
+	fireEvent.click(screen.getByText("Salvar"));
+	await screen.findByText("Entre de novo em outra aba");
+	await waitFor(() =>
+		expect(screen.getByText("Salvar").hasAttribute("aria-busy")).toBe(false),
+	);
+	expect(screen.getAllByRole("alert")).toHaveLength(1);
 	stop();
 });
 

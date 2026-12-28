@@ -47,6 +47,14 @@ export const deadlineView = z.object({
 	notes: z.string().nullable(),
 	status: deadlineStatus,
 	dueOn: civilDate,
+	earliestOn: civilDate.describe(
+		"A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa.",
+	),
+	needsReading: z
+		.boolean()
+		.describe(
+			"Publicação sem prazo claro, com data provisória, que ninguém leu ainda.",
+		),
 	computedDueOn: civilDate.nullable(),
 	overdue: z.boolean(),
 	warnings: z.array(z.string()),
@@ -61,6 +69,13 @@ export const deadlineView = z.object({
 	caseId: z.uuid().nullable(),
 	caseTitle: z.string().nullable(),
 	noticeId: z.uuid().nullable(),
+	cnjNumber: z
+		.string()
+		.nullable()
+		.describe(
+			"Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+		),
+	courtCode: courtCode.nullable(),
 	createdByKind: actorKind,
 	createdByUserId: z.uuid().nullable(),
 	confirmedAt: z.iso.datetime({ offset: true }).nullable(),
@@ -80,6 +95,7 @@ export const deadlineDetail = deadlineView.extend({
 			title: z.string(),
 			status: deadlineStatus,
 			dueOn: civilDate,
+			earliestOn: civilDate,
 		}),
 	),
 	history: z.array(
@@ -107,6 +123,8 @@ export const board = z.object({
 	dueToday: section,
 	nextSevenDays: section,
 	toConfirm: section,
+	/** Publicações para ler, da mais nova para a mais antiga. Não aparecem nas outras partes. */
+	readings: section,
 });
 
 export const title = z.string().trim().min(2).max(300);
@@ -134,6 +152,12 @@ export const deadlineEdit = z.object({
 	caseId: z.uuid().nullable().optional(),
 	dueOn: plausibleDate.optional(),
 	calculation: calculationInput.optional(),
+	countingConfirmed: z
+		.boolean()
+		.optional()
+		.describe(
+			"Verdadeiro só se a pessoa conferiu se os dias são úteis ou corridos. Sem isto, a dúvida da conta anterior continua, com a data mais cedo e o aviso. Vale junto com `calculation`.",
+		),
 	reason: reason.optional(),
 });
 

@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { formatCivilDate, formatCnj, todayInOffice } from "@/lib/format.ts";
 import { describeInstant } from "@/lib/relative-date.ts";
+import { syncQuery } from "../../publicacoes/-queries.ts";
 import { INSTANCE } from "../-labels.ts";
 import { type CaseDetail, datajudQuery, type Proceeding } from "../-queries.ts";
 import { SealedBadge } from "./case-badges.tsx";
@@ -79,7 +80,7 @@ function ProceedingItem({
 				<p>{details.join(", ")}</p>
 				{proceeding.sealed && <SealedBadge />}
 				{proceeding.monitored ? (
-					<LastCheck proceedingId={proceeding.id} />
+					<LastCheck proceeding={proceeding} />
 				) : (
 					<p className="text-destructive font-medium">
 						Sem acompanhamento: o Rito não busca andamentos deste processo.
@@ -95,8 +96,22 @@ function ProceedingItem({
 }
 
 /** O DataJud costuma estar semanas atrás do processo: sem a data dele, "sem novidade" enganaria. */
-function LastCheck({ proceedingId }: { proceedingId: string }) {
-	const snapshot = useQuery(datajudQuery(proceedingId));
+function LastCheck({ proceeding }: { proceeding: Proceeding }) {
+	const sync = useQuery(syncQuery);
+	const checked = sync.data?.targets.some(
+		({ source, key, lastSuccessAt }) =>
+			source === "datajud" &&
+			key === proceeding.cnjNumber &&
+			lastSuccessAt !== null,
+	);
+	// Antes da primeira consulta a API responde 404, que o navegador registra como erro.
+	const snapshot = useQuery({
+		...datajudQuery(proceeding.id),
+		enabled: checked === true || (checked === undefined && sync.isError),
+	});
+	if (checked === false) {
+		return <p className="text-muted-foreground">{describeSnapshot(null)}</p>;
+	}
 	if (snapshot.isPending) return null;
 	return (
 		<p className="text-muted-foreground">

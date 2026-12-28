@@ -87,14 +87,14 @@ function Details({
 	item: AppointmentDetail;
 	onChange: (mode: "edit" | "reschedule") => void;
 }) {
-	const summary = useFocusAfterDecision(item.status);
+	const { details, summary } = useFocusAfterDecision(item.status);
 	const nowhere =
 		item.kind === "hearing" &&
 		!item.location &&
 		!item.videoUrl &&
 		(item.status === "scheduled" || item.status === "proposed");
 	return (
-		<div className="space-y-5">
+		<div ref={details} className="space-y-5">
 			<div className="space-y-2">
 				<div className="flex flex-wrap gap-2">
 					<Badge>{KIND[item.kind]}</Badge>
@@ -188,23 +188,27 @@ function Details({
 
 /** Decidido, o botão em que a pessoa estava some. O foco vai para o resumo em vez de se perder na janela. */
 function useFocusAfterDecision(status: AppointmentDetail["status"]) {
+	const details = useRef<HTMLDivElement>(null);
 	const summary = useRef<HTMLParagraphElement>(null);
 	const shown = useRef(status);
 	useEffect(() => {
 		if (shown.current === status) return;
 		shown.current = status;
-		// A pergunta ainda está fechando e devolve o foco por último.
-		const timer = setTimeout(() => {
-			const active = document.activeElement;
-			const lost =
-				!active ||
-				active === document.body ||
-				active.getAttribute("role") === "dialog";
-			if (lost) summary.current?.focus();
+		// A pergunta ainda está fechando, e o tempo disso varia. Enquanto ela está na tela, o foco é dela.
+		const watch = setInterval(() => {
+			if (document.querySelector("[role=alertdialog]")) return;
+			// Sem o botão de origem, a janela põe o foco em "Fechar": um Enter a mais fecharia o painel.
+			if (!details.current?.contains(document.activeElement)) {
+				summary.current?.focus();
+			}
 		}, 50);
-		return () => clearTimeout(timer);
+		const stop = setTimeout(() => clearInterval(watch), 1000);
+		return () => {
+			clearInterval(watch);
+			clearTimeout(stop);
+		};
 	}, [status]);
-	return summary;
+	return { details, summary };
 }
 
 function Actions({

@@ -6,13 +6,12 @@ import {
 	DialogFooter,
 	DialogTrigger,
 } from "@rito/ui/components/dialog";
-import { Notice } from "@rito/ui/components/notice";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
 import { BackupCodes } from "@/components/backup-codes.tsx";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
-import { errorMessage } from "@/lib/api.ts";
 import { authCall, authClient } from "@/lib/auth.ts";
 
 const schema = z.object({ password: z.string().min(1, "Digite sua senha.") });
@@ -69,9 +68,7 @@ function ConfirmPassword({ onCodes }: { onCodes: (codes: string[]) => void }) {
 	return (
 		<form.AppForm>
 			<form.Form>
-				{generate.isError && (
-					<Notice tone="danger">{errorMessage(generate.error)}</Notice>
-				)}
+				<ErrorNotice error={generate.error} />
 				<form.AppField name="password">
 					{(field) => (
 						<field.PasswordField

@@ -73,7 +73,7 @@ export function PasswordStep({
 					<form.SubmitButton>Entrar</form.SubmitButton>
 					<Link
 						to="/esqueci-a-senha"
-						className="text-primary self-center rounded-sm py-1 underline underline-offset-4"
+						className="text-primary self-center rounded-sm underline underline-offset-4"
 					>
 						Esqueci a senha
 					</Link>

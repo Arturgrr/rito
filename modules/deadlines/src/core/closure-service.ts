@@ -15,7 +15,8 @@ import {
 	deadlines,
 } from "../persistence/schema.ts";
 import { loadClosures } from "./closure-store.ts";
-import { recalculate } from "./notice-term.ts";
+import { publishChange } from "./deadline-changes.ts";
+import { earlierNow } from "./notice-term.ts";
 import { formatDate, withoutDateWarnings } from "./text.ts";
 
 export interface ClosureInput {
@@ -77,7 +78,8 @@ export function createClosureService(db: ModuleDb) {
 			assertHuman(ctx, "court_closure.delete");
 			assertRole(ctx, ["owner", "admin"]);
 			const { userId } = ctx.actor;
-			return db.run(ctx, async ({ tx, audit }) => {
+			return db.run(ctx, async (uow) => {
+				const { tx, audit } = uow;
 				const [removed] = await tx
 					.delete(courtClosures)
 					.where(eq(courtClosures.id, id))
@@ -97,23 +99,25 @@ export function createClosureService(db: ModuleDb) {
 				const affected: string[] = [];
 				for (const row of pending) {
 					if (row.calculation?.input.courtCode !== removed.courtCode) continue;
-					const calculation = recalculate(row.calculation, remaining);
-					const { dueOn } = calculation.result;
-					if (dueOn >= row.calculation.result.dueOn || dueOn >= row.dueOn) {
-						continue;
-					}
+					const earlier = earlierNow(row, remaining);
+					if (!earlier) continue;
+					const { calculation, dueOn } = earlier;
 					affected.push(row.id);
-					await tx
+					const [updated] = await tx
 						.update(deadlines)
 						.set({
 							version: row.version + 1,
 							calculation,
+							dateSettled: false,
 							warnings: [
-								`O feriado "${removed.reason}" foi apagado do Rito. Sem ele, este prazo vence em ${formatDate(dueOn)}. Confira e altere a data.`,
+								`O feriado "${removed.reason}" foi apagado do Rito. Sem ele, este prazo ${dueOn === calculation.result.dueOn ? "vence" : "pode vencer"} em ${formatDate(dueOn)}. Confira e altere a data.`,
 								...withoutDateWarnings(row.warnings),
 							],
 						})
-						.where(eq(deadlines.id, row.id));
+						.where(eq(deadlines.id, row.id))
+						.returning();
+					if (!updated) throw new Error("deadline update failed");
+					await publishChange(uow, row, updated);
 					await tx.insert(deadlineHistory).values({
 						tenantId: ctx.tenantId,
 						deadlineId: row.id,

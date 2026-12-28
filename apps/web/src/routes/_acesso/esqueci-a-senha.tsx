@@ -84,7 +84,7 @@ function ForgotPassword() {
 					<form.SubmitButton>Enviar o link</form.SubmitButton>
 					<Link
 						to="/entrar"
-						className="text-primary self-center rounded-sm py-1 underline underline-offset-4"
+						className="text-primary self-center rounded-sm underline underline-offset-4"
 					>
 						Voltar para a entrada
 					</Link>

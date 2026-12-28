@@ -1,4 +1,5 @@
 import {
+	type CaseSummary,
 	type CasesApi,
 	type DeadlineSummary,
 	type DeadlinesApi,
@@ -32,6 +33,7 @@ import {
 	ne,
 	or,
 	type SQL,
+	sql,
 } from "drizzle-orm";
 import {
 	deadlineHistory,
@@ -55,11 +57,17 @@ import {
 	publishChange,
 } from "./deadline-changes.ts";
 import { lockNotice } from "./notice-changes.ts";
-import { recalculate } from "./notice-term.ts";
-import { formatDate, withoutDateWarnings } from "./text.ts";
+import {
+	calculateUnsure,
+	earlierNow,
+	hasOpenCounting,
+	isReplaced,
+	retitle,
+} from "./notice-term.ts";
+import { formatDate, nameOf, withoutDateWarnings } from "./text.ts";
 import {
 	agentVisibleCases,
-	caseTitles,
+	citedCases,
 	deadlineVisibility,
 	readableDeadline,
 	textFor,
@@ -76,7 +84,25 @@ export interface DeadlineFilter {
 	to?: CivilDate | undefined;
 	/** Vencidos e ainda não resolvidos. */
 	overdue?: boolean | undefined;
+	/** Só as publicações para ler, ou só o resto. */
+	needsReading?: boolean | undefined;
 }
+
+/** `rescue`: confirmados, e depois as propostas mais recentes, que ainda podem ser salvas. */
+type Order = "earliest" | "rescue" | "newest";
+const ORDERS: Record<Order, SQL[]> = {
+	earliest: [asc(deadlines.earliestOn), asc(deadlines.id)],
+	rescue: [
+		sql`${deadlines.status} = 'proposed'`,
+		sql`case when ${deadlines.status} = 'proposed' then null else ${deadlines.earliestOn} end`,
+		desc(deadlines.earliestOn),
+		desc(deadlines.id),
+	],
+	newest: [
+		sql`${deadlines.noticeAvailableOn} desc nulls last`,
+		desc(deadlines.id),
+	],
+};
 
 /**
  * De onde veio o vencimento. `calculated`: conta de dias, que está em `calculation`. `hours`: prazo em
@@ -98,6 +124,10 @@ export interface DeadlineView {
 	notes: string | null;
 	status: Status;
 	dueOn: CivilDate;
+	/** A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. */
+	earliestOn: CivilDate;
+	/** Publicação sem prazo claro, com data provisória, que ninguém leu ainda. */
+	needsReading: boolean;
 	computedDueOn: CivilDate | null;
 	overdue: boolean;
 	warnings: string[];
@@ -110,6 +140,9 @@ export interface DeadlineView {
 	caseId: string | null;
 	caseTitle: string | null;
 	noticeId: string | null;
+	/** Da publicação; em prazo criado à mão, do processo do caso, quando ele só tem um. */
+	cnjNumber: string | null;
+	courtCode: string | null;
 	createdByKind: "user" | "agent" | "system";
 	createdByUserId: string | null;
 	confirmedAt: string | null;
@@ -159,13 +192,13 @@ export function createDeadlineService(input: {
 		ctx: RequestContext,
 		rows: readonly ReadRow[],
 	): Promise<DeadlineView[]> {
-		const titles = await caseTitles(
+		const cited = await citedCases(
 			cases,
 			logger,
 			ctx,
 			rows.map((row) => row.caseId),
 		);
-		return rows.map((row) => toView(ctx, row, titles));
+		return rows.map((row) => toView(ctx, row, cited));
 	}
 
 	async function compute(ctx: RequestContext, request: CalculationInput) {
@@ -209,6 +242,7 @@ export function createDeadlineService(input: {
 						.select({
 							caseId: deadlines.caseId,
 							cnjNumber: deadlines.cnjNumber,
+							courtCode: deadlines.courtCode,
 						})
 						.from(deadlines)
 						.where(
@@ -225,6 +259,7 @@ export function createDeadlineService(input: {
 				.values({
 					tenantId: ctx.tenantId,
 					title: data.title,
+					titleSetByPerson: human,
 					notes: human ? data.notes : null,
 					// O que o agente escreve é justificativa, não anotação de uma pessoa.
 					excerpt: human ? null : data.notes,
@@ -241,6 +276,7 @@ export function createDeadlineService(input: {
 					caseSetByPerson:
 						human && data.caseId !== null && data.caseId !== siblingCase,
 					cnjNumber: sibling?.cnjNumber ?? null,
+					courtCode: sibling?.courtCode ?? null,
 					noticeId,
 					// Sem notícia da publicação ainda, trata como secreta até saber.
 					secret: state !== null && state.secret !== false,
@@ -268,8 +304,8 @@ export function createDeadlineService(input: {
 				entityType: "deadline",
 				entityId: created.id,
 				summary: human
-					? `Prazo criado para ${formatDate(dueOn)}.`
-					: `Agente de IA propôs prazo para ${formatDate(dueOn)}.`,
+					? `Prazo criado para ${formatDate(dueOn)}: ${nameOf(created)}.`
+					: `Agente de IA propôs prazo para ${formatDate(dueOn)}: ${nameOf(created)}.`,
 			});
 			return created;
 		});
@@ -341,7 +377,7 @@ export function createDeadlineService(input: {
 				action: `deadline.${options.action}`,
 				entityType: "deadline",
 				entityId: id,
-				summary: options.summary(updated),
+				summary: `${options.summary(updated)}: ${nameOf(updated)}.`,
 			});
 			return updated;
 		});
@@ -378,7 +414,7 @@ export function createDeadlineService(input: {
 				.select(columnsFor(visible))
 				.from(deadlines)
 				.where(filterSql(filter, visible))
-				.orderBy(asc(deadlines.dueOn), asc(deadlines.id)),
+				.orderBy(...ORDERS.earliest),
 		);
 		return rows.map((row) => {
 			const view = toView(ctx, row, new Map());
@@ -387,6 +423,10 @@ export function createDeadlineService(input: {
 				title: view.title,
 				status: view.status,
 				dueOn: view.dueOn,
+				earliestOn: view.earliestOn,
+				needsReading: view.needsReading,
+				noticeId: view.noticeId,
+				cnjNumber: view.cnjNumber,
 				caseId: view.caseId,
 				warnings: view.warnings,
 			};
@@ -419,6 +459,7 @@ export function createDeadlineService(input: {
 			ctx: RequestContext,
 			filter: DeadlineFilter,
 			page: { page: number; pageSize: number },
+			order: Order = "earliest",
 		) {
 			const visible = await visibleTo(ctx);
 			const where = filterSql(filter, visible);
@@ -431,7 +472,7 @@ export function createDeadlineService(input: {
 					.select(columnsFor(visible))
 					.from(deadlines)
 					.where(where)
-					.orderBy(asc(deadlines.dueOn), asc(deadlines.id))
+					.orderBy(...ORDERS[order])
 					.limit(page.pageSize)
 					.offset((page.page - 1) * page.pageSize);
 				return { rows, total: counted?.total ?? 0 };
@@ -468,7 +509,7 @@ export function createDeadlineService(input: {
 								.select(columnsFor(visible))
 								.from(deadlines)
 								.where(and(ne(deadlines.id, id), links, visibility))
-								.orderBy(asc(deadlines.dueOn))
+								.orderBy(...ORDERS.earliest)
 								.limit(50)
 						: [];
 				return { row, history, related };
@@ -492,6 +533,7 @@ export function createDeadlineService(input: {
 					title: item.title,
 					status: item.status,
 					dueOn: item.dueOn,
+					earliestOn: item.earliestOn,
 				})),
 				history: history.map((entry) => ({
 					action: entry.action,
@@ -534,13 +576,14 @@ export function createDeadlineService(input: {
 				version: data.version,
 				from: ["proposed"],
 				action: "confirmed",
-				set: () => ({
+				set: (current) => ({
 					status: "open",
 					dueOn: data.dueOn,
+					dateSettled: current.dateSettled || data.dueOn !== current.dueOn,
 					confirmedAt: new Date(),
 					confirmedByUserId: userId,
 				}),
-				summary: (row) => `Prazo confirmado para ${formatDate(row.dueOn)}.`,
+				summary: (row) => `Prazo confirmado para ${formatDate(row.dueOn)}`,
 				async after(row, uow, before) {
 					await uow.publish(deadlineConfirmed, eventOf(row));
 					// Quem guardou a data proposta precisa trocar.
@@ -557,6 +600,11 @@ export function createDeadlineService(input: {
 				title?: string | undefined;
 				notes?: string | null | undefined;
 				caseId?: string | null | undefined;
+				/**
+				 * A pessoa conferiu se os dias são úteis ou corridos. O formulário já vem preenchido, então sem isto a
+				 * dúvida da conta anterior continua, com a data mais cedo e o aviso.
+				 */
+				countingConfirmed?: boolean | undefined;
 				reason?: string | undefined;
 			},
 		) {
@@ -569,27 +617,23 @@ export function createDeadlineService(input: {
 				from: PENDING,
 				action: "edited",
 				reason: data.reason ?? null,
-				set: (current) => ({
-					title: data.title ?? current.title,
+				set: async (current, tx) => ({
+					...(date && (await redate(tx, current, date, data))),
+					...(data.title !== undefined &&
+						data.title !== current.title && {
+							title: data.title,
+							titleSetByPerson: true,
+						}),
 					notes: data.notes === undefined ? current.notes : data.notes,
 					caseId: data.caseId === undefined ? current.caseId : data.caseId,
 					caseSetByPerson:
 						current.caseSetByPerson ||
 						(data.caseId !== undefined && data.caseId !== current.caseId),
-					...(date && {
-						dueOn: date.dueOn,
-						warnings: withoutDateWarnings(current.warnings),
-					}),
-					...(date?.calculation && {
-						calculation: date.calculation,
-						computedDueOn:
-							current.computedDueOn ?? date.calculation.result.dueOn,
-					}),
 				}),
 				summary: (row) =>
 					date
-						? `Prazo alterado. Vencimento: ${formatDate(row.dueOn)}.`
-						: "Dados do prazo alterados.",
+						? `Prazo alterado para ${formatDate(row.dueOn)}`
+						: "Dados do prazo alterados",
 				async after(row, uow, before) {
 					await moveTasks(uow.tx, before, row.caseId);
 					await publishChange(uow, before, row);
@@ -617,7 +661,7 @@ export function createDeadlineService(input: {
 					closingNote: data.note ?? null,
 				}),
 				summary: (row) =>
-					`Prazo de ${formatDate(row.dueOn)} marcado como cumprido.`,
+					`Prazo de ${formatDate(row.dueOn)} marcado como cumprido`,
 				after: (row, { publish }) => publish(deadlineCompleted, eventOf(row)),
 			});
 		},
@@ -640,7 +684,7 @@ export function createDeadlineService(input: {
 					closedByUserId: userId,
 					closingNote: data.reason,
 				}),
-				summary: (row) => `Prazo de ${formatDate(row.dueOn)} dispensado.`,
+				summary: (row) => `Prazo de ${formatDate(row.dueOn)} dispensado`,
 				after: (row, uow, before) => publishChange(uow, before, row),
 			});
 		},
@@ -664,7 +708,7 @@ export function createDeadlineService(input: {
 					closedByUserId: null,
 					closingNote: null,
 				}),
-				summary: (row) => `Prazo de ${formatDate(row.dueOn)} reaberto.`,
+				summary: (row) => `Prazo de ${formatDate(row.dueOn)} reaberto`,
 				after: (row, uow, before) => publishChange(uow, before, row),
 			});
 			return afterCaseChange(ctx, view);
@@ -673,22 +717,58 @@ export function createDeadlineService(input: {
 }
 export type DeadlineService = ReturnType<typeof createDeadlineService>;
 
+/** Data nova escolhida por uma pessoa, com o que ainda sobrou de dúvida. */
+async function redate(
+	tx: Transaction,
+	current: DeadlineRow,
+	date: { dueOn: CivilDate; calculation: StoredCalculation | null },
+	choice: DateChoice & { countingConfirmed?: boolean | undefined },
+): Promise<Partial<typeof deadlines.$inferInsert>> {
+	const { dueOn } = date;
+	const warnings = withoutDateWarnings(current.warnings);
+	if (!date.calculation) {
+		return {
+			dueOn,
+			warnings,
+			title: retitle(current, { dueOn, calculation: null }),
+			// O formulário devolve a data que já estava lá: isso não é escolha.
+			dateSettled: current.dateSettled || dueOn !== current.dueOn,
+		};
+	}
+	const { input } = date.calculation;
+	const confirmed = choice.countingConfirmed === true;
+	const calculation =
+		!confirmed && current.calculation && hasOpenCounting(current.calculation)
+			? calculateUnsure(input, await loadClosures(tx, input.courtCode))
+			: date.calculation;
+	return {
+		dueOn,
+		warnings,
+		calculation,
+		title: retitle(current, { dueOn, calculation }),
+		computedDueOn: current.computedDueOn ?? calculation.result.dueOn,
+		dateSettled:
+			dueOn !== calculation.result.dueOn ||
+			// Confirmar os dias não responde se o prazo para no recesso, a não ser que a pessoa tenha dito.
+			(confirmed &&
+				(calculation.result.alternative === null ||
+					input.recess !== undefined)),
+	};
+}
+
 /** Feriado apagado enquanto o prazo estava encerrado não avisou ninguém: confere na volta. */
 async function recheckClosures(tx: Transaction, row: DeadlineRow) {
 	if (!row.calculation) return {};
 	const closures = await loadClosures(tx, row.calculation.input.courtCode);
-	const calculation = recalculate(row.calculation, closures);
-	const { dueOn } = calculation.result;
-	if (dueOn >= row.calculation.result.dueOn) return {};
+	const earlier = earlierNow(row, closures);
+	if (!earlier) return {};
 	return {
-		calculation,
-		warnings:
-			dueOn >= row.dueOn
-				? row.warnings
-				: [
-						`Os feriados cadastrados mudaram enquanto este prazo estava encerrado. Agora a conta dá ${formatDate(dueOn)}. Confira e altere a data.`,
-						...withoutDateWarnings(row.warnings),
-					],
+		calculation: earlier.calculation,
+		dateSettled: false,
+		warnings: [
+			`Os feriados cadastrados mudaram enquanto este prazo estava encerrado. Agora a conta dá ${formatDate(earlier.dueOn)}. Confira e altere a data.`,
+			...withoutDateWarnings(row.warnings),
+		],
 	};
 }
 
@@ -702,18 +782,27 @@ function filterSql(filter: DeadlineFilter, visible: Visible): SQL | undefined {
 			: undefined,
 		filter.caseId ? eq(deadlines.caseId, filter.caseId) : undefined,
 		filter.noticeId ? eq(deadlines.noticeId, filter.noticeId) : undefined,
-		filter.from ? gte(deadlines.dueOn, filter.from) : undefined,
-		filter.to ? lte(deadlines.dueOn, filter.to) : undefined,
+		filter.from ? gte(deadlines.earliestOn, filter.from) : undefined,
+		filter.to ? lte(deadlines.earliestOn, filter.to) : undefined,
 		filter.overdue
-			? and(inArray(deadlines.status, PENDING), lt(deadlines.dueOn, today()))
+			? and(
+					inArray(deadlines.status, PENDING),
+					lt(deadlines.earliestOn, today()),
+				)
 			: undefined,
+		filter.needsReading === undefined
+			? undefined
+			: eq(deadlines.needsReading, filter.needsReading),
 	);
 }
 
 function basisOf(row: DeadlineRow): DateBasis {
 	const kind = row.calculation && (row.calculation.term?.kind ?? "days");
 	if (kind === "days") return "calculated";
-	if (kind && row.dueOn === row.calculation?.result.dueOn) return kind;
+	if (kind === "provisional" && !isReplaced(row)) return kind;
+	if (kind === "hours" && row.dueOn === row.calculation?.result.dueOn) {
+		return kind;
+	}
 	return row.createdByKind === "system" && row.dueOn === row.computedDueOn
 		? "notice"
 		: "typed";
@@ -722,15 +811,16 @@ function basisOf(row: DeadlineRow): DateBasis {
 function toView(
 	ctx: RequestContext,
 	row: ReadRow,
-	titles: Map<string, string>,
+	cited: Map<string, CaseSummary>,
 ): DeadlineView {
 	const masked = !row.readable;
 	const show = textFor(ctx);
 	const computed = row.calculation?.result;
-	// A pessoa trocou a data provisória: a conta dela não explica mais nada.
-	const replaced =
-		row.calculation?.term?.kind === "provisional" &&
-		row.dueOn !== computed?.dueOn;
+	const replaced = isReplaced(row);
+	const found = row.caseId && !masked ? cited.get(row.caseId) : undefined;
+	const [proceeding, ...others] = found?.proceedings ?? [];
+	const only =
+		row.noticeId === null && others.length === 0 ? proceeding : undefined;
 	const warnings = [
 		...row.warnings,
 		...(replaced ? [] : (computed?.warnings ?? [])),
@@ -746,8 +836,10 @@ function toView(
 		notes: masked ? null : show(row.notes),
 		status: row.status,
 		dueOn: row.dueOn,
+		earliestOn: row.earliestOn,
+		needsReading: row.needsReading,
 		computedDueOn: row.computedDueOn,
-		overdue: PENDING.includes(row.status) && row.dueOn < today(),
+		overdue: PENDING.includes(row.status) && row.earliestOn < today(),
 		warnings: masked
 			? [
 					"O conteúdo não aparece para agentes. Abra o Rito para ver e confirmar.",
@@ -755,12 +847,19 @@ function toView(
 			: warnings.map(show),
 		basis: basisOf(row),
 		officialCalendar: computed?.officialCalendar ?? null,
-		alternative: masked || replaced ? null : (computed?.alternative ?? null),
+		alternative:
+			masked || row.dateSettled ? null : (computed?.alternative ?? null),
 		excerpt: masked ? null : show(row.excerpt),
 		caseId: masked ? null : row.caseId,
-		caseTitle:
-			row.caseId && !masked ? show(titles.get(row.caseId) ?? null) : null,
+		caseTitle: show(found?.title ?? null),
 		noticeId: masked ? null : row.noticeId,
+		cnjNumber: masked ? null : (row.cnjNumber ?? only?.cnjNumber ?? null),
+		courtCode: masked
+			? null
+			: (row.courtCode ??
+				only?.courtCode ??
+				row.calculation?.input.courtCode ??
+				null),
 		createdByKind: row.createdByKind,
 		createdByUserId: row.createdByUserId,
 		confirmedAt: row.confirmedAt?.toISOString() ?? null,
@@ -791,22 +890,27 @@ function wrongStatus(status: Status): string {
 	}
 }
 
-/** Painel de agora, hoje e próximos 7 dias. */
+/**
+ * Painel de agora, hoje e próximos 7 dias. O que ainda é só leitura fica à parte em `readings`, para a data
+ * provisória não esconder prazo de verdade; `total` conta tudo, mesmo o que não coube em `items`.
+ */
 export async function deadlineBoard(
 	service: DeadlineService,
 	ctx: RequestContext,
 ) {
 	const now = today();
-	const section = async (filter: DeadlineFilter) => {
-		const { items, total } = await service.list(ctx, filter, {
-			page: 1,
-			pageSize: 100,
-		});
+	const section = async (filter: DeadlineFilter, order?: Order) => {
+		const { items, total } = await service.list(
+			ctx,
+			{ needsReading: false, ...filter },
+			{ page: 1, pageSize: 100 },
+			order,
+		);
 		return { items, total };
 	};
 	return {
 		today: now,
-		overdue: await section({ overdue: true }),
+		overdue: await section({ overdue: true }, "rescue"),
 		dueToday: await section({ status: PENDING, from: now, to: now }),
 		nextSevenDays: await section({
 			status: PENDING,
@@ -814,5 +918,6 @@ export async function deadlineBoard(
 			to: addDays(now, 7),
 		}),
 		toConfirm: await section({ status: ["proposed"] }),
+		readings: await section({ needsReading: true }, "newest"),
 	};
 }

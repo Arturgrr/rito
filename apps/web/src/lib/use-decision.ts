@@ -4,7 +4,7 @@ import {
 	useMutation,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { ApiError, errorMessage } from "./api.ts";
+import { ApiError, errorMessage, isSignedOut } from "./api.ts";
 
 /**
  * Ação de uma pessoa sobre algo que pode ter mudado enquanto ela olhava.
@@ -18,21 +18,26 @@ export function useDecision(queryKey: QueryKey) {
 	const { mutateAsync } = useMutation({
 		meta: { inlineError: true },
 		mutationFn: (work: () => Promise<unknown>) => work(),
-		// Também na falha: sem resposta do servidor, a ação pode ter sido gravada.
-		onSettled: () => queryClient.invalidateQueries({ queryKey }),
 	});
 	return async function decide(
 		work: () => Promise<unknown>,
 		success: string,
 	): Promise<boolean> {
+		const refresh = () => queryClient.invalidateQueries({ queryKey });
 		try {
 			await mutateAsync(work);
-			toast.success(success);
-			return true;
 		} catch (error) {
-			toast.error(errorMessage(error));
+			// Sessão vencida já tem o seu aviso, ou levou ao login.
+			if (!isSignedOut(error)) toast.error(errorMessage(error));
+			// Sem resposta do servidor, a ação pode ter sido gravada: a lista é refeita também aqui. Com ele fora
+			// do ar isso demora, e a pessoa não espera por isso para saber que falhou.
+			const refreshed = refresh();
 			if (!(error instanceof ApiError && error.status === 409)) throw error;
+			await refreshed;
 			return false;
 		}
+		toast.success(success);
+		await refresh();
+		return true;
 	};
 }

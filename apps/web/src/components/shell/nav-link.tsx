@@ -16,7 +16,7 @@ export function NavLink({
 			to={to}
 			{...(onClick ? { onClick } : {})}
 			className={cn(
-				"hover:bg-accent focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground flex min-h-11 items-center gap-3 rounded-lg px-3 outline-none focus-visible:ring-3 aria-[current=page]:font-semibold",
+				"hover:bg-accent focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground flex min-h-11 items-center gap-3 rounded-lg px-3 outline-none focus-visible:ring-3 aria-[current=page]:font-semibold",
 				className,
 			)}
 		>

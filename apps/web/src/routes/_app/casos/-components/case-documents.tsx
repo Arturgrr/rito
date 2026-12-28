@@ -8,9 +8,16 @@ import { QueryView } from "@/components/query-view.tsx";
 import { formatInstant } from "@/lib/format.ts";
 import { DownloadButton, loadFile } from "../../documentos/-download.tsx";
 import { KIND, STATUS } from "../../documentos/-labels.ts";
+import { NewDocument } from "../../documentos/-new-document.tsx";
 import { caseDocumentsQuery, caseFilesQuery } from "../-queries.ts";
 
-export function CaseDocuments({ caseId }: { caseId: string }) {
+export function CaseDocuments({
+	caseId,
+	caseTitle,
+}: {
+	caseId: string;
+	caseTitle: string;
+}) {
 	const documents = useQuery(caseDocumentsQuery(caseId));
 	const files = useQuery(caseFilesQuery(caseId));
 	return (
@@ -18,13 +25,16 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
 			<Card>
 				<CardHeader>
 					<CardTitle>Peças e documentos</CardTitle>
-					<Link
-						to="/documentos"
-						search={{ caso: caseId }}
-						className={cn(buttonVariants({ variant: "outline" }))}
-					>
-						Ir para Documentos
-					</Link>
+					<div className="flex flex-wrap gap-3">
+						<Link
+							to="/documentos"
+							search={{ caso: caseId }}
+							className={cn(buttonVariants({ variant: "outline" }))}
+						>
+							Ir para Documentos
+						</Link>
+						<NewDocument about={{ value: caseId, label: caseTitle }} />
+					</div>
 				</CardHeader>
 				<QueryView query={documents}>
 					{(items) =>

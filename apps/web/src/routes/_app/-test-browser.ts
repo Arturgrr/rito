@@ -16,6 +16,7 @@ globalThis.Request = class extends Original {
 globalThis.fetch = (input) => answer(new Request(input));
 
 window.scrollTo = () => undefined;
+Element.prototype.scrollIntoView = () => undefined;
 window.matchMedia = (media) =>
 	Object.assign(new EventTarget(), {
 		media,

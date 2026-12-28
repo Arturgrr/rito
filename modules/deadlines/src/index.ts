@@ -23,7 +23,7 @@ export const deadlinesModule = {
 		name: "deadlines",
 		agentInsertable: {
 			deadlines:
-				"status = 'proposed' and created_by_kind = 'agent' and notice_id is null and confirmed_by_user_id is null and closed_by_user_id is null",
+				"status = 'proposed' and created_by_kind = 'agent' and notice_id is null and confirmed_by_user_id is null and closed_by_user_id is null and not date_settled",
 			deadline_history: "action = 'proposed' and actor_kind = 'agent'",
 			tasks:
 				"status = 'open' and created_by_kind = 'agent' and completed_by_user_id is null",

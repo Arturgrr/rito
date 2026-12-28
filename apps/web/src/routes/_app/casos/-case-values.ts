@@ -1,6 +1,7 @@
 import type { ComboboxOption } from "@rito/ui/components/combobox";
 import { z } from "zod";
 import { clientName } from "../clientes/-client-values.ts";
+import type { NoticeDetail } from "../publicacoes/-queries.ts";
 import type { CaseBody, CaseDetail } from "./-queries.ts";
 
 const text = (max: number) =>
@@ -41,6 +42,8 @@ export const caseSchema = z
 		opposingParty: text(300),
 		description: text(20_000),
 		urgencyNotes: text(2000),
+		/** Do processo que entra junto, quando o caso nasce de uma publicação. */
+		sealed: z.boolean(),
 	})
 	.superRefine((value, issues) => {
 		if (value.clientMode === "existing") {
@@ -67,8 +70,9 @@ export type CaseValues = z.input<typeof caseSchema>;
 export function caseValues(input: {
 	current?: CaseDetail;
 	client?: ComboboxOption;
+	notice?: Pick<NoticeDetail, "secret">;
 }): CaseValues {
-	const { current, client } = input;
+	const { current, client, notice } = input;
 	return {
 		needsClient: !current,
 		clientMode: "existing",
@@ -80,10 +84,11 @@ export function caseValues(input: {
 		newClient: { kind: "person", name: "", document: "", phone: "" },
 		title: current?.title ?? "",
 		area: current?.area ?? null,
-		status: current?.status ?? "prospect",
+		status: current?.status ?? (notice ? "active" : "prospect"),
 		opposingParty: current?.opposingParty ?? "",
 		description: current?.description ?? "",
 		urgencyNotes: current?.urgencyNotes ?? "",
+		sealed: notice?.secret ?? false,
 	};
 }
 

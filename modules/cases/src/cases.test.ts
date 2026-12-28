@@ -680,7 +680,7 @@ test("liberar e decretar segredo ao mesmo tempo nunca deixa segredo novo exposto
 		const after = await service.get(ctx, caseId);
 		const audit = (await eventsOf(ctx))
 			.map((event) => JSON.stringify(event.payload))
-			.some((text) => text.includes("com segredo de justiça liberado"));
+			.some((text) => text.includes("mesmo com segredo de justiça"));
 		// Só fica visível se a pessoa liberou já com o segredo registrado.
 		expect(after.visibleToAgents).toBe(audit);
 	}
@@ -728,12 +728,31 @@ test("agente recebe CPF oculto em todo texto livre, cortado e sem descobrir por 
 	);
 });
 
-test("trilha e erro do banco não levam título, parte nem CPF", async () => {
+test("trilha diz qual caso e processo, sem CPF, parte nem teor; erro do banco não leva valor", async () => {
 	const ctx = testContext();
-	const { id } = await openCase(ctx, "Guarda da menor Fulana");
-	await service.addNote(ctx, id, "Conversa reservada");
-	const trail = JSON.stringify(await eventsOf(ctx));
-	expect(trail).not.toMatch(/Fulana|reservada/);
+	const from = await service.create(ctx, {
+		title: "Guarda 123.456.789-09",
+		area: "family",
+		opposingParty: "Beltrano",
+	});
+	// O resumo da trilha tem limite: título enorme não pode impedir a ação.
+	const to = await openCase(ctx, "⚖️".repeat(150));
+	await service.addNote(asAgent(ctx), from.id, "Conversa reservada");
+	const { id } = await service.proceedings.register(ctx, from.id, {
+		cnjNumber: CNJ,
+	});
+	await service.proceedings.move(ctx, id, to.id);
+	await service.proceedings.move(ctx, id, from.id);
+	const trail = JSON.stringify(
+		await eventsOf(ctx, "audit.entry_recorded"),
+	).replaceAll("\\", "");
+	expect(trail).toContain(
+		'Agente de IA anotou no caso "Guarda [CPF/CNPJ oculto]".',
+	);
+	expect(trail).toContain(
+		`Processo ${CNJ} movido do caso "Guarda [CPF/CNPJ oculto]" para o caso "⚖️`,
+	);
+	expect(trail).not.toMatch(/123\.456\.789|Beltrano|reservada/);
 	const error: unknown = await openCase(ctx, "Fulana\0").catch(
 		(reason: unknown) => reason,
 	);

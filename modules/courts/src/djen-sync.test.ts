@@ -284,11 +284,13 @@ test("falha no meio mantém o que foi gravado e retoma do último período compl
 	office.addCase();
 	const early = djenItem({ data_disponibilizacao: "2026-05-20" });
 	office.courts.items = [early, djenItem()];
-	office.courts.intercept = (call) =>
-		(call.url.searchParams.get("dataDisponibilizacaoInicio") ?? "") >=
-		"2026-05-26"
-			? new Response("", { status: 503 })
-			: null;
+	let down = false;
+	office.courts.intercept = ({ url }) => {
+		down ||=
+			(url.searchParams.get("dataDisponibilizacaoInicio") ?? "") >=
+			"2026-05-26";
+		return down ? new Response("", { status: 503 }) : null;
+	};
 	await office.sync();
 	expect(await office.rows("notices")).toHaveLength(1);
 	const [failed] = await cursors();
@@ -296,6 +298,9 @@ test("falha no meio mantém o que foi gravado e retoma do último período compl
 	expect(failed?.failing_since).not.toBeNull();
 	const covered = await coveredThrough();
 	expect(covered).toBe("2026-05-25");
+	// Queda de verdade: percebe logo e não sai marcando dia por dia.
+	expect(failed?.stuck_days).toEqual([]);
+	expect(office.courts.calls.length).toBeLessThan(20);
 
 	office.courts.intercept = () => null;
 	office.courts.calls.length = 0;
@@ -303,6 +308,12 @@ test("falha no meio mantém o que foi gravado e retoma do último período compl
 	await office.sync();
 	expect(
 		office.courts.calls[0]?.url.searchParams.get("dataDisponibilizacaoInicio"),
+	).toBe(TODAY);
+	// Primeiro um dia novo, para saber se o DJEN voltou; depois continua de onde parou.
+	expect(
+		office.courts.calls
+			.map(({ url }) => url.searchParams.get("dataDisponibilizacaoInicio"))
+			.find((from) => from !== TODAY),
 	).toBe("2026-05-18");
 	expect(await office.rows("notices")).toHaveLength(2);
 	expect(await coveredThrough()).toBe(TODAY);
@@ -656,7 +667,7 @@ test("só outra letra com outro nome fica de fora, e mesmo assim aparece para co
 	const [problem, ...rest] = await problems();
 	expect(rest).toEqual([]);
 	expect(problem).toMatchObject({
-		kind: "unreadable",
+		kind: "not_yours",
 		externalKey: String(stranger.id),
 		reason: expect.stringContaining("outra letra"),
 		raw: expect.stringContaining("FULANO EXEMPLAR"),
@@ -721,7 +732,7 @@ test("menos registros do que o informado: grava os que vieram, falha, e não esq
 	await office.sync();
 	expect(await stored()).toEqual(idsOf(...items));
 	expect((await djenStatus())?.status).toBe("failing");
-	expect(await coveredThrough()).not.toBe(TODAY);
+	expect((await targetView()).coveredThrough).toBe("2026-06-14");
 
 	office.courts.intercept = () => null;
 	office.clock.advanceHours(1);
@@ -730,6 +741,20 @@ test("menos registros do que o informado: grava os que vieram, falha, e não esq
 		status: "failing",
 		detail: expect.stringContaining("deixou de mostrar"),
 	});
+});
+
+test("página 1 que promete mais e página 2 recusada é falha, nunca leitura completa", async () => {
+	office.addCase();
+	const items = Array.from({ length: 50 }, () => djenItem());
+	answerToday((page) =>
+		page === "1"
+			? jsonResponse({ status: "success", count: 130, items })
+			: new Response("", { status: 400 }),
+	);
+	await office.sync();
+	expect(await office.rows("notices")).toHaveLength(50);
+	expect((await djenStatus())?.status).toBe("failing");
+	expect((await targetView()).coveredThrough).toBe("2026-06-14");
 });
 
 test(
@@ -763,7 +788,7 @@ test(
 		await office.sync();
 		expect(await office.rows("notices")).toHaveLength(130);
 		expect((await djenStatus())?.status).toBe("failing");
-		expect(await coveredThrough()).not.toBe(TODAY);
+		expect((await targetView()).coveredThrough).toBe("2026-06-14");
 	},
 	BULK_TIMEOUT_MS,
 );
@@ -797,52 +822,196 @@ test("registros ilegíveis iguais e sem identificador não escondem os bons", as
 	expect((await cursors())[0]?.failures).toBe(1);
 });
 
+/** Toda consulta que inclui este dia falha, enquanto `active` for verdadeiro. */
+function failOn(day: string, httpStatus: number) {
+	const state = { active: true };
+	office.courts.intercept = ({ url }) => {
+		const from = url.searchParams.get("dataDisponibilizacaoInicio");
+		const to = url.searchParams.get("dataDisponibilizacaoFim");
+		const included = from && to && from <= day && day <= to;
+		return state.active && included
+			? new Response("", { status: httpStatus })
+			: null;
+	};
+	return state;
+}
+const onDay = (data_disponibilizacao: string) =>
+	djenItem({ data_disponibilizacao });
+/** A rotina de verdade, a cada 15 minutos. */
+async function live(hours: number, target = office) {
+	const until = target.clock.now().getTime() + hours * 3_600_000;
+	while (target.clock.now().getTime() < until) {
+		await target.sync();
+		target.clock.advanceHours(0.25);
+	}
+}
+const targetView = async () => {
+	const app = await createModuleTestApp(office.instance, () => office.ctx);
+	return (await app.inject("/sync")).json().targets[0];
+};
+
 test.each([400, 503])(
 	"um dia que sempre falha (HTTP %i) não segura os outros dias",
 	async (httpStatus) => {
 		office.addOab();
-		const day = (data_disponibilizacao: string) =>
-			djenItem({ data_disponibilizacao });
 		const [before, stuck, after] = [
-			day("2026-06-09"),
-			day("2026-06-10"),
-			day("2026-06-12"),
+			onDay("2026-06-09"),
+			onDay("2026-06-10"),
+			onDay("2026-06-12"),
 		];
 		office.courts.items = [before, stuck, after];
-		let bad = true;
-		office.courts.intercept = ({ url }) => {
-			const from = url.searchParams.get("dataDisponibilizacaoInicio") ?? "";
-			const to = url.searchParams.get("dataDisponibilizacaoFim") ?? "";
-			return bad && from <= "2026-06-10" && to >= "2026-06-10"
-				? new Response("", { status: httpStatus })
-				: null;
-		};
-		for (let hour = 0; hour < 5; hour++) {
-			await office.sync();
-			office.clock.advanceHours(2);
-		}
+		const bad = failOn("2026-06-10", httpStatus);
+		await live(1);
 		expect((await stored()).sort()).toEqual(idsOf(before, after).sort());
 		expect(await djenStatus()).toMatchObject({
 			status: "failing",
+			lastSuccessAt: null,
 			detail: expect.stringContaining("10/06/2026"),
 		});
-		expect((await cursors())[0]).toMatchObject({ outage: false });
-		expect(((await coveredThrough()) ?? "") < "2026-06-10").toBe(true);
+		expect((await djenStatus())?.detail).not.toContain(String(httpStatus));
+		expect(await targetView()).toMatchObject({
+			coveredFrom: "2026-03-17",
+			coveredThrough: "2026-06-09",
+			stuckDays: ["2026-06-10"],
+		});
 
 		// Publicação nova continua entrando enquanto o dia ruim dura.
-		const fresh = day("2026-06-13");
+		const fresh = onDay("2026-06-13");
 		office.courts.items.push(fresh);
-		office.clock.advanceHours(2);
-		await office.sync();
+		await live(7);
 		expect(await stored()).toContain(String(fresh.id));
 
-		bad = false;
-		office.clock.advanceHours(2);
-		await office.sync();
+		bad.active = false;
+		await live(7);
 		expect(await stored()).toContain(String(stuck.id));
+		expect(await targetView()).toMatchObject({
+			coveredThrough: "2026-06-16",
+			stuckDays: [],
+			lastError: null,
+		});
 		expect(await allRead()).toBe(true);
 	},
+	BULK_TIMEOUT_MS,
 );
+
+test.each(["já em dia", "logo depois de uma queda total"])(
+	"um dia com erro 500 em todas as consultas não para o DJEN (%s): as novas entram no mesmo dia",
+	async (start) => {
+		office.addOab();
+		office.addCase();
+		office.addCase({ cnjNumber: OTHER_CNJ });
+		await live(1);
+		if (start !== "já em dia") {
+			office.courts.intercept = () => new Response("", { status: 500 });
+			await live(8);
+		}
+		const bad = failOn("2026-06-10", 500);
+		for (const date of ["2026-06-15", "2026-06-16", "2026-06-17"]) {
+			const mine = onDay(date);
+			const other = djenItem({
+				data_disponibilizacao: date,
+				numero_processo: OTHER_CNJ,
+				destinatarioadvogados: [],
+			});
+			office.courts.items.push(mine, other);
+			await live(13);
+			expect(await stored()).toEqual(
+				expect.arrayContaining(idsOf(mine, other)),
+			);
+			expect((await djenStatus())?.detail).toContain("10/06/2026");
+			await live(11);
+		}
+		// Os três alvos estão sem este dia, mas não é verdade que nada funciona.
+		await office.runJob("sync-watchdog");
+		const [alert] = await office.events("courts.sync_failing");
+		expect(alert?.payload).toMatchObject({
+			detail: expect.not.stringContaining("Nenhuma consulta"),
+		});
+		bad.active = false;
+		await live(13);
+		expect(await allRead()).toBe(true);
+	},
+	BULK_TIMEOUT_MS,
+);
+
+test(
+	"o dia de hoje com erro 500 depois de uma queda também não prende o disjuntor",
+	async () => {
+		office.addOab();
+		office.addCase();
+		await live(1);
+		office.courts.intercept = () => new Response("", { status: 500 });
+		await live(8);
+		failOn(TODAY, 500);
+		const yesterday = onDay("2026-06-14");
+		office.courts.items = [yesterday];
+		await live(3);
+		expect(await stored()).toEqual(idsOf(yesterday));
+	},
+	BULK_TIMEOUT_MS,
+);
+
+test("um dia recusado para todos os alvos não triplica as consultas", async () => {
+	const cnj = (n: number) => `${String(n).padStart(7, "0")}0020268130001`;
+	const callsPerDay = async (broken: boolean) => {
+		office = createOffice(database);
+		office.addOab();
+		for (let n = 1; n <= 30; n++) office.addCase({ cnjNumber: cnj(n) });
+		await office.sync();
+		office.clock.advanceHours(24);
+		if (broken) failOn("2026-06-10", 400);
+		const days: number[] = [];
+		for (let day = 0; day < 3; day++) {
+			office.courts.calls.length = 0;
+			await live(24);
+			days.push(office.courts.calls.length);
+		}
+		return days;
+	};
+	const normal = await callsPerDay(false);
+	const broken = await callsPerDay(true);
+	for (const [day, calls] of broken.entries()) {
+		expect(calls / (normal[day] ?? 0)).toBeLessThan(3);
+	}
+	expect(await cursors()).toHaveLength(31);
+	expect((await djenStatus())?.detail).toContain("31 de 31");
+}, 120_000);
+
+test("dia que era lido e deixou de responder não faz a publicação dele parecer sumida", async () => {
+	office.addOab();
+	const known = onDay("2026-06-10");
+	office.courts.items = [known];
+	await office.sync();
+	failOn("2026-06-10", 400);
+	office.clock.advanceHours(7);
+	await office.sync();
+	expect(await office.rows("sync_problems")).toEqual([]);
+	expect((await targetView()).stuckDays).toEqual(["2026-06-10"]);
+});
+
+test("registro de OAB em formato estranho não vira publicação sumida", async () => {
+	office.addCase();
+	office.courts.items = [
+		{ uf: null, number: "12345" },
+		{ uf: "MG", number: "MG12345" },
+		{ uf: "MG", number: "12345/MG" },
+	].map(({ uf, number }) => {
+		const item = djenItem();
+		const [lawyer] = item.destinatarioadvogados;
+		if (lawyer)
+			Object.assign(lawyer.advogado, { numero_oab: number, uf_oab: uf });
+		return item;
+	});
+	await office.sync();
+	expect(await office.rows("notices")).toHaveLength(3);
+	// A busca pela OAB nunca trouxe estas: não dá para dizer que sumiram.
+	office.addOab();
+	await office.sync();
+	office.clock.advanceHours(7);
+	await office.sync();
+	expect(await office.rows("sync_problems")).toEqual([]);
+	expect((await djenStatus())?.status).toBe("ok");
+});
 
 test("processo que sempre recebe 400 não multiplica as consultas ao procurar o dia ruim", async () => {
 	office.addCase();
@@ -925,8 +1094,9 @@ test("com o DJEN fora do ar, quem nem foi consultado é adiado, sem contar falha
 	const after = await cursors();
 	const failed = after.filter((row) => row.failures === 1);
 	const postponed = after.filter((row) => row.failures === 0);
-	expect(failed).toHaveLength(5);
-	expect(postponed).toHaveLength(7);
+	expect(failed.length).toBeGreaterThan(0);
+	expect(failed.length).toBeLessThanOrEqual(5);
+	expect(postponed).toHaveLength(12 - failed.length);
 	for (const row of postponed) {
 		expect(row).toMatchObject({ failing_since: null, last_attempt_at: null });
 	}
@@ -937,7 +1107,7 @@ test("com o DJEN fora do ar, quem nem foi consultado é adiado, sem contar falha
 	const order = office.courts.calls.map(({ url }) =>
 		url.searchParams.get("numeroProcesso"),
 	);
-	expect(new Set(order.slice(0, 7 * 10))).toEqual(
+	expect(new Set(order.slice(0, postponed.length * 10))).toEqual(
 		new Set(postponed.map((row) => row.target_key)),
 	);
 	expect((await djenStatus())?.detail).not.toContain("falha");

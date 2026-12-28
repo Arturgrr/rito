@@ -5,6 +5,7 @@ import {
 	appointmentProposed,
 	appointmentScheduled,
 	type CourtsApi,
+	type DeadlineSummary,
 	type DeadlinesApi,
 	deadlineChanged,
 	deadlineCompleted,
@@ -28,6 +29,7 @@ import {
 	type RequestContext,
 	type Subscription,
 	subscribe,
+	today,
 } from "@rito/module-kit";
 import { and, like, ne, or } from "drizzle-orm";
 import type { z } from "zod";
@@ -39,18 +41,29 @@ import {
 	raiseAlerts,
 	settleAlerts,
 } from "./alerts.ts";
-import { closeSubject, wasClosed } from "./closures.ts";
+import { closeSubject, instantState, wasClosed } from "./closures.ts";
 import { appointmentsAround, isUpcoming, startOf } from "./current-state.ts";
 import { refreshDeadlineAlerts } from "./deadline-alerts.ts";
 import { paths } from "./links.ts";
 import {
 	appointmentText,
+	deadlineState,
 	deadlineToReview,
+	isReading,
 	SOURCE_NAMES,
 	syncProblemText,
 	whenText,
 } from "./messages.ts";
-import { agentText, dateText } from "./text.ts";
+import {
+	addOldDeadline,
+	addOldNotice,
+	arrivedOld,
+	isOldDeadline,
+	removeOldDeadline,
+	removeOldNotice,
+} from "./old-arrivals.ts";
+import { refreshReading } from "./reading-reminders.ts";
+import { agentText, dateText, formatCnj, shortDate } from "./text.ts";
 
 export interface EventAlertDeps {
 	identity: IdentityApi;
@@ -80,6 +93,8 @@ export function eventAlerts(input: {
 		handler: string,
 		alert: Alert | null,
 		settle?: (tx: Transaction) => Promise<void>,
+		/** Outro aviso já cobre este assunto. */
+		isCovered?: (tx: Transaction) => Promise<boolean>,
 	) {
 		const everyone = alert ? await deps.identity.listMembers(ctx) : [];
 		if (alert && everyone.length === 0) {
@@ -96,6 +111,7 @@ export function eventAlerts(input: {
 			await settle?.(uow.tx);
 			if (
 				alert &&
+				!(await isCovered?.(uow.tx)) &&
 				!(await wasClosed(uow.tx, alert.subject, event.occurredAt))
 			) {
 				queued = await raiseAlerts(uow, ctx, members, [alert], {
@@ -109,7 +125,10 @@ export function eventAlerts(input: {
 
 	return [
 		subscribe(noticeReceived, "alert-notice-received", (ctx, event) => {
-			const { noticeId, courtCode, publishedOn } = event.payload;
+			const { noticeId, courtCode, availableOn, publishedOn } = event.payload;
+			if (arrivedOld(availableOn, event.occurredAt)) {
+				return groupOldNotice(ctx, event, { id: noticeId, availableOn });
+			}
 			const again = event.payload.republicationOf ? " (republicação)" : "";
 			return notify(ctx, event, "alert-notice-received", {
 				category: "notice",
@@ -118,28 +137,35 @@ export function eventAlerts(input: {
 				body: noticeBody(event.payload),
 				outsideText: `Nova publicação do ${courtCode}${again}, com data de ${dateText(publishedOn)}.`,
 				path: paths.notice(noticeId),
-				subject: { type: "notice", id: noticeId, state: event.occurredAt },
+				subject: {
+					type: "notice",
+					id: noticeId,
+					state: instantState(event.occurredAt),
+				},
 			});
 		}),
 
 		// O aviso da publicação original continua: quem ainda não a leu precisa ver as duas coisas.
 		subscribe(noticeChanged, "alert-notice-changed", (ctx, event) => {
-			const { noticeId, courtCode, change, reason } = event.payload;
+			const { noticeId, courtCode, change, cnjNumber } = event.payload;
 			const title = `O tribunal ${NOTICE_CHANGES[change]} (${courtCode})`;
 			return notify(ctx, event, "alert-notice-changed", {
 				category: "notice",
 				dedupeKey: `notice:${noticeId}:${change}:${event.id}`,
 				title,
 				body: [
-					noticeBody(event.payload),
-					reason && `Motivo informado: ${reason.slice(0, 300)}`,
-					"Confira se o prazo precisa mudar. O Rito não altera sozinho prazo que uma pessoa já conferiu.",
+					cnjNumber && `Processo ${formatCnj(cnjNumber)}`,
+					"Confira se o prazo precisa mudar",
 				]
 					.filter(Boolean)
 					.join("\n"),
 				outsideText: `${title}. Confira se o prazo precisa mudar.`,
 				path: paths.notice(noticeId),
-				subject: { type: "notice", id: noticeId, state: event.occurredAt },
+				subject: {
+					type: "notice",
+					id: noticeId,
+					state: instantState(event.occurredAt),
+				},
 			});
 		}),
 
@@ -147,15 +173,31 @@ export function eventAlerts(input: {
 			deadlineProposed,
 			"alert-deadline-proposed",
 			async (ctx, event) => {
-				const { deadlineId, dueOn } = event.payload;
-				const current = await pendingDeadline(ctx, deadlineId, dueOn);
+				const { deadlineId: id, dueOn, noticeAvailableOn } = event.payload;
+				const current = await pendingDeadline(ctx, id, dueOn);
+				// Proposta de pessoa ou agente sobre publicação antiga é novidade; a do Rito chegou junto com ela.
+				const old =
+					noticeAvailableOn !== null &&
+					event.actor.kind === "system" &&
+					arrivedOld(noticeAvailableOn, event.occurredAt);
 				await notify(
 					ctx,
 					event,
 					"alert-deadline-proposed",
-					current?.status === "proposed" && current.dueOn === dueOn
-						? deadlineToReview(current)
+					current?.status === "proposed" &&
+						deadlineState(current) === deadlineState(event.payload)
+						? deadlineToReview(current, today(now()))
 						: null,
+					async (tx) => {
+						if (!old || current?.status !== "proposed") return;
+						await addOldDeadline(tx, ctx, {
+							id,
+							availableOn: noticeAvailableOn,
+							occurredAt: event.occurredAt,
+						});
+					},
+					async () =>
+						old || (current !== null && isNoticeToRead(current, event.payload)),
 				);
 			},
 		),
@@ -168,19 +210,28 @@ export function eventAlerts(input: {
 				const until =
 					daysBetween(previousDueOn, dueOn) > 0 ? dueOn : previousDueOn;
 				const current = await pendingDeadline(ctx, deadlineId, until);
+				const toRead = current && isNoticeToRead(current, event.payload);
 				await notify(
 					ctx,
 					event,
 					"refresh-deadline-changed",
 					// Os lembretes de 5, 2, 1 dias saem da rotina, já com a data nova.
-					current?.status === "proposed" ? deadlineToReview(current) : null,
-					(tx) =>
-						current
-							? refreshDeadlineAlerts(tx, current)
-							: settleAlerts(
-									tx,
-									aboutSubject({ type: "deadline", id: deadlineId }),
-								),
+					current?.status === "proposed" && !toRead
+						? deadlineToReview(current, today(now()))
+						: null,
+					async (tx) => {
+						if (current && !toRead) {
+							await refreshDeadlineAlerts(tx, current, today(now()));
+						} else {
+							await settleAlerts(
+								tx,
+								aboutSubject({ type: "deadline", id: deadlineId }),
+							);
+						}
+						if (!current) await removeOldDeadline(tx, deadlineId);
+						await refreshReading(tx, deadlineId, current);
+					},
+					(tx) => isOldDeadline(tx, deadlineId),
 				);
 			},
 		),
@@ -204,20 +255,24 @@ export function eventAlerts(input: {
 								like(notifications.dedupeKey, "%:proposed"),
 							),
 						);
+						await removeOldDeadline(tx, id);
+						await refreshReading(tx, id, null);
 						// Confirmar com outra data também muda o que os avisos dizem.
-						if (current) await refreshDeadlineAlerts(tx, current);
+						if (current) {
+							await refreshDeadlineAlerts(tx, current, today(now()));
+						}
 					},
 				);
 			},
 		),
 
 		subscribe(deadlineCompleted, "settle-deadline-completed", (ctx, event) =>
-			notify(ctx, event, "settle-deadline-completed", null, (tx) =>
-				settleAlerts(
-					tx,
-					aboutSubject({ type: "deadline", id: event.payload.deadlineId }),
-				),
-			),
+			notify(ctx, event, "settle-deadline-completed", null, async (tx) => {
+				const { deadlineId: id } = event.payload;
+				await removeOldDeadline(tx, id);
+				await refreshReading(tx, id, null);
+				await settleAlerts(tx, aboutSubject({ type: "deadline", id }));
+			}),
 		),
 
 		subscribe(
@@ -326,7 +381,7 @@ export function eventAlerts(input: {
 		),
 
 		subscribe(syncFailing, "alert-sync-failing", async (ctx, event) => {
-			const { source, since, detail } = event.payload;
+			const { source, since } = event.payload;
 			const current = await currentSync(ctx, source);
 			const text =
 				(current && syncProblemText(current)) ??
@@ -341,7 +396,7 @@ export function eventAlerts(input: {
 							category: "court_sync",
 							dedupeKey: `sync:${source}:failing:${event.id}`,
 							title: `Falha ao consultar o ${SOURCE_NAMES[source]}`,
-							body: `${text}\n${detail}`,
+							body: text,
 							outsideText: text,
 							path: paths.courtSync,
 							subject: { type: "court_source", id: source },
@@ -406,7 +461,11 @@ export function eventAlerts(input: {
 				body: agentText(title),
 				outsideText: "Um rascunho escrito por agente de IA espera sua revisão.",
 				path: paths.document(documentId),
-				subject: { type: "document", id: documentId, state: event.occurredAt },
+				subject: {
+					type: "document",
+					id: documentId,
+					state: instantState(event.occurredAt),
+				},
 			});
 		}),
 
@@ -422,16 +481,38 @@ export function eventAlerts(input: {
 		),
 
 		subscribe(noticeHandled, "settle-notice-handled", (ctx, event) =>
-			notify(ctx, event, "settle-notice-handled", null, (tx) =>
-				closeSubject(
-					tx,
-					ctx,
-					{ type: "notice", id: event.payload.noticeId },
-					event.occurredAt,
-				),
-			),
+			notify(ctx, event, "settle-notice-handled", null, async (tx) => {
+				const { noticeId: id } = event.payload;
+				await closeSubject(tx, ctx, { type: "notice", id }, event.occurredAt);
+				await removeOldNotice(tx, ctx, id);
+			}),
 		),
 	];
+
+	async function groupOldNotice(
+		ctx: RequestContext,
+		event: EventEnvelope,
+		notice: { id: string; availableOn: CivilDate },
+	) {
+		const { occurredAt } = event;
+		const members = await deps.identity.listMembers(ctx);
+		if (members.length === 0) {
+			throw new Error("Escritório sem pessoas para avisar.");
+		}
+		let queued = false;
+		await db.runOnce(ctx, event, "alert-notice-received", async (uow) => {
+			const subject = { type: "notice", id: notice.id } as const;
+			if (await wasClosed(uow.tx, subject, occurredAt)) return;
+			queued = await addOldNotice(
+				uow,
+				ctx,
+				members,
+				{ ...notice, occurredAt },
+				{ available, now: now() },
+			);
+		});
+		if (queued) await requestDelivery(ctx);
+	}
 
 	async function pendingDeadline(
 		ctx: RequestContext,
@@ -463,25 +544,22 @@ const NOTICE_CHANGES: Record<
 	reactivated: "reativou uma publicação que tinha cancelado",
 };
 
+/** A publicação sem prazo claro já tem o aviso dela; o item "para ler" não ganha outro. */
+const isNoticeToRead = (
+	deadline: DeadlineSummary,
+	{ noticeAvailableOn }: { noticeAvailableOn: CivilDate | null },
+) => isReading(deadline) && noticeAvailableOn !== null;
+
 function noticeBody(
 	notice: Pick<
 		z.output<typeof noticeReceived.schema>,
-		"kind" | "court" | "cnjNumber" | "publishedOn"
+		"kind" | "cnjNumber" | "publishedOn"
 	>,
 ): string {
 	return [
-		notice.kind,
-		notice.court,
+		`${notice.kind}, publicada em ${shortDate(notice.publishedOn)}`,
 		notice.cnjNumber && `Processo ${formatCnj(notice.cnjNumber)}`,
-		`Publicada em ${dateText(notice.publishedOn)}`,
 	]
 		.filter(Boolean)
 		.join("\n");
-}
-
-function formatCnj(digits: string): string {
-	return digits.replace(
-		/^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/,
-		"$1-$2.$3.$4.$5.$6",
-	);
 }

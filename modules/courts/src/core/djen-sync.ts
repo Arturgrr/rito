@@ -6,6 +6,7 @@ import {
 	type RequestContext,
 	today,
 } from "@rito/module-kit";
+import type { ProblemKind } from "../persistence/schema.ts";
 import type { Clock } from "./clock.ts";
 import {
 	type CourtCommunication,
@@ -23,7 +24,7 @@ import {
 	SourceError,
 	SourcePaused,
 } from "./source-error.ts";
-import type { SyncCursors } from "./sync-cursors.ts";
+import type { SyncCursors, SyncResult } from "./sync-cursors.ts";
 import type { Cursor } from "./sync-status.ts";
 import type { ItemToCheck } from "./unreadable.ts";
 
@@ -42,16 +43,16 @@ const MAX_PAGES_ONE_DAY = 100;
 const COUNT_CAP = 10_000;
 /** Quantas vezes um período com páginas repetidas é dividido antes de desistir. */
 const MAX_UNSTABLE_SPLITS = 2;
-/** A partir da terceira tentativa com falha, procura os dias que falham para os outros não esperarem por eles. */
-const FAILURES_BEFORE_ISOLATING = 2;
-/** Dias seguidos com falha: não é um dia ruim, é a consulta inteira. */
-const MAX_BAD_DAYS_IN_A_ROW = 3;
-/** Quedas seguidas toleradas ao procurar o dia ruim. Menos que o disjuntor, que pararia todos os alvos. */
-const MAX_OUTAGES_IN_A_ROW = 4;
+/** Quedas seguidas antes de conferir, com um dia que deveria responder, se o DJEN inteiro caiu. */
+const OUTAGES_BEFORE_CHECKING = 2;
+/** Dias citados no aviso; o resto vira contagem. */
+const MAX_DAYS_IN_MESSAGE = 5;
 
 interface Window {
 	from: CivilDate;
 	to: CivilDate;
+	/** Inclui dia que o DJEN não vem entregando: falha aqui é esperada. */
+	suspect?: boolean;
 }
 interface Query {
 	filter: DjenFilter;
@@ -63,11 +64,23 @@ interface Query {
 }
 /** O que uma execução já viu, somando consultas e períodos. */
 interface Progress {
+	cursorId: string;
 	seen: Set<string>;
 	added: number;
-	/** Já falhou várias vezes: tolera queda num período para tentar os outros. */
-	isolating: boolean;
 	outagesInRow: number;
+	/** Um dia que respondeu nesta execução: prova de que o DJEN está no ar e aceita esta consulta. */
+	goodDay: CivilDate | null;
+	/** Dias sem leitura, com o motivo. */
+	stuck: Map<CivilDate, string>;
+	/** Última falha de verdade: vale mais que o "em pausa" que ela mesma provoca. */
+	failure: SourceError | null;
+	/** Algum dia foi dado como ruim sem perguntar ao DJEN. */
+	assumed: boolean;
+}
+interface Hints {
+	all: ReadonlySet<CivilDate>;
+	/** Falharam para outro alvo há pouco. */
+	recent: ReadonlySet<CivilDate>;
 }
 interface Collected {
 	certain: CourtCommunication[];
@@ -126,17 +139,20 @@ export function createDjenSync(input: {
 		const maxPages = divisible ? MAX_PAGES : MAX_PAGES_ONE_DAY;
 		let received = 0;
 		let firstPageSize = 0;
+		/** O maior total informado: a última página às vezes traz um menor. */
+		let announced = 0;
 		let reordered = false;
 		for (let number = 1; number <= maxPages; number++) {
 			const page = await readPage(
 				query,
 				window,
 				number,
-				firstPageSize,
+				{ firstPageSize, promisesMore: announced > received },
 				progress,
 			);
 			if (number === 1) firstPageSize = page.received;
 			received += page.received;
+			announced = Math.max(announced, page.count);
 			const classes = page.items.map(query.classify);
 			if (classes.length >= 3 && classes.every((c) => c === "unrelated")) {
 				throw new FilterIgnored(
@@ -165,7 +181,7 @@ export function createDjenSync(input: {
 			// Página sem nada novo: a paginação não anda, e pedir as próximas não ajuda.
 			if (reordered && (finished || fresh.length === 0)) return "unstable";
 			if (!finished) continue;
-			if (page.count > received && page.count < COUNT_CAP) {
+			if (announced > received && announced < COUNT_CAP) {
 				throw new SourceError(
 					"O DJEN entregou menos publicações do que informou.",
 				);
@@ -176,14 +192,14 @@ export function createDjenSync(input: {
 	}
 
 	/**
-	 * Servidor que recusa a página 2 depois de aceitar a 1, curta, está dizendo que ela não existe. Em
-	 * qualquer outro ponto a recusa é falha.
+	 * Servidor que recusa a página 2 depois de aceitar a 1, curta e sem prometer mais, está dizendo que ela
+	 * não existe. Em qualquer outro ponto a recusa é falha.
 	 */
 	async function readPage(
 		query: Query,
 		window: Window,
 		number: number,
-		firstPageSize: number,
+		first: { firstPageSize: number; promisesMore: boolean },
 		progress: Progress,
 	): Promise<DjenPage> {
 		try {
@@ -192,7 +208,10 @@ export function createDjenSync(input: {
 			return page;
 		} catch (error) {
 			if (isOutage(error)) progress.outagesInRow += 1;
-			const confirming = number === 2 && firstPageSize < DJEN_PAGE_SIZE;
+			const confirming =
+				number === 2 &&
+				first.firstPageSize < DJEN_PAGE_SIZE &&
+				!first.promisesMore;
 			if (!confirming || !isRefusal(error)) throw error;
 			return {
 				items: [],
@@ -235,13 +254,14 @@ export function createDjenSync(input: {
 		);
 		let failure: SourceError | null = null;
 		for (const half of [
-			{ from: window.from, to: middle },
-			{ from: addDays(middle, 1), to: window.to },
+			{ ...window, to: middle },
+			{ ...window, from: addDays(middle, 1) },
 		]) {
-			const error = await attempt(progress, () =>
+			const error = await attempt(() =>
 				readWindow(ctx, query, half, progress, splits),
 			);
 			failure ??= error;
+			if (isOutage(error)) break;
 		}
 		if (failure) throw failure;
 	}
@@ -267,11 +287,16 @@ export function createDjenSync(input: {
 		progress.added += await db.run(ctx, async (uow) => {
 			const added = await store.save(ctx, uow, "djen", prepared);
 			await store.confirmOwnership(uow, idsOf(certain));
-			await cursors.recordProblems(ctx, uow, "djen", {
-				kind: "unreadable",
-				items: [...unreadable, ...leftOut.map(leftOutItem)],
-				readable: idsOf(accepted),
-			});
+			await store.markFound(uow, progress.cursorId, idsOf(accepted));
+			const record = (kind: ProblemKind, items: readonly ItemToCheck[]) =>
+				cursors.recordProblems(ctx, uow, "djen", kind, items);
+			const close = (kind: ProblemKind, keys: readonly string[]) =>
+				cursors.closeProblems(uow, "djen", kind, keys);
+			await record("unreadable", unreadable);
+			await record("not_yours", leftOut.map(leftOutItem));
+			await close("unreadable", [...idsOf(accepted), ...idsOf(others)]);
+			await close("not_yours", idsOf(accepted));
+			await close("missing", [...keys]);
 			return added;
 		});
 		for (const key of keys) progress.seen.add(key);
@@ -287,19 +312,24 @@ export function createDjenSync(input: {
 		window: Window,
 		progress: Progress,
 	) {
-		const known = await store.knownActive(ctx, targetOf(cursor), window);
-		const missing = known.filter((item) => !progress.seen.has(item.key));
+		const known = await store.knownActive(ctx, cursor, window);
+		const missing = known.filter(
+			(item) =>
+				!progress.seen.has(item.key) && !progress.stuck.has(item.availableOn),
+		);
 		if (missing.length === 0) return;
 		const open = await db.run(ctx, (uow) =>
-			cursors.recordProblems(ctx, uow, "djen", {
-				kind: "missing",
-				items: missing.map(({ key, ...summary }) => ({
+			cursors.recordProblems(
+				ctx,
+				uow,
+				"djen",
+				"missing",
+				missing.map(({ key, ...summary }) => ({
 					externalKey: key,
 					reason: "o DJEN deixou de mostrar esta publicação",
 					raw: JSON.stringify(summary),
 				})),
-				readable: [],
-			}),
+			),
 		);
 		if (open === 0) return;
 		throw new SourceError(
@@ -307,12 +337,8 @@ export function createDjenSync(input: {
 		);
 	}
 
-	/**
-	 * `null` se deu certo. Sobe o que interrompe a execução: erro do próprio Rito, fonte em pausa ou fora do ar.
-	 * Ao procurar um dia ruim, uma queda isolada ainda não prova que a fonte inteira caiu.
-	 */
+	/** `null` se deu certo. Só sobe erro do próprio Rito e fonte em pausa. */
 	async function attempt(
-		progress: Progress,
 		work: () => Promise<void>,
 	): Promise<SourceError | null> {
 		try {
@@ -322,117 +348,269 @@ export function createDjenSync(input: {
 			if (!(error instanceof SourceError) || error instanceof SourcePaused) {
 				throw error;
 			}
-			const tolerable =
-				progress.isolating && progress.outagesInRow < MAX_OUTAGES_IN_A_ROW;
-			if (isOutage(error) && !tolerable) throw error;
 			return error;
 		}
 	}
 
-	/** Todas as consultas do alvo num período. Uma com problema não impede as outras de gravar. */
-	async function readAll(
+	/** Leitura de um alvo: as consultas dele, o que já se viu e a busca pelos dias que falham. */
+	function readerOf(
 		ctx: RequestContext,
-		queries: readonly Query[],
-		window: Window,
+		cursor: Cursor,
 		progress: Progress,
-	): Promise<SourceError | null> {
-		let failure: SourceError | null = null;
-		for (const query of queries) {
-			const error = await attempt(progress, () =>
-				readWindow(ctx, query, window, progress),
-			);
-			const tolerated =
-				query.optional && (isRefusal(error) || error instanceof FilterIgnored);
-			if (error && !tolerated) failure ??= error;
-			// As outras grafias cairiam igual e só apressariam o disjuntor.
-			if (isOutage(error)) break;
+		/** Dias que o DJEN não entrega para outros alvos. */
+		hints: Hints,
+	) {
+		const queries = queriesFor(cursor);
+
+		/** Todas as consultas do alvo num período. Uma com problema não impede as outras de gravar. */
+		async function read(window: Window): Promise<SourceError | null> {
+			let failure: SourceError | null = null;
+			for (const query of queries) {
+				const error = await attempt(() =>
+					readWindow(ctx, query, window, progress),
+				);
+				const tolerated =
+					query.optional &&
+					(isRefusal(error) || error instanceof FilterIgnored);
+				if (error && !tolerated) failure ??= error;
+				// As outras grafias cairiam igual.
+				if (isOutage(error)) break;
+			}
+			if (failure) progress.failure = failure;
+			else progress.goodDay = window.to;
+			return failure;
 		}
-		return failure;
+
+		/**
+		 * Como `read`, mas depois de quedas seguidas confere se foi o DJEN inteiro que caiu, e aí desiste: não são
+		 * dias ruins.
+		 */
+		async function tryRead(window: Window): Promise<SourceError | null> {
+			const error = await read(window);
+			if (progress.outagesInRow < OUTAGES_BEFORE_CHECKING) return error;
+			const day = progress.goodDay ?? today(clock.now());
+			const down = await read({ from: day, to: day });
+			if (isOutage(down)) throw down;
+			return error;
+		}
+
+		/** Acha, por metades e do mais novo para o mais antigo, os dias que falham num período que falhou. */
+		async function locate(
+			{ from, to }: Window,
+			bad: Map<CivilDate, string>,
+		): Promise<void> {
+			if (from === to) {
+				const error = await tryRead({ from, to, suspect: true });
+				if (error) bad.set(from, error.message);
+				return;
+			}
+			const middle = addDays(from, Math.floor(daysBetween(from, to) / 2));
+			const newer = { from: addDays(middle, 1), to, suspect: true };
+			const older = { from, to: middle, suspect: true };
+			// Se a metade nova respondeu, o problema só pode estar na outra.
+			if (await check(newer, bad)) await locate(older, bad);
+			else await check(older, bad);
+		}
+
+		/** Lê um período suspeito e, se falhar, procura os dias. `true` se veio inteiro. */
+		async function check(
+			window: Window,
+			bad: Map<CivilDate, string>,
+		): Promise<boolean> {
+			const error = await tryRead({ ...window, suspect: true });
+			if (!error) return true;
+			if (window.from === window.to) bad.set(window.from, error.message);
+			else await locate(window, bad);
+			return false;
+		}
+
+		/**
+		 * Lê em volta dos dias que falham e os anota. Devolve a falha se nada respondeu: aí o problema é a consulta
+		 * inteira, e não um dia.
+		 */
+		async function readAround(
+			window: Window,
+			failure: SourceError,
+		): Promise<SourceError | null> {
+			const bad = new Map<CivilDate, string>();
+			const suspects = daysIn(window, hints.all);
+			if (suspects.length > 0 && window.from < window.to) {
+				for (const piece of without(window, suspects).reverse()) {
+					await check(piece, bad);
+				}
+				for (const day of suspects) {
+					// O período falhou, e o suspeito acabou de falhar para outro alvo: não precisa perguntar de novo.
+					if (hints.recent.has(day)) {
+						progress.assumed = true;
+						bad.set(day, failure.message);
+					} else await check({ from: day, to: day }, bad);
+				}
+			} else if (progress.goodDay) {
+				await locate(window, bad);
+			} else if (window.from < window.to) {
+				// Nada respondeu ainda. As pontas dizem, com duas consultas, se é a consulta inteira.
+				for (const day of [window.to, window.from]) {
+					const error = await read({ from: day, to: day });
+					if (error) bad.set(day, error.message);
+				}
+				if (!progress.goodDay) return failure;
+				const [inner] = without(window, [window.from, window.to]);
+				if (inner && bad.size > 0) await check(inner, bad);
+				else if (inner) await locate(inner, bad);
+			}
+			if (!progress.goodDay) return failure;
+			for (const [day, reason] of bad) progress.stuck.set(day, reason);
+			return null;
+		}
+
+		/**
+		 * Depois de uma queda, começa pelos dias mais novos: uma resposta boa libera o disjuntor para todos. Sem
+		 * isso, um período com dia ruim faria o disjuntor abrir de novo a cada tentativa. Só a última conta.
+		 */
+		async function probe() {
+			const now = today(clock.now());
+			const days = [0, -1, -OVERLAP_DAYS - 1]
+				.map((offset) => addDays(now, offset))
+				.filter((day) => !progress.stuck.has(day));
+			for (const [index, day] of days.entries()) {
+				const suspect = index < days.length - 1;
+				const error = await read({ from: day, to: day, suspect });
+				if (!error) return;
+				if (!suspect && isOutage(error)) throw error;
+			}
+		}
+
+		return { read, tryRead, readAround, probe };
 	}
 
-	/**
-	 * Relê dia a dia, do mais novo para o mais antigo, um período que continua falhando. Devolve `null` se todos
-	 * os dias foram lidos, ou a falha dizendo quais dias faltam.
-	 */
-	async function isolate(
+	async function readTarget(
 		ctx: RequestContext,
-		queries: readonly Query[],
-		window: Window,
-		failure: SourceError,
+		cursor: Cursor,
 		progress: Progress,
-	): Promise<SourceError | null> {
-		const stuck: CivilDate[] = [];
-		let badInRow = 0;
-		let reason = failure;
-		for (let day = window.to; day >= window.from; day = addDays(day, -1)) {
-			const error = await readAll(
-				ctx,
-				queries,
-				{ from: day, to: day },
-				progress,
-			);
-			badInRow = error ? badInRow + 1 : 0;
-			if (!error) continue;
-			if (badInRow === MAX_BAD_DAYS_IN_A_ROW) return failure;
-			stuck.unshift(day);
-			reason = error;
+	): Promise<SyncResult> {
+		const hints = await cursors.stuckElsewhere(ctx, cursor);
+		const reader = readerOf(ctx, cursor, progress, hints);
+		const checkVanished = (window: Window) =>
+			attempt(() => assertNothingVanished(ctx, cursor, window, progress));
+		const known = [...cursor.stuckDays];
+		for (const day of known) {
+			progress.stuck.set(day, "O DJEN não entrega este dia.");
 		}
-		if (stuck.length === 0) return null;
-		// Sem a marca de queda: outros dias foram lidos, então a fonte está no ar.
-		return new SourceError(
-			`Falta ler ${stuck.map(formatDate).join(", ")}. ${reason.message}`,
-			{ cause: reason },
-		);
+		const windows = windowsFor(cursor, today(clock.now()));
+		// Um período com problema não impede de gravar os outros, mas a marca de "lido até" para antes do primeiro.
+		const failures = new Map<Window, SourceError>();
+		const unread: { window: Window; piece: Window; error: SourceError }[] = [];
+
+		if (client.recovering) await reader.probe();
+		for (const window of windows) {
+			for (const piece of without(window, known)) {
+				const suspect = daysIn(piece, hints.all).length > 0;
+				const error = await reader.tryRead({ ...piece, suspect });
+				if (error) unread.push({ window, piece, error });
+			}
+			if (unread.length > 0) continue;
+			const vanished = await checkVanished(window);
+			if (vanished) failures.set(window, vanished);
+			if (failures.size > 0) continue;
+			await cursors.advance(ctx, cursor.id, window, [...progress.stuck.keys()]);
+		}
+		// Se nada respondeu num período, não adianta procurar nos outros: ficam todos com a falha.
+		let gaveUp = false;
+		for (const { window, piece, error } of unread.reverse()) {
+			gaveUp ||= (await reader.readAround(piece, error)) !== null;
+			if (gaveUp) failures.set(window, error);
+		}
+		// Por último e um a um: os dias que já se sabia que falham.
+		const retry = known.some((day) => !hints.recent.has(day));
+		if (known.length > 0 && !retry) progress.assumed = true;
+		for (const day of retry ? known : []) {
+			const error = await reader.tryRead({ from: day, to: day, suspect: true });
+			if (error) progress.stuck.set(day, error.message);
+			else progress.stuck.delete(day);
+		}
+		const stuck = [...progress.stuck.keys()].sort();
+		if (known.length + stuck.length > 0)
+			await cursors.saveStuckDays(ctx, cursor.id, stuck, !progress.assumed);
+		for (const window of windows) {
+			const failure = failures.get(window) ?? (await checkVanished(window));
+			if (failure) throw failure;
+			await cursors.advance(ctx, cursor.id, window, stuck);
+		}
+		if (stuck.length === 0) return { added: progress.added, incomplete: null };
+		return {
+			added: progress.added,
+			incomplete: {
+				error: new SourceError(
+					stuckMessage(stuck, progress.stuck),
+					progress.failure
+						? {
+								cause: progress.failure,
+								httpStatus: progress.failure.httpStatus,
+							}
+						: {},
+				),
+				// Dia que falhou agora, e só para este alvo, pode ter sido um tropeço.
+				retrySoon: stuck.some(
+					(day) => !known.includes(day) && !hints.all.has(day),
+				),
+			},
+		};
 	}
 
 	return {
 		async run(ctx: RequestContext, cursorId: string, force: boolean) {
 			const claimed = await cursors.claim(ctx, cursorId, force);
 			if (!claimed) return;
-			const { cursor } = claimed;
 			await cursors.track(ctx, claimed, async () => {
-				const queries = queriesFor(cursor);
 				const progress: Progress = {
+					cursorId,
 					seen: new Set(),
 					added: 0,
-					isolating: cursor.failures >= FAILURES_BEFORE_ISOLATING,
 					outagesInRow: 0,
+					goodDay: null,
+					stuck: new Map(),
+					failure: null,
+					assumed: false,
 				};
-				const checkVanished = (window: Window) =>
-					attempt(progress, () =>
-						assertNothingVanished(ctx, cursor, window, progress),
-					);
-				// Um período com problema não impede de gravar os outros, mas a marca de "lido até" para antes do
-				// primeiro problema.
-				const windows = windowsFor(cursor, today(clock.now()));
-				const unread = new Map<Window, SourceError>();
-				const failures = new Map<Window, SourceError>();
-				for (const window of windows) {
-					const error = await readAll(ctx, queries, window, progress);
-					if (error) unread.set(window, error);
-					const failure = error ?? (await checkVanished(window));
-					if (failure) failures.set(window, failure);
-					if (failures.size === 0)
-						await cursors.advance(ctx, cursor.id, window);
-				}
-				if (progress.isolating) {
-					for (const [window, error] of [...unread].reverse()) {
-						const failure =
-							(await isolate(ctx, queries, window, error, progress)) ??
-							(await checkVanished(window));
-						if (failure) failures.set(window, failure);
-						else failures.delete(window);
+				try {
+					return await readTarget(ctx, claimed.cursor, progress);
+				} catch (error) {
+					if (error instanceof SourcePaused && progress.failure) {
+						throw progress.failure;
 					}
+					throw error;
 				}
-				for (const window of windows) {
-					const failure = failures.get(window);
-					if (failure) throw failure;
-					await cursors.advance(ctx, cursor.id, window);
-				}
-				return progress.added;
 			});
 		},
 	};
+}
+
+function stuckMessage(
+	days: readonly CivilDate[],
+	reasons: ReadonlyMap<CivilDate, string>,
+): string {
+	const named = days
+		.slice(0, MAX_DAYS_IN_MESSAGE)
+		.map((day) => day.split("-").reverse().join("/"))
+		.join(", ");
+	const others = days.length - MAX_DAYS_IN_MESSAGE;
+	const rest = others > 0 ? ` e mais ${others} dia(s)` : "";
+	return `Falta ler ${named}${rest}. ${reasons.get(days.at(-1) ?? "") ?? ""}`.trim();
+}
+
+const daysIn = (window: Window, days: Iterable<CivilDate>) =>
+	[...days].filter((day) => day >= window.from && day <= window.to).sort();
+
+/** O período sem estes dias, em pedaços, do mais antigo para o mais novo. */
+function without(window: Window, days: Iterable<CivilDate>): Window[] {
+	const pieces: Window[] = [];
+	let { from } = window;
+	for (const day of daysIn(window, days)) {
+		if (from < day) pieces.push({ from, to: addDays(day, -1) });
+		from = addDays(day, 1);
+	}
+	if (from <= window.to) pieces.push({ from, to: window.to });
+	return pieces;
 }
 
 /** Vai para as pendências: a pessoa vê de quem é e, se for dela, cadastra à mão. */
@@ -453,8 +631,6 @@ const leftOutItem = (item: CourtCommunication): ItemToCheck => ({
 		2,
 	).slice(0, 50_000),
 });
-
-const formatDate = (date: CivilDate) => date.split("-").reverse().join("/");
 
 const keysOf = (page: DjenPage) => [
 	...page.items.map((item) => item.externalId),

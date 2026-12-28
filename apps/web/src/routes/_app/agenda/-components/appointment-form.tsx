@@ -1,14 +1,14 @@
 import { Button } from "@rito/ui/components/button";
 import { Field } from "@rito/ui/components/field";
-import { Notice } from "@rito/ui/components/notice";
 import { RadioGroup } from "@rito/ui/components/radio-group";
 import { toast } from "@rito/ui/components/toast";
 import { isCivilDate } from "@rito/ui/lib/civil-date";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { MaskedField } from "@/components/masked-field.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { useCaseOptions } from "@/lib/case-client.ts";
 import { normalizeTime } from "@/lib/masks.ts";
 import {
@@ -258,9 +258,7 @@ export function AppointmentForm({
 						</form.AppField>
 					</>
 				)}
-				{save.isError && (
-					<Notice tone="danger">{errorMessage(save.error)}</Notice>
-				)}
+				<ErrorNotice error={save.error} />
 				<div className="flex flex-col gap-3 sm:flex-row">
 					<form.SubmitButton>{SUBMIT[mode]}</form.SubmitButton>
 					<Button variant="outline" onClick={onCancel}>

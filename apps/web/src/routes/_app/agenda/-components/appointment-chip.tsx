@@ -28,7 +28,7 @@ export function AppointmentChip({
 			title={item.title}
 			aria-label={`${KIND[item.kind]}: ${item.title}, ${describeWhen(item)}${proposed ? `. ${waiting}` : ""}`}
 			className={cn(
-				"focus-visible:ring-ring/50 block rounded-md border px-2 py-1 text-sm leading-snug outline-none focus-visible:ring-3",
+				"focus-visible:ring-ring block rounded-md border px-2 py-1 text-sm leading-snug outline-none focus-visible:ring-3",
 				proposed
 					? "border-warning bg-warning-soft border-dashed"
 					: item.status === "done"

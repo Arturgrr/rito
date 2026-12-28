@@ -9,8 +9,8 @@ import {
 import { EllipsisVerticalIcon } from "lucide-react";
 import { useState } from "react";
 import { NoteDialog } from "@/components/note-dialog.tsx";
-import { formatCivilDate, formatMoney } from "@/lib/format.ts";
-import { INSTALLMENT_STATUS, METHOD } from "../-labels.ts";
+import { formatCivilDate, formatMoney, todayInOffice } from "@/lib/format.ts";
+import { installmentStatus, METHOD } from "../-labels.ts";
 import { PaymentDialog } from "../-payment-dialog.tsx";
 import type { AgreementInstallment } from "../-queries.ts";
 import { useReversePayment } from "../-reverse-payment.ts";
@@ -25,7 +25,7 @@ export function InstallmentRow({
 }) {
 	const { status, amountCents, openCents, paidCents, payments } = installment;
 	const isOpen = status === "open" || status === "overdue";
-	const { label, tone } = INSTALLMENT_STATUS[status];
+	const { label, tone } = installmentStatus(installment, todayInOffice());
 	return (
 		<li className="py-3.5">
 			<div className="flex flex-wrap items-center gap-x-6 gap-y-3">

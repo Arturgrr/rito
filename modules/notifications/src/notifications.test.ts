@@ -125,7 +125,8 @@ function createOffice(at = "2026-12-28T10:00:00Z") {
 				answer("deadlines", () =>
 					state.deadlines.filter(
 						(item) =>
-							item.dueOn <= until && ["proposed", "open"].includes(item.status),
+							item.earliestOn <= until &&
+							["proposed", "open"].includes(item.status),
 					),
 				),
 		},
@@ -246,10 +247,19 @@ const deadline = (
 	title: SECRET_TITLE,
 	status: "open",
 	dueOn,
+	earliestOn: dueOn,
+	needsReading: false,
 	caseId: null,
+	noticeId: null,
+	cnjNumber: null,
 	warnings: [],
 	...overrides,
 });
+/** Data única, como fica depois de uma pessoa confirmar. */
+function moveTo(item: DeadlineSummary, dueOn: string) {
+	item.dueOn = dueOn;
+	item.earliestOn = dueOn;
+}
 const appointment = (
 	startsAt: string,
 	overrides: Partial<AppointmentSummary> = {},
@@ -264,14 +274,24 @@ const appointment = (
 	caseId: null,
 	...overrides,
 });
-const eventOf = (item: DeadlineSummary) => ({
+const eventOf = (
+	item: DeadlineSummary,
+	noticeAvailableOn: string | null = null,
+) => ({
 	deadlineId: item.id,
 	caseId: null,
 	title: item.title,
 	dueOn: item.dueOn,
+	earliestOn: item.earliestOn,
+	needsReading: item.needsReading,
+	noticeAvailableOn,
 });
-const changeOf = (item: DeadlineSummary, previousDueOn = item.dueOn) => ({
-	...eventOf(item),
+const changeOf = (
+	item: DeadlineSummary,
+	previousDueOn = item.dueOn,
+	noticeAvailableOn: string | null = null,
+) => ({
+	...eventOf(item, noticeAvailableOn),
 	status: item.status,
 	previousDueOn,
 });
@@ -281,13 +301,13 @@ const appointmentEvent = (item: AppointmentSummary) => ({
 	title: item.title,
 	startsAt: item.startsAt,
 });
-const notice = () => ({
+const notice = (availableOn = "2026-12-28") => ({
 	noticeId: crypto.randomUUID(),
 	courtCode: "TJMG",
 	cnjNumber: "00000012320248130024",
 	proceedingId: null,
 	caseId: null,
-	availableOn: "2026-12-28",
+	availableOn,
 	publishedOn: "2026-12-29",
 	kind: "Intimação",
 	court: "2ª Vara de Família",
@@ -295,6 +315,8 @@ const notice = () => ({
 	secret: false,
 	republicationOf: null,
 });
+
+const handledEvent = (noticeId: string) => ({ noticeId, dismiss: "nothing" });
 
 let office: ReturnType<typeof createOffice>;
 beforeEach(() => {
@@ -328,7 +350,7 @@ test("publicação nova avisa na tela, por e-mail e push, uma vez, sem revelar n
 	expect(item).toMatchObject({
 		category: "notice",
 		title: "Nova publicação do TJMG",
-		body: "Intimação\n2ª Vara de Família\nProcesso 0000001-23.2024.8.13.0024\nPublicada em 29/12/2026 (terça-feira)",
+		body: "Intimação, publicada em 29/12/2026\nProcesso 0000001-23.2024.8.13.0024",
 	});
 	expect(office.mails).toHaveLength(1);
 	expect(office.pushes).toHaveLength(1);
@@ -358,10 +380,9 @@ test("tribunal que altera, cancela ou reativa publicação gera aviso claro, sem
 		title: "O tribunal cancelou uma publicação (TJMG)",
 		path: `/publicacoes?id=${payload.noticeId}`,
 	});
-	expect(latest?.body).toContain("Processo 0000001-23.2024.8.13.0024");
-	expect(latest?.body).toContain("Motivo informado: Erro no nome");
-	expect(latest?.body).toContain("Confira se o prazo precisa mudar");
-	expect(latest?.body).not.toContain("111.444");
+	expect(latest?.body).toBe(
+		"Processo 0000001-23.2024.8.13.0024\nConfira se o prazo precisa mudar",
+	);
 
 	for (const change of ["reactivated", "rectified", "rectified"]) {
 		await office.emit(noticeChanged, { ...payload, change, reason: null });
@@ -427,7 +448,7 @@ test("prazo que muda de data: nenhum aviso guarda a data antiga e o lembrete usa
 	const [seen] = await office.inbox();
 	await office.service.inbox.markRead(office.user, seen?.id ?? "");
 
-	item.dueOn = "2027-01-20";
+	moveTo(item, "2027-01-20");
 	await office.emit(deadlineChanged, changeOf(item, "2026-12-29"));
 	expect(await office.inbox()).toMatchObject([
 		{
@@ -436,7 +457,7 @@ test("prazo que muda de data: nenhum aviso guarda a data antiga e o lembrete usa
 			readAt: expect.any(String),
 		},
 	]);
-	item.dueOn = "2026-12-30";
+	moveTo(item, "2026-12-30");
 	await office.emit(deadlineChanged, changeOf(item, "2027-01-20"));
 	await office.runJob("remind-deadlines");
 	expect((await office.inbox(true)).map(({ title }) => title)).toEqual([
@@ -449,7 +470,7 @@ test("prazo que muda de data: nenhum aviso guarda a data antiga e o lembrete usa
 	expect(office.mails).toHaveLength(1);
 
 	// Voltou para a primeira data: o lembrete dela precisa sair de novo.
-	item.dueOn = "2026-12-29";
+	moveTo(item, "2026-12-29");
 	await office.emit(deadlineChanged, changeOf(item, "2026-12-30"));
 	await office.runJob("remind-deadlines");
 	expect((await office.inbox(true)).map(({ title }) => title)).toEqual([
@@ -466,7 +487,7 @@ test("proposta com data nova pede conferência da data nova, e título novo atua
 	expect(await office.inbox()).toMatchObject([
 		{ body: "Réplica", readAt: null },
 	]);
-	item.dueOn = "2027-02-12";
+	moveTo(item, "2027-02-12");
 	const change = changeOf(item, "2027-02-10");
 	await office.emit(deadlineChanged, change);
 	await office.emit(deadlineChanged, change);
@@ -512,7 +533,7 @@ test("prazo confirmado com outra data: o aviso antigo não sobra, em qualquer or
 		office.state.deadlines = [item];
 		await office.emit(deadlineProposed, eventOf(item));
 		item.status = "open";
-		item.dueOn = "2027-02-12";
+		moveTo(item, "2027-02-12");
 		const events = [
 			() => office.emit(deadlineConfirmed, eventOf(item)),
 			() => office.emit(deadlineChanged, changeOf(item, "2027-02-10")),
@@ -786,7 +807,7 @@ test("publicação tratada ou rascunho revisto encerra o aviso, em qualquer orde
 	const reviewed = { documentId, outcome: "approved" };
 	const drafted = { documentId, title: "Contestação", caseId: null };
 	for (const [happened, happenedData, solved, solvedData] of [
-		[noticeReceived, payload, noticeHandled, { noticeId: payload.noticeId }],
+		[noticeReceived, payload, noticeHandled, handledEvent(payload.noticeId)],
 		[agentDraftCreated, drafted, documentReviewed, reviewed],
 	] as const) {
 		for (const late of [false, true]) {
@@ -820,7 +841,7 @@ test("tribunal altera publicação depois de tratada: o aviso fica, mesmo com ev
 	const changed = { occurredAt: "2026-12-28T09:45:00.000Z" };
 	const steps = {
 		received: () => office.emit(noticeReceived, payload, received),
-		handled: () => office.emit(noticeHandled, { noticeId }, handled),
+		handled: () => office.emit(noticeHandled, handledEvent(noticeId), handled),
 		changed: () =>
 			office.emit(
 				noticeChanged,
@@ -884,7 +905,7 @@ test("prazo cumprido, dispensado ou remarcado antes do envio não gera e-mail er
 	await office.runJob("remind-deadlines");
 	done.status = "done";
 	dismissed.status = "dismissed";
-	moved.dueOn = "2027-01-20";
+	moveTo(moved, "2027-01-20");
 	await office.runJob("deliver-notifications");
 	expect(office.mails).toHaveLength(1);
 	expect(office.mails[0]?.text).toContain(`/prazos?id=${kept.id}`);
@@ -902,7 +923,7 @@ test("prazo cumprido, dispensado ou remarcado antes do envio não gera e-mail er
 		`/prazos?id=${kept.id}`,
 	]);
 
-	moved.dueOn = "2026-12-28";
+	moveTo(moved, "2026-12-28");
 	await office.runJob("remind-deadlines");
 	await office.runJob("deliver-notifications");
 	expect(office.mails.at(-1)?.subject).toBe(
@@ -1299,6 +1320,386 @@ test("um escritório ou pessoa não vê nem marca aviso de outro", async () => {
 	expect(await inbox.unreadCount(office.user)).toEqual({ unread: 1 });
 	await inbox.markRead(office.user, id);
 	expect(await inbox.unreadCount(office.user)).toEqual({ unread: 0 });
+});
+
+/** Uma chegada como a do Rito real: a publicação e o que ele achou no texto dela. */
+async function arrive(availableOn: string, item?: DeadlineSummary) {
+	const payload = notice(availableOn);
+	await office.emit(noticeReceived, payload);
+	if (item) {
+		office.state.deadlines.push(item);
+		await office.emit(deadlineProposed, eventOf(item, availableOn));
+	}
+	return payload.noticeId;
+}
+const titles = async (unreadOnly = true) =>
+	(await office.inbox(unreadOnly)).map(({ title }) => title);
+
+test("prazo não conferido com duas datas avisa, lembra e resume pela mais cedo", async () => {
+	office = createOffice("2026-12-14T10:00:00Z");
+	const item = deadline("2027-01-22", {
+		earliestOn: "2026-12-21",
+		status: "proposed",
+		cnjNumber: "00000012320248130024",
+		warnings: ["Um alerta longo sobre o recesso.", "Outro alerta longo."],
+	});
+	office.state.deadlines = [item];
+	await office.emit(deadlineProposed, eventOf(item, "2026-12-14"));
+	const text =
+		"Prazo pode vencer já em 21/12/2026 (ou em 22/01/2027). Confira e confirme.";
+	expect(await office.inbox(true)).toMatchObject([
+		{
+			title: text,
+			body: `${SECRET_TITLE}\nProcesso 0000001-23.2024.8.13.0024\nHá avisos para conferir`,
+		},
+	]);
+	await office.runJob("deliver-notifications");
+	await office.runJob("send-daily-digest");
+	expect(office.mails).toHaveLength(2);
+	expect(office.mails[0]?.text).toContain(text);
+	expectNothingRevealing(JSON.stringify(office.mails));
+
+	const seen: string[] = [];
+	for (const day of [
+		"2026-12-15",
+		"2026-12-16",
+		"2026-12-19",
+		"2026-12-20",
+		"2026-12-21",
+		"2026-12-22",
+		"2027-01-16",
+		"2027-01-17",
+		"2027-01-22",
+		"2027-01-23",
+	]) {
+		office.state.now = new Date(`${day}T10:00:00Z`);
+		office.mails.length = 0;
+		await office.runJob("remind-deadlines");
+		await office.runJob("deliver-notifications");
+		seen.push(...office.mails.map(({ subject }) => `${day} ${subject}`));
+		expect(await office.inbox(true), day).toHaveLength(1);
+	}
+	expect(seen).toEqual([
+		`2026-12-16 Rito: ${text.replace(/\.$/, "")}`,
+		`2026-12-19 Rito: ${text.replace(/\.$/, "")}`,
+		`2026-12-20 Rito: ${text.replace(/\.$/, "")}`,
+		"2026-12-21 Rito: Prazo pode vencer hoje, 21/12/2026 (ou em 22/01/2027). Confira e confirme",
+		"2026-12-22 Rito: Prazo pode ter vencido em 21/12/2026 (ou vence em 22/01/2027). Confira e confirme",
+		"2027-01-17 Rito: Prazo pode ter vencido em 21/12/2026 (ou vence em 22/01/2027). Confira e confirme",
+		"2027-01-22 Rito: Prazo pode ter vencido em 21/12/2026 (ou vence hoje, 22/01/2027). Confira e confirme",
+		"2027-01-23 Rito: Prazo pode ter vencido em 21/12/2026 (ou em 22/01/2027). Confira e confirme",
+	]);
+});
+
+test("mudar qualquer uma das duas datas, ou confirmar, atualiza o aviso", async () => {
+	const item = deadline("2027-02-22", {
+		earliestOn: "2027-02-10",
+		status: "proposed",
+	});
+	office.state.deadlines = [item];
+	await office.emit(deadlineProposed, eventOf(item));
+	item.dueOn = "2027-02-24";
+	await office.emit(deadlineChanged, changeOf(item, "2027-02-22"));
+	expect(await titles()).toEqual([
+		"Prazo pode vencer já em 10/02/2027 (ou em 24/02/2027). Confira e confirme.",
+	]);
+	item.earliestOn = "2027-02-12";
+	await office.emit(deadlineChanged, changeOf(item));
+	expect(await titles()).toEqual([
+		"Prazo pode vencer já em 12/02/2027 (ou em 24/02/2027). Confira e confirme.",
+	]);
+	item.status = "open";
+	moveTo(item, "2027-02-24");
+	await office.emit(deadlineConfirmed, eventOf(item));
+	expect(await titles()).toEqual([]);
+	const all = JSON.stringify(await office.inbox());
+	expect(all).not.toContain("pode vencer");
+	expect(all).toContain("Agora vence em 24/02/2027");
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toEqual([]);
+});
+
+test("resumo separa o que venceu do que pode ter vencido e do que é só para ler", async () => {
+	const proposed = { status: "proposed" } as const;
+	office.state.deadlines = [
+		deadline("2027-01-22", { ...proposed, earliestOn: "2026-12-21" }),
+		deadline("2027-01-25", { ...proposed, earliestOn: "2026-12-28" }),
+		deadline("2027-01-26", { ...proposed, earliestOn: "2026-12-30" }),
+		deadline("2026-12-20", { ...proposed, needsReading: true }),
+	];
+	await office.runJob("send-daily-digest");
+	const [mail] = office.mails;
+	expect(mail?.subject).toBe(
+		"Resumo de 28/12/2026 (segunda-feira): 1 prazo que pode ter vencido, 1 para hoje",
+	);
+	const text = mail?.text ?? "";
+	const inOrder = [
+		"PRAZOS QUE PODEM TER VENCIDO",
+		"Prazo pode ter vencido em 21/12/2026 (ou vence em 22/01/2027): ainda não conferido.",
+		"VENCEM HOJE",
+		"Prazo pode vencer hoje, 28/12/2026 (ou em 25/01/2027)",
+		"VENCEM NOS PRÓXIMOS 7 DIAS",
+		"Prazo pode vencer já em 30/12/2026 (ou em 26/01/2027)",
+		"PUBLICAÇÕES PARA LER",
+		"Data provisória: 20/12/2026",
+	].map((part) => text.indexOf(part));
+	expect(inOrder).not.toContain(-1);
+	expect(inOrder).toEqual(inOrder.toSorted((a, b) => a - b));
+	expect(text).not.toContain("PRAZOS VENCIDOS");
+	expectNothingRevealing(JSON.stringify(mail));
+});
+
+test("primeiro dia: 65 publicações antigas viram um aviso e um e-mail; as recentes seguem separadas", async () => {
+	await office.service.push.subscribe(office.user, DEVICE);
+	const days = Array.from({ length: 65 }, (_, index) =>
+		new Date(Date.UTC(2026, 9, 1 + Math.min(index, 60)))
+			.toISOString()
+			.slice(0, 10),
+	);
+	await Promise.all(
+		days.map((availableOn, index) =>
+			arrive(
+				availableOn,
+				deadline("2026-12-10", {
+					status: "proposed",
+					earliestOn: "2026-12-04",
+					needsReading: index % 2 === 0,
+				}),
+			),
+		),
+	);
+	await arrive("2026-12-23");
+	await office.runJob("remind-deadlines");
+	await office.runJob("deliver-notifications");
+	expect((await titles()).sort()).toEqual([
+		"Chegaram 65 publicações antigas, de 01/10/2026 a 30/11/2026",
+		"Nova publicação do TJMG",
+	]);
+	expect(office.mails).toHaveLength(1);
+	expect(office.pushes).toHaveLength(1);
+	expect(office.mails[0]?.text).toContain(
+		"Chegaram 65 publicações antigas, de 01/10/2026 a 30/11/2026. Veja o que ainda precisa de você.",
+	);
+	expectNothingRevealing(JSON.stringify([office.mails, office.pushes]));
+});
+
+test("publicação antiga com prazo ainda por vencer ou vencido há pouco lembra sozinha", async () => {
+	const proposed = { status: "proposed" } as const;
+	await arrive("2026-12-15", deadline("2026-12-30", proposed));
+	await arrive("2026-12-15", deadline("2026-12-27", proposed));
+	await arrive("2026-12-15", deadline("2026-12-22", proposed));
+	// Já tinha passado pela data mais cedo, mas a outra está chegando.
+	await arrive(
+		"2026-12-10",
+		deadline("2026-12-29", { ...proposed, earliestOn: "2026-12-18" }),
+	);
+	await office.runJob("remind-deadlines");
+	expect((await titles()).sort()).toEqual([
+		"Chegaram 4 publicações antigas, de 10/12/2026 a 15/12/2026",
+		"Prazo pode ter vencido em 18/12/2026 (ou vence em 29/12/2026). Confira e confirme.",
+		"Prazo vence em 30/12/2026 (quarta-feira). Ele ainda não foi conferido",
+		"Prazo vencido em 27/12/2026 (domingo). Ele ainda não foi conferido",
+	]);
+
+	// Confirmado por uma pessoa, um prazo vencido volta a avisar sozinho.
+	const confirmed = office.state.deadlines[2];
+	if (!confirmed) throw new Error("faltou o prazo");
+	confirmed.status = "open";
+	await office.emit(deadlineConfirmed, eventOf(confirmed, "2026-12-15"));
+	await office.runJob("remind-deadlines");
+	expect(await titles()).toContain("Prazo vencido em 22/12/2026 (terça-feira)");
+});
+
+test("aviso agrupado: tratar diminui a quantidade; lido, a chegada seguinte abre outro sem novo e-mail no dia", async () => {
+	const first = await arrive("2026-10-01");
+	const second = await arrive("2026-11-05");
+	await office.emit(noticeHandled, handledEvent(first));
+	expect(await titles()).toEqual(["Chegou 1 publicação antiga, de 05/11/2026"]);
+	await office.runJob("deliver-notifications");
+	await office.runJob("send-daily-digest");
+	expect(office.mails).toHaveLength(2);
+
+	const [seen] = await office.inbox(true);
+	await office.service.inbox.markRead(office.user, seen?.id ?? "");
+	const third = await arrive("2026-12-01");
+	expect(await titles()).toEqual(["Chegou 1 publicação antiga, de 01/12/2026"]);
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(2);
+
+	// Volta de uma falha longa, dias depois: um aviso só, no topo, com e-mail e no resumo.
+	office.state.now = new Date("2027-01-11T10:00:00Z");
+	await arrive("2027-01-04");
+	expect(await titles()).toEqual([
+		"Chegaram 2 publicações antigas, de 01/12/2026 a 04/01/2027",
+	]);
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(3);
+	office.state.notices = [
+		{
+			id: second,
+			courtCode: "TJMG",
+			cnjNumber: null,
+			caseId: null,
+			availableOn: "2026-11-05",
+			publishedOn: "2026-11-06",
+			kind: "Intimação",
+			handled: false,
+			excerpt: "",
+		},
+	];
+	await office.runJob("send-daily-digest");
+	expect(office.mails[3]?.text).toContain(
+		"Entre elas, 3 publicações que já chegaram antigas, de 05/11/2026 a 04/01/2027.",
+	);
+
+	await office.emit(noticeHandled, handledEvent(third));
+	expect(await titles()).toEqual(["Chegou 1 publicação antiga, de 04/01/2027"]);
+});
+
+test("publicação antiga tratada antes de o aviso chegar não entra na conta", async () => {
+	const payload = notice("2026-10-01");
+	await office.emit(noticeHandled, handledEvent(payload.noticeId), {
+		occurredAt: "2026-12-28T09:30:00.000Z",
+	});
+	await office.emit(noticeReceived, payload, {
+		occurredAt: "2026-12-28T09:00:00.000Z",
+	});
+	expect(await office.inbox()).toEqual([]);
+});
+
+const reading = (date: string, overrides: Partial<DeadlineSummary> = {}) =>
+	deadline(date, { status: "proposed", needsReading: true, ...overrides });
+
+test("publicação para ler lembra na véspera útil e no dia, mesmo com o aviso lido, e nunca como prazo vencido", async () => {
+	office = createOffice("2026-12-28T10:00:00Z");
+	await office.service.push.subscribe(office.user, DEVICE);
+	// Segunda-feira: a véspera útil é sexta, dia 1º.
+	const item = reading("2027-01-04", { cnjNumber: "00000012320248130024" });
+	await arrive("2026-12-28", item);
+	expect(await titles()).toEqual(["Nova publicação do TJMG"]);
+	const [seen] = await office.inbox();
+	await office.service.inbox.markRead(office.user, seen?.id ?? "");
+	await office.runJob("deliver-notifications");
+	office.mails.length = 0;
+	office.pushes.length = 0;
+
+	const sent: string[] = [];
+	for (let day = 0; day < 10; day++) {
+		for (let run = 0; run < 2; run++) {
+			await office.runJob("remind-deadlines");
+			await office.runJob("deliver-notifications");
+		}
+		const on = office.state.now.toISOString().slice(0, 10);
+		sent.push(...office.mails.map(({ subject }) => `${on} ${subject}`));
+		expect(office.pushes).toHaveLength(office.mails.length);
+		expectNothingRevealing(JSON.stringify([office.mails, office.pushes]));
+		office.mails.length = 0;
+		office.pushes.length = 0;
+		office.advance(24 * 60);
+	}
+	const text = "Há publicação para ler: pode ter prazo até 04/01/2027";
+	expect(sent).toEqual([
+		`2027-01-01 Rito: ${text}`,
+		`2027-01-04 Rito: ${text}`,
+	]);
+	expect(await office.inbox(true)).toMatchObject([
+		{
+			title: text,
+			body: `${SECRET_TITLE}\nProcesso 0000001-23.2024.8.13.0024`,
+			path: `/prazos?id=${item.id}`,
+		},
+	]);
+	expect(JSON.stringify(await office.inbox())).not.toContain("vencido");
+
+	// Alguém achou o prazo no texto e confirmou: daí em diante é prazo como os outros.
+	item.status = "open";
+	moveTo(item, "2027-01-08");
+	await office.emit(deadlineConfirmed, eventOf(item, "2026-12-28"));
+	expect(await titles()).toEqual([]);
+	await office.runJob("remind-deadlines");
+	expect(await titles()).toEqual(["Prazo vence em 08/01/2027 (sexta-feira)"]);
+});
+
+test("várias publicações para ler viram um lembrete, que diminui e se encerra conforme são resolvidas", async () => {
+	const [first, second, third] = [
+		reading("2026-12-28"),
+		reading("2026-12-29"),
+		reading("2026-12-30"),
+	];
+	office.state.deadlines = [first, second, third];
+	await office.runJob("remind-deadlines");
+	await office.runJob("remind-deadlines");
+	await office.runJob("deliver-notifications");
+	expect(await titles()).toEqual([
+		"Há 2 publicações para ler: a mais urgente pode ter prazo até 28/12/2026",
+	]);
+	expect(office.mails).toHaveLength(1);
+
+	first.status = "dismissed";
+	await office.emit(deadlineChanged, changeOf(first));
+	expect(await office.inbox(true)).toMatchObject([
+		{
+			title: "Há publicação para ler: pode ter prazo até 29/12/2026",
+			path: `/prazos?id=${second.id}`,
+		},
+	]);
+	// Sem o evento, a rotina percebe sozinha.
+	second.status = "dismissed";
+	await office.runJob("remind-deadlines");
+	expect(await titles()).toEqual([]);
+
+	office.advance(24 * 60);
+	await office.runJob("remind-deadlines");
+	expect(await titles()).toEqual([
+		"Há publicação para ler: pode ter prazo até 30/12/2026",
+	]);
+	// A data provisória mudou: o lembrete antigo sai, e o da data nova vem na hora dela.
+	moveTo(third, "2027-01-12");
+	await office.emit(
+		deadlineChanged,
+		changeOf(third, "2026-12-30", "2026-12-28"),
+	);
+	expect(await titles()).toEqual([]);
+	office.state.now = new Date("2027-01-11T10:00:00Z");
+	await office.runJob("remind-deadlines");
+	expect(await titles()).toEqual([
+		"Há publicação para ler: pode ter prazo até 12/01/2027",
+	]);
+});
+
+test("lembrete não lido de publicação que passou da data não some quando sai outro", async () => {
+	office.state.deadlines = [reading("2026-12-28"), reading("2026-12-31")];
+	await office.runJob("remind-deadlines");
+	office.advance(2 * 24 * 60);
+	await office.runJob("remind-deadlines");
+	expect(await titles()).toEqual([
+		"Há publicação para ler: pode ter prazo até 31/12/2026",
+		"Há publicação para ler: pode ter prazo até 28/12/2026",
+	]);
+});
+
+test("publicação antiga para ler só lembra se a data provisória ainda vai chegar", async () => {
+	await arrive("2026-12-01", reading("2026-12-22"));
+	await arrive("2026-12-15", reading("2026-12-29"));
+	await office.runJob("remind-deadlines");
+	expect(await titles()).toEqual([
+		"Há publicação para ler: pode ter prazo até 29/12/2026",
+		"Chegaram 2 publicações antigas, de 01/12/2026 a 15/12/2026",
+	]);
+});
+
+test("proposta de agente sobre publicação antiga é novidade e avisa sozinha", async () => {
+	const item = deadline("2027-02-10", { status: "proposed" });
+	office.state.deadlines = [item];
+	await office.emit(deadlineProposed, eventOf(item, "2026-12-01"), {
+		actor: {
+			kind: "agent",
+			userId: office.userId,
+			role: "owner",
+			clientId: "agente",
+		},
+	});
+	expect(await titles()).toHaveLength(1);
 });
 
 test("marcar tudo como lido não esconde o que chegou depois", async () => {

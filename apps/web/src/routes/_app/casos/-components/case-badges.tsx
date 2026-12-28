@@ -16,3 +16,13 @@ export function SealedBadge() {
 		</Badge>
 	);
 }
+
+/** Opção de quem cadastra um processo. */
+export const SEALED_LABEL = (
+	<>
+		Corre em segredo de justiça
+		<span className="text-muted-foreground block text-sm">
+			O caso fica escondido dos agentes de IA até você liberar.
+		</span>
+	</>
+);

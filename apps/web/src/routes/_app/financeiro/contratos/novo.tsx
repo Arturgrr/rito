@@ -1,5 +1,4 @@
 import { Card } from "@rito/ui/components/card";
-import { Notice } from "@rito/ui/components/notice";
 import { PageHeader } from "@rito/ui/components/page-header";
 import { RadioGroup } from "@rito/ui/components/radio-group";
 import { toast } from "@rito/ui/components/toast";
@@ -8,10 +7,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { UnsavedGuard } from "@/components/unsaved-guard.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import {
 	caseSummaryQuery,
 	useCaseOptions,
@@ -257,11 +257,7 @@ function NewAgreement({ legalCase }: { legalCase: CaseParties | null }) {
 							{(values) => <PlanPreview values={values} />}
 						</form.Subscribe>
 					</Card>
-					{create.isError && (
-						<Notice tone="danger" title="O contrato não foi criado">
-							{errorMessage(create.error)}
-						</Notice>
-					)}
+					<ErrorNotice error={create.error} title="O contrato não foi criado" />
 					<form.SubmitButton>Criar contrato</form.SubmitButton>
 				</form.Form>
 			</form.AppForm>

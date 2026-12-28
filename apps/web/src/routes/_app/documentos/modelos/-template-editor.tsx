@@ -8,8 +8,9 @@ import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { SessionExpired } from "@/components/session-expired.tsx";
-import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { api, unwrap } from "@/lib/api.ts";
 import { formatInstant } from "@/lib/format.ts";
 import { EditorBar } from "../-editor-bar.tsx";
 import { isKind, KINDS } from "../-labels.ts";
@@ -132,10 +133,8 @@ export function TemplateEditor({ current }: { current: Template | null }) {
 			/>
 			<div className="mb-5 space-y-4 empty:hidden">
 				<SessionExpired />
-				{save.isError && !newer && (
-					<Notice tone="danger" title="O modelo não foi salvo">
-						{errorMessage(save.error)}
-					</Notice>
+				{!newer && (
+					<ErrorNotice error={save.error} title="O modelo não foi salvo" />
 				)}
 				{current && newer && (
 					<NewerText

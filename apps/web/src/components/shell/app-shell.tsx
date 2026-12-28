@@ -80,7 +80,7 @@ function Sidebar() {
 }
 
 const barItemClass =
-	"flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-muted-foreground text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-semibold aria-[current=page]:text-primary data-[current=true]:font-semibold data-[current=true]:text-primary";
+	"flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-muted-foreground text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring aria-[current=page]:font-semibold aria-[current=page]:text-primary data-[current=true]:font-semibold data-[current=true]:text-primary";
 
 function BottomBar() {
 	const [open, setOpen] = useState(false);

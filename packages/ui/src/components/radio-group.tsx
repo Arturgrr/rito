@@ -39,7 +39,7 @@ function RadioGroup<Value extends string>({
 						value={option.value}
 						// Dentro de `Field`, o Base UI daria a toda opção o nome do campo.
 						aria-labelledby={`${id}-${option.value}`}
-						className="border-input bg-card focus-visible:ring-ring/50 data-checked:border-primary mt-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full border outline-none focus-visible:ring-3 data-disabled:opacity-60"
+						className="border-input bg-card focus-visible:ring-ring data-checked:border-primary mt-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full border outline-none focus-visible:ring-3 data-disabled:opacity-60"
 					>
 						<Radio.Indicator className="bg-primary size-3 rounded-full" />
 					</Radio.Root>

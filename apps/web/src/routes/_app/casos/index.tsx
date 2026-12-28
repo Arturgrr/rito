@@ -164,7 +164,7 @@ function Cases() {
 												<Link
 													to="/casos/$id"
 													params={{ id: item.id }}
-													className="text-primary focus-visible:after:ring-ring/50 font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3"
+													className="text-primary focus-visible:after:ring-ring font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3"
 												>
 													{item.title}
 												</Link>

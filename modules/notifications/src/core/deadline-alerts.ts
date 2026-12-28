@@ -1,10 +1,10 @@
 import type { DeadlineSummary } from "@rito/contracts";
 import type { Transaction } from "@rito/db";
+import type { CivilDate } from "@rito/module-kit";
 import { and, sql } from "drizzle-orm";
 import { notifications } from "../persistence/schema.ts";
 import { aboutSubject, settleAlerts } from "./alerts.ts";
-import { deadlineBody } from "./messages.ts";
-import { dateText } from "./text.ts";
+import { deadlineBody, deadlineMovedText, deadlineState } from "./messages.ts";
 
 /**
  * Deixa os avisos de um prazo pendente de acordo com o que ele é agora. Aviso com data antiga sai da lista
@@ -13,19 +13,18 @@ import { dateText } from "./text.ts";
 export async function refreshDeadlineAlerts(
 	tx: Transaction,
 	deadline: DeadlineSummary,
+	on: CivilDate,
 ): Promise<void> {
 	const about = aboutSubject({ type: "deadline", id: deadline.id });
 	const outdated = and(
 		about,
-		sql`${notifications.subjectState} is distinct from ${deadline.dueOn}`,
+		sql`${notifications.subjectState} is distinct from ${deadlineState(deadline)}`,
 	);
 	await settleAlerts(tx, outdated);
-	const text = `A data deste prazo mudou. Agora vence em ${dateText(deadline.dueOn)}`;
 	await tx
 		.update(notifications)
 		.set({
-			title: text,
-			outsideText: `${text}.`,
+			...deadlineMovedText(deadline, on),
 			// Sem data própria: se ela mudar de novo, este texto também é atualizado.
 			subjectState: null,
 		})

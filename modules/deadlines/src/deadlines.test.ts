@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { CaseSummary, CasesApi } from "@rito/contracts";
 import { createTestDatabase, type TestDatabase } from "@rito/db/testing";
 import {
+	type Actor,
 	addDays,
 	notFound,
 	type RequestContext,
@@ -27,7 +28,10 @@ import {
 } from "vitest";
 import { createCaseSync } from "./core/case-sync.ts";
 import { createClosureService } from "./core/closure-service.ts";
-import { createDeadlineService } from "./core/deadline-service.ts";
+import {
+	createDeadlineService,
+	deadlineBoard,
+} from "./core/deadline-service.ts";
 import { createTaskService } from "./core/task-service.ts";
 import { deadlinesModule } from "./index.ts";
 
@@ -182,10 +186,12 @@ async function deliver(
 		| "propose-deadlines"
 		| "link-proceeding"
 		| "apply-notice-change"
-		| "follow-notice-link",
+		| "follow-notice-link"
+		| "follow-notice-handled",
 	payload: Record<string, unknown>,
 	id: string = randomUUID(),
 	occurredAt = new Date().toISOString(),
+	actor: Actor = systemContext(ctx.tenantId, handler).actor,
 ) {
 	const subscription = instance.subscriptions?.find(
 		(item) => item.handler === handler,
@@ -197,7 +203,7 @@ async function deliver(
 		name: subscription.event.name,
 		tenantId: ctx.tenantId,
 		occurredAt,
-		actor: system.actor,
+		actor,
 		payload,
 	});
 }
@@ -317,6 +323,7 @@ describe("ciclo de vida", () => {
 		const edited = await deadlines.edit(ctx, first.id, {
 			version: first.version,
 			calculation: { ...calculation, days: 5 },
+			countingConfirmed: true,
 			reason: "O prazo é de cinco dias",
 		});
 		// 3, 4, 5, 8 e 9 de março
@@ -957,6 +964,490 @@ describe("processo que muda de caso", () => {
 	});
 });
 
+describe("a data mais cedo enquanto há dúvida", () => {
+	/** Publicação de `days` dias atrás, para o painel, que usa a data de hoje. */
+	const recent = (text: string, days = 0) => {
+		const availableOn = addDays(today(), -days);
+		return received({ text, availableOn, publishedOn: availableOn });
+	};
+	const board = () => deadlineBoard(deadlines, ctx);
+	const ids = (part: { items: { id: string }[] }) =>
+		part.items.map((item) => item.id);
+
+	test("vale na lista, nos filtros, no contrato, no agente e nos eventos, até alguém confirmar", async () => {
+		const { first, payload } = await received({
+			text: "Prazo de 15 dias.",
+			cnjNumber: "00000010220278130024",
+		});
+		const doubt = { dueOn: "2027-03-23", earliestOn: "2027-03-17" };
+		expect(first).toMatchObject({ ...doubt, needsReading: false });
+		const sooner = await deadlines.create(ctx, {
+			...manual,
+			dueOn: "2027-03-20",
+		});
+		const listed = async (filter: Parameters<typeof deadlines.list>[1]) =>
+			ids(await deadlines.list(ctx, filter, PAGE));
+		expect(await listed({})).toEqual([first.id, sooner.id]);
+		expect(await listed({ to: "2027-03-17" })).toEqual([first.id]);
+		expect(await listed({ from: "2027-03-18" })).toEqual([sooner.id]);
+		expect(
+			await instance.api.listPending(ctx, { until: "2027-03-17" }),
+		).toMatchObject([{ id: first.id, ...doubt, needsReading: false }]);
+		expect(
+			await tool("list_deadlines").run(asAgent(ctx), { to: "2027-03-17" }),
+		).toMatchObject({ items: [doubt] });
+		expect((await ownEvents())[0]?.payload).toMatchObject({
+			...doubt,
+			needsReading: false,
+			noticeAvailableOn: payload.availableOn,
+		});
+
+		const confirmed = await deadlines.confirm(ctx, first.id, {
+			version: first.version,
+			dueOn: first.dueOn,
+		});
+		expect(confirmed.earliestOn).toBe("2027-03-23");
+		expect((await ownEvents()).at(-1)).toMatchObject({
+			name: "deadlines.deadline_confirmed",
+			payload: { earliestOn: "2027-03-23" },
+		});
+		expect(await listed({ to: "2027-03-17" })).toEqual([]);
+	});
+
+	test("prazo que passa pelo recesso já pode vencer antes", async () => {
+		const { first } = await received({
+			text: "Contestação no prazo de 15 dias úteis.",
+			availableOn: "2027-12-03",
+			publishedOn: "2027-12-06",
+		});
+		expect(first.alternative?.dueOn).toBe(first.earliestOn);
+		expect(first.earliestOn < "2028-01-01").toBe(true);
+		expect(first.dueOn > "2028-01-20").toBe(true);
+	});
+
+	test("escolher outra data acaba com a dúvida; devolver a mesma data não", async () => {
+		const { first } = await received({ text: "Prazo de 15 dias." });
+		const same = await deadlines.edit(ctx, first.id, {
+			version: first.version,
+			dueOn: first.dueOn,
+			notes: "Só uma anotação",
+		});
+		expect(same.earliestOn).toBe("2027-03-17");
+		expect(same.alternative).not.toBeNull();
+		const chosen = await deadlines.edit(ctx, first.id, {
+			version: same.version,
+			dueOn: "2027-03-22",
+		});
+		expect(chosen).toMatchObject({
+			status: "proposed",
+			earliestOn: "2027-03-22",
+			alternative: null,
+		});
+		// Só a dúvida pode mudar, e quem guarda cópia precisa saber.
+		expect((await ownEvents()).at(-1)?.payload).toMatchObject({
+			dueOn: "2027-03-22",
+			earliestOn: "2027-03-22",
+		});
+	});
+
+	test("feriado apagado adianta também a outra data possível", async () => {
+		const closure = await closures.create(ctx, {
+			courtCode: "TJMG",
+			locality: null,
+			startsOn: "2027-03-17",
+			endsOn: "2027-03-17",
+			kind: "closed",
+			reason: "Feriado de teste",
+			source: null,
+		});
+		const { first } = await received({ text: "Prazo de 15 dias." });
+		expect(first).toMatchObject({
+			dueOn: "2027-03-29",
+			earliestOn: "2027-03-18",
+		});
+		const { affectedDeadlineIds } = await closures.remove(ctx, closure.id);
+		expect(affectedDeadlineIds).toEqual([first.id]);
+		expect(await deadlines.get(ctx, first.id)).toMatchObject({
+			earliestOn: "2027-03-17",
+		});
+		expect((await ownEvents()).at(-1)).toMatchObject({
+			name: "deadlines.deadline_changed",
+			payload: { earliestOn: "2027-03-17" },
+		});
+	});
+
+	test("painel: a proposta aparece pela data mais cedo e a publicação para ler fica à parte", async () => {
+		const old = (await recent("Vista às partes.", 40)).first;
+		const fresh = (await recent("Vista às partes.", 20)).first;
+		expect(old).toMatchObject({ basis: "provisional", needsReading: true });
+		const lateOld = (await recent("Prazo de 5 dias úteis.", 60)).first;
+		const lateNew = (await recent("Prazo de 5 dias úteis.", 30)).first;
+		const confirmed = await deadlines.create(ctx, {
+			...manual,
+			dueOn: addDays(today(), -3),
+		});
+		// Vence daqui a dias em dias úteis, mas pode vencer já em dias corridos.
+		const doubtful = (await recent("Prazo de 15 dias.", 16)).first;
+		expect(doubtful.earliestOn < doubtful.dueOn).toBe(true);
+
+		const seen = await board();
+		expect(seen.readings).toMatchObject({ total: 2 });
+		expect(ids(seen.readings)).toEqual([fresh.id, old.id]);
+		expect(ids(seen.overdue)).toEqual([confirmed.id, lateNew.id, lateOld.id]);
+		const soon = [...ids(seen.dueToday), ...ids(seen.nextSevenDays)];
+		expect(soon).toEqual([doubtful.id]);
+		expect(ids(seen.toConfirm)).toEqual([lateOld.id, lateNew.id, doubtful.id]);
+		expect(
+			ids(await deadlines.list(ctx, { needsReading: true }, PAGE)),
+		).toEqual([old.id, fresh.id]);
+		// Fora do painel, a lista comum continua trazendo tudo.
+		expect((await deadlines.list(ctx, {}, PAGE)).total).toBe(6);
+
+		await deadlines.edit(ctx, fresh.id, {
+			version: fresh.version,
+			dueOn: addDays(today(), 3),
+		});
+		const after = await board();
+		expect(ids(after.readings)).toEqual([old.id]);
+		expect(ids(after.nextSevenDays)).toContain(fresh.id);
+	});
+});
+
+describe("refazer a conta", () => {
+	test("sem confirmar a contagem, a data mais cedo e o aviso continuam", async () => {
+		const { first } = await received({ text: "Prazo de 15 dias." });
+		const edit = (
+			version: number,
+			data: Partial<Parameters<typeof deadlines.edit>[2]>,
+		) => deadlines.edit(ctx, first.id, { version, ...data });
+		const prefilled = await edit(first.version, { calculation });
+		expect(prefilled).toMatchObject({
+			dueOn: "2027-03-23",
+			earliestOn: "2027-03-17",
+			alternative: { dueOn: "2027-03-17", counting: "calendar_days" },
+		});
+		expect(prefilled.warnings.join(" ")).toContain(
+			"Ninguém confirmou se os dias são úteis ou corridos",
+		);
+		// A dúvida sobrevive a outra edição sem confirmação, mesmo quando as duas contas dão a mesma data.
+		const single = await edit(prefilled.version, {
+			calculation: { ...calculation, days: 1 },
+			countingConfirmed: false,
+		});
+		expect(single.earliestOn).toBe(single.dueOn);
+		const again = await edit(single.version, {
+			calculation: { ...calculation, days: 5 },
+		});
+		expect(again).toMatchObject({
+			dueOn: "2027-03-09",
+			earliestOn: "2027-03-08",
+		});
+		const confirmed = await edit(again.version, {
+			calculation,
+			countingConfirmed: true,
+		});
+		expect(confirmed).toMatchObject({
+			dueOn: "2027-03-23",
+			earliestOn: "2027-03-23",
+			alternative: null,
+		});
+		expect(confirmed.warnings.join(" ")).not.toContain("Ninguém confirmou");
+	});
+
+	test("confirmar os dias não responde a dúvida do recesso, a não ser que a pessoa diga", async () => {
+		const { first } = await received({
+			text: "Prazo de 15 dias.",
+			availableOn: "2027-12-03",
+			publishedOn: "2027-12-06",
+		});
+		const december = { ...calculation, availableOn: "2027-12-03" };
+		const counted = await deadlines.edit(ctx, first.id, {
+			version: first.version,
+			calculation: december,
+			countingConfirmed: true,
+		});
+		expect(counted.earliestOn < counted.dueOn).toBe(true);
+		const settled = await deadlines.edit(ctx, first.id, {
+			version: counted.version,
+			calculation: { ...december, recess: "suspends" },
+			countingConfirmed: true,
+		});
+		expect(settled.earliestOn).toBe(settled.dueOn);
+	});
+
+	test("o título automático segue a conta; o que a pessoa escreveu fica", async () => {
+		const recount = async (
+			text: string,
+			data: Partial<Parameters<typeof deadlines.edit>[2]>,
+		) => {
+			const { first } = await received({ text });
+			const edited = await deadlines.edit(ctx, first.id, {
+				version: first.version,
+				// O formulário devolve o título que recebeu.
+				title: first.title,
+				...data,
+			});
+			return [first.title, edited.title];
+		};
+		const calendar = { ...calculation, counting: "calendar_days" as const };
+		expect(
+			await recount("Pagamento em 15 dias.", {
+				calculation: calendar,
+				countingConfirmed: true,
+			}),
+		).toEqual(["Pagamento: 15 dias úteis", "Pagamento: 15 dias corridos"]);
+		expect(
+			await recount("Contestação até 05/03/2027.", { calculation }),
+		).toEqual(["Contestação: até 05/03/2027", "Contestação: 15 dias úteis"]);
+		expect(
+			await recount("Contestação até 05/03/2027.", { dueOn: "2027-03-04" }),
+		).toEqual(["Contestação: até 05/03/2027", "Contestação: até 04/03/2027"]);
+		expect(await recount("Vista às partes.", { calculation })).toEqual([
+			"Analisar publicação (Intimação)",
+			"Prazo: 15 dias úteis",
+		]);
+
+		const { first } = await received({ text: "Pagamento em 15 dias." });
+		const named = await deadlines.edit(ctx, first.id, {
+			version: first.version,
+			title: "Acordo: 15 dias úteis",
+		});
+		const kept = await deadlines.edit(ctx, first.id, {
+			version: named.version,
+			title: named.title,
+			calculation: calendar,
+		});
+		expect(kept.title).toBe("Acordo: 15 dias úteis");
+	});
+});
+
+describe("publicação marcada como tratada", () => {
+	const text = "Contestação em 15 dias úteis. Manifeste-se com urgência.";
+	const at = (minutes: number) =>
+		new Date(Date.now() + minutes * 60_000).toISOString();
+	const handle = (
+		noticeId: string,
+		dismiss: "nothing" | "readings" | "suggestions",
+		options: { id?: string; at?: string; actor?: Actor } = {},
+	) =>
+		deliver(
+			"follow-notice-handled",
+			{ noticeId, dismiss },
+			options.id,
+			options.at ?? at(1),
+			options.actor ?? ctx.actor,
+		);
+	const statuses = async (noticeId: string) =>
+		(await deadlines.list(ctx, { noticeId }, PAGE)).items
+			.map((item) => `${item.needsReading ? "ler" : "prazo"} ${item.status}`)
+			.toSorted();
+
+	test("dispensa só o que a pessoa mandou, em nome dela, e nunca o confirmado", async () => {
+		const { payload, created } = await received({ text });
+		const { noticeId } = payload;
+		expect(await statuses(noticeId)).toEqual([
+			"ler proposed",
+			"prazo proposed",
+		]);
+		await handle(noticeId, "nothing", { at: at(1) });
+		expect(await statuses(noticeId)).toEqual([
+			"ler proposed",
+			"prazo proposed",
+		]);
+
+		const id = randomUUID();
+		await handle(noticeId, "readings", { id, at: at(2) });
+		await handle(noticeId, "readings", { id, at: at(2) });
+		expect(await statuses(noticeId)).toEqual([
+			"prazo dismissed",
+			"prazo proposed",
+		]);
+		const reading = created.find((item) => item.needsReading);
+		const detail = await deadlines.get(ctx, reading?.id ?? "");
+		expect(detail).toMatchObject({
+			status: "dismissed",
+			closingNote: "Publicação marcada como tratada",
+		});
+		const { actor } = ctx;
+		const userId = actor.kind === "user" ? actor.userId : null;
+		expect(detail.history.map((entry) => entry.action)).toEqual([
+			"dismissed",
+			"proposed",
+		]);
+		expect(detail.history[0]).toMatchObject({
+			actorKind: "user",
+			actorUserId: userId,
+			reason: "Publicação marcada como tratada",
+		});
+		const audits = (await database.pendingEvents("deadlines")).filter(
+			(event) =>
+				event.tenantId === ctx.tenantId &&
+				JSON.stringify(event.payload).includes("deadline.dismissed"),
+		);
+		expect(audits).toMatchObject([{ actor: { kind: "user", userId } }]);
+		expect((await ownEvents()).at(-1)?.payload).toMatchObject({
+			status: "dismissed",
+			needsReading: false,
+		});
+
+		const other = await received({ text });
+		const term = other.created.find((item) => !item.needsReading);
+		if (!term) throw new Error("prazo não criado");
+		await deadlines.confirm(ctx, term.id, term);
+		await handle(other.payload.noticeId, "suggestions");
+		expect(await statuses(other.payload.noticeId)).toEqual([
+			"prazo dismissed",
+			"prazo open",
+		]);
+	});
+
+	test("agente e rotina não dispensam nada", async () => {
+		const { payload } = await received({ text });
+		for (const actor of [
+			asAgent(ctx).actor,
+			systemContext(ctx.tenantId, "teste").actor,
+		]) {
+			await handle(payload.noticeId, "suggestions", { actor });
+		}
+		expect(await statuses(payload.noticeId)).toEqual([
+			"ler proposed",
+			"prazo proposed",
+		]);
+	});
+
+	test("a proposta que chega depois também é dispensada", async () => {
+		for (const [dismiss, expected] of [
+			["suggestions", ["prazo dismissed", "prazo dismissed"]],
+			["readings", ["prazo dismissed", "prazo proposed"]],
+			["nothing", ["ler proposed", "prazo proposed"]],
+		] as const) {
+			const payload = noticePayload({ text });
+			await handle(payload.noticeId, dismiss);
+			const id = randomUUID();
+			await deliver("propose-deadlines", payload, id);
+			await deliver("propose-deadlines", payload, id);
+			expect(await statuses(payload.noticeId), dismiss).toEqual(expected);
+		}
+	});
+
+	test("o que o tribunal mudou depois não é dispensado, em qualquer ordem de chegada", async () => {
+		const changed = { text: "Contestação em 5 dias úteis." };
+		const inOrder = (await received({ text })).payload;
+		await handle(inOrder.noticeId, "suggestions", { at: at(1) });
+		await noticeChange(inOrder, "rectified", changed, { occurredAt: at(2) });
+		expect(await statuses(inOrder.noticeId)).toContain("prazo proposed");
+
+		const swapped = (await received({ text })).payload;
+		await noticeChange(swapped, "rectified", changed, { occurredAt: at(2) });
+		await handle(swapped.noticeId, "suggestions", { at: at(1) });
+		expect(await statuses(swapped.noticeId)).toContain("prazo proposed");
+
+		// Mudança que a pessoa já tinha visto, e só o aviso demorou.
+		const seen = (await received({ text })).payload;
+		await handle(seen.noticeId, "suggestions", { at: at(3) });
+		await noticeChange(seen, "rectified", changed, { occurredAt: at(2) });
+		expect(await statuses(seen.noticeId)).not.toContain("prazo proposed");
+	});
+
+	test("o que a pessoa reabriu ou editou depois fica, mesmo com evento repetido ou atrasado", async () => {
+		const { payload, created } = await received({ text });
+		const id = randomUUID();
+		const handledAt = at(-1);
+		const term = created.find((item) => !item.needsReading);
+		if (!term) throw new Error("prazo não criado");
+		await deadlines.edit(ctx, term.id, {
+			version: term.version,
+			notes: "Vou cumprir",
+		});
+		await handle(payload.noticeId, "suggestions", { id, at: handledAt });
+		expect(await statuses(payload.noticeId)).toEqual([
+			"prazo dismissed",
+			"prazo proposed",
+		]);
+		const reading = created.find((item) => item.needsReading);
+		const dismissed = await deadlines.get(ctx, reading?.id ?? "");
+		await deadlines.reopen(ctx, dismissed.id, { version: dismissed.version });
+		await handle(payload.noticeId, "suggestions", { id, at: handledAt });
+		// Decisão mais antiga que chega por último não vale.
+		await handle(payload.noticeId, "suggestions", { at: at(-5) });
+		expect(await statuses(payload.noticeId)).toEqual([
+			"ler proposed",
+			"prazo proposed",
+		]);
+	});
+});
+
+test("a trilha diz qual prazo e qual tarefa, sem CPF e sem o texto da publicação", async () => {
+	const cpf = "000.000.001-91";
+	const { first } = await received({
+		text: "Contestação em 15 dias úteis. Trecho reservado do despacho.",
+		cnjNumber: "00000030420278130024",
+	});
+	await deadlines.confirm(ctx, first.id, first);
+	const task = await tasks.add(ctx, {
+		title: "Ligar para o cliente",
+		notes: null,
+		dueOn: null,
+		caseId: null,
+		deadlineId: null,
+	});
+	await tasks.complete(ctx, task.id, task.version);
+	const long = await tasks.add(ctx, {
+		title: `${cpf} ${"x".repeat(280)}`,
+		notes: null,
+		dueOn: null,
+		caseId: null,
+		deadlineId: null,
+	});
+	await tasks.remove(ctx, long.id);
+	const summaries = (await database.pendingEvents("deadlines"))
+		.filter((event) => event.tenantId === ctx.tenantId)
+		.flatMap(({ payload }) =>
+			typeof payload === "object" && payload && "summary" in payload
+				? [String(payload.summary)]
+				: [],
+		);
+	const name =
+		'"Contestação: 15 dias úteis" (processo 0000003-04.2027.8.13.0024)';
+	expect(summaries.slice(0, 4)).toEqual([
+		`Prazo proposto a partir de uma publicação: ${name}.`,
+		`Prazo confirmado para 23/03/2027: ${name}.`,
+		'Tarefa criada: "Ligar para o cliente".',
+		'Tarefa concluída: "Ligar para o cliente".',
+	]);
+	expect(summaries.at(-1)).toMatch(/^Tarefa apagada: "\[CPF/);
+	expect(summaries.join()).not.toContain(cpf);
+	expect(summaries.join()).not.toContain("reservado");
+});
+
+test("número do processo e tribunal separam prazos parecidos", async () => {
+	const cnjNumber = "00000020320278130024";
+	const { first } = await received({
+		text: "Prazo fatal: 05/03/2027.",
+		cnjNumber,
+	});
+	expect(first).toMatchObject({ cnjNumber, courtCode: "TJMG" });
+	expect(await deadlines.get(ctx, first.id)).toMatchObject({ cnjNumber });
+
+	// Criado à mão: só quando o caso não deixa dúvida de qual é o processo.
+	const caseId = addCase({ cnjNumber });
+	const byHand = await deadlines.create(ctx, { ...manual, caseId });
+	expect(byHand).toMatchObject({ cnjNumber, courtCode: "TJMG" });
+	const [entry] = known.get(caseId)?.proceedings ?? [];
+	if (entry) {
+		known.get(caseId)?.proceedings.push({ ...entry, id: randomUUID() });
+	}
+	expect((await deadlines.get(ctx, byHand.id)).cnjNumber).toBeNull();
+	expect((await deadlines.create(ctx, manual)).courtCode).toBeNull();
+
+	// Publicação sem caso: o agente não vê de qual processo é.
+	expect(
+		(await deadlines.list(asAgent(ctx), {}, PAGE)).items.find(
+			(item) => item.id === first.id,
+		),
+	).toMatchObject({ cnjNumber: null, courtCode: null });
+});
+
 test("prazo criado por uma pessoa a partir da publicação", async () => {
 	const caseId = addCase();
 	const payload = noticePayload({ caseId });
@@ -1141,6 +1632,15 @@ describe("agente de IA", () => {
 			);
 		await expect(propose(randomUUID())).rejects.toThrow();
 		await propose(null);
+		// Proposta que já nasce "sem dúvida" esconderia a data mais cedo.
+		await expect(
+			db.run(agent, ({ tx }) =>
+				tx.execute(
+					sql`insert into deadlines.deadlines (id, tenant_id, title, due_on, status, created_by_kind, date_settled, warnings, version)
+						values (${randomUUID()}, ${ctx.tenantId}, 'x', '2027-06-01', 'proposed', 'agent', true, '[]', 1)`,
+				),
+			),
+		).rejects.toThrow();
 		await expect(
 			db.run(agent, ({ tx }) =>
 				tx.execute(

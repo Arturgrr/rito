@@ -6004,6 +6004,18 @@
 						"in": "query",
 						"name": "overdue",
 						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"true",
+								"false"
+							]
+						},
+						"in": "query",
+						"name": "needsReading",
+						"required": false
 					}
 				],
 				"responses": {
@@ -6046,6 +6058,16 @@
 														"type": "string",
 														"format": "date",
 														"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+													},
+													"earliestOn": {
+														"type": "string",
+														"format": "date",
+														"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+														"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+													},
+													"needsReading": {
+														"type": "boolean",
+														"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
 													},
 													"computedDueOn": {
 														"anyOf": [
@@ -6158,6 +6180,24 @@
 															}
 														]
 													},
+													"cnjNumber": {
+														"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+														"type": [
+															"string",
+															"null"
+														]
+													},
+													"courtCode": {
+														"anyOf": [
+															{
+																"type": "string",
+																"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+															},
+															{
+																"type": "null"
+															}
+														]
+													},
 													"createdByKind": {
 														"type": "string",
 														"enum": [
@@ -6225,6 +6265,8 @@
 													"notes",
 													"status",
 													"dueOn",
+													"earliestOn",
+													"needsReading",
 													"computedDueOn",
 													"overdue",
 													"warnings",
@@ -6235,6 +6277,8 @@
 													"caseId",
 													"caseTitle",
 													"noticeId",
+													"cnjNumber",
+													"courtCode",
 													"createdByKind",
 													"createdByUserId",
 													"confirmedAt",
@@ -6458,6 +6502,16 @@
 											"format": "date",
 											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 										},
+										"earliestOn": {
+											"type": "string",
+											"format": "date",
+											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+											"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+										},
+										"needsReading": {
+											"type": "boolean",
+											"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+										},
 										"computedDueOn": {
 											"anyOf": [
 												{
@@ -6569,6 +6623,24 @@
 												}
 											]
 										},
+										"cnjNumber": {
+											"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"courtCode": {
+											"anyOf": [
+												{
+													"type": "string",
+													"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"createdByKind": {
 											"type": "string",
 											"enum": [
@@ -6636,6 +6708,8 @@
 										"notes",
 										"status",
 										"dueOn",
+										"earliestOn",
+										"needsReading",
 										"computedDueOn",
 										"overdue",
 										"warnings",
@@ -6646,6 +6720,8 @@
 										"caseId",
 										"caseTitle",
 										"noticeId",
+										"cnjNumber",
+										"courtCode",
 										"createdByKind",
 										"createdByUserId",
 										"confirmedAt",
@@ -6685,7 +6761,7 @@
 		"/deadlines/board": {
 			"get": {
 				"operationId": "getDeadlineBoard",
-				"summary": "Prazos vencidos, de hoje, dos próximos 7 dias e a confirmar",
+				"summary": "Prazos vencidos, de hoje, dos próximos 7 dias, a confirmar e publicações para ler",
 				"tags": [
 					"deadlines"
 				],
@@ -6742,6 +6818,16 @@
 																"type": "string",
 																"format": "date",
 																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+															},
+															"earliestOn": {
+																"type": "string",
+																"format": "date",
+																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+																"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+															},
+															"needsReading": {
+																"type": "boolean",
+																"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
 															},
 															"computedDueOn": {
 																"anyOf": [
@@ -6854,6 +6940,24 @@
 																	}
 																]
 															},
+															"cnjNumber": {
+																"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+																"type": [
+																	"string",
+																	"null"
+																]
+															},
+															"courtCode": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
 															"createdByKind": {
 																"type": "string",
 																"enum": [
@@ -6921,6 +7025,8 @@
 															"notes",
 															"status",
 															"dueOn",
+															"earliestOn",
+															"needsReading",
 															"computedDueOn",
 															"overdue",
 															"warnings",
@@ -6931,6 +7037,8 @@
 															"caseId",
 															"caseTitle",
 															"noticeId",
+															"cnjNumber",
+															"courtCode",
 															"createdByKind",
 															"createdByUserId",
 															"confirmedAt",
@@ -6990,6 +7098,16 @@
 																"format": "date",
 																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 															},
+															"earliestOn": {
+																"type": "string",
+																"format": "date",
+																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+																"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+															},
+															"needsReading": {
+																"type": "boolean",
+																"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+															},
 															"computedDueOn": {
 																"anyOf": [
 																	{
@@ -7101,6 +7219,24 @@
 																	}
 																]
 															},
+															"cnjNumber": {
+																"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+																"type": [
+																	"string",
+																	"null"
+																]
+															},
+															"courtCode": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
 															"createdByKind": {
 																"type": "string",
 																"enum": [
@@ -7168,6 +7304,8 @@
 															"notes",
 															"status",
 															"dueOn",
+															"earliestOn",
+															"needsReading",
 															"computedDueOn",
 															"overdue",
 															"warnings",
@@ -7178,6 +7316,8 @@
 															"caseId",
 															"caseTitle",
 															"noticeId",
+															"cnjNumber",
+															"courtCode",
 															"createdByKind",
 															"createdByUserId",
 															"confirmedAt",
@@ -7237,6 +7377,16 @@
 																"format": "date",
 																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 															},
+															"earliestOn": {
+																"type": "string",
+																"format": "date",
+																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+																"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+															},
+															"needsReading": {
+																"type": "boolean",
+																"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+															},
 															"computedDueOn": {
 																"anyOf": [
 																	{
@@ -7348,6 +7498,24 @@
 																	}
 																]
 															},
+															"cnjNumber": {
+																"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+																"type": [
+																	"string",
+																	"null"
+																]
+															},
+															"courtCode": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
 															"createdByKind": {
 																"type": "string",
 																"enum": [
@@ -7415,6 +7583,8 @@
 															"notes",
 															"status",
 															"dueOn",
+															"earliestOn",
+															"needsReading",
 															"computedDueOn",
 															"overdue",
 															"warnings",
@@ -7425,6 +7595,8 @@
 															"caseId",
 															"caseTitle",
 															"noticeId",
+															"cnjNumber",
+															"courtCode",
 															"createdByKind",
 															"createdByUserId",
 															"confirmedAt",
@@ -7484,6 +7656,16 @@
 																"format": "date",
 																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 															},
+															"earliestOn": {
+																"type": "string",
+																"format": "date",
+																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+																"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+															},
+															"needsReading": {
+																"type": "boolean",
+																"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+															},
 															"computedDueOn": {
 																"anyOf": [
 																	{
@@ -7595,6 +7777,24 @@
 																	}
 																]
 															},
+															"cnjNumber": {
+																"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+																"type": [
+																	"string",
+																	"null"
+																]
+															},
+															"courtCode": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
 															"createdByKind": {
 																"type": "string",
 																"enum": [
@@ -7662,6 +7862,8 @@
 															"notes",
 															"status",
 															"dueOn",
+															"earliestOn",
+															"needsReading",
 															"computedDueOn",
 															"overdue",
 															"warnings",
@@ -7672,6 +7874,287 @@
 															"caseId",
 															"caseTitle",
 															"noticeId",
+															"cnjNumber",
+															"courtCode",
+															"createdByKind",
+															"createdByUserId",
+															"confirmedAt",
+															"closedAt",
+															"closingNote",
+															"version",
+															"createdAt"
+														],
+														"additionalProperties": false
+													}
+												}
+											},
+											"required": [
+												"total",
+												"items"
+											],
+											"additionalProperties": false
+										},
+										"readings": {
+											"type": "object",
+											"properties": {
+												"total": {
+													"type": "integer",
+													"minimum": -9007199254740991,
+													"maximum": 9007199254740991
+												},
+												"items": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"id": {
+																"type": "string",
+																"format": "uuid",
+																"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+															},
+															"title": {
+																"type": "string"
+															},
+															"notes": {
+																"type": [
+																	"string",
+																	"null"
+																]
+															},
+															"status": {
+																"type": "string",
+																"enum": [
+																	"proposed",
+																	"open",
+																	"done",
+																	"dismissed"
+																]
+															},
+															"dueOn": {
+																"type": "string",
+																"format": "date",
+																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+															},
+															"earliestOn": {
+																"type": "string",
+																"format": "date",
+																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+																"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+															},
+															"needsReading": {
+																"type": "boolean",
+																"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+															},
+															"computedDueOn": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"format": "date",
+																		"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
+															"overdue": {
+																"type": "boolean"
+															},
+															"warnings": {
+																"type": "array",
+																"items": {
+																	"type": "string"
+																}
+															},
+															"basis": {
+																"type": "string",
+																"enum": [
+																	"calculated",
+																	"hours",
+																	"provisional",
+																	"notice",
+																	"typed"
+																]
+															},
+															"officialCalendar": {
+																"type": [
+																	"boolean",
+																	"null"
+																]
+															},
+															"alternative": {
+																"anyOf": [
+																	{
+																		"type": "object",
+																		"properties": {
+																			"dueOn": {
+																				"type": "string",
+																				"format": "date",
+																				"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+																			},
+																			"counting": {
+																				"type": "string",
+																				"enum": [
+																					"business_days",
+																					"calendar_days"
+																				]
+																			},
+																			"recess": {
+																				"type": "string",
+																				"enum": [
+																					"suspends",
+																					"runs"
+																				]
+																			}
+																		},
+																		"required": [
+																			"dueOn",
+																			"counting",
+																			"recess"
+																		],
+																		"additionalProperties": false
+																	},
+																	{
+																		"type": "null"
+																	}
+																],
+																"description": "A outra data possível, quando a regra depende do caso. Nulo se não há dúvida."
+															},
+															"excerpt": {
+																"type": [
+																	"string",
+																	"null"
+																]
+															},
+															"caseId": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"format": "uuid",
+																		"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
+															"caseTitle": {
+																"type": [
+																	"string",
+																	"null"
+																]
+															},
+															"noticeId": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"format": "uuid",
+																		"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
+															"cnjNumber": {
+																"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+																"type": [
+																	"string",
+																	"null"
+																]
+															},
+															"courtCode": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
+															"createdByKind": {
+																"type": "string",
+																"enum": [
+																	"user",
+																	"agent",
+																	"system"
+																]
+															},
+															"createdByUserId": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"format": "uuid",
+																		"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
+															"confirmedAt": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"format": "date-time",
+																		"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
+															"closedAt": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"format": "date-time",
+																		"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
+															"closingNote": {
+																"type": [
+																	"string",
+																	"null"
+																]
+															},
+															"version": {
+																"type": "integer",
+																"minimum": -9007199254740991,
+																"maximum": 9007199254740991
+															},
+															"createdAt": {
+																"type": "string",
+																"format": "date-time",
+																"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+															}
+														},
+														"required": [
+															"id",
+															"title",
+															"notes",
+															"status",
+															"dueOn",
+															"earliestOn",
+															"needsReading",
+															"computedDueOn",
+															"overdue",
+															"warnings",
+															"basis",
+															"officialCalendar",
+															"alternative",
+															"excerpt",
+															"caseId",
+															"caseTitle",
+															"noticeId",
+															"cnjNumber",
+															"courtCode",
 															"createdByKind",
 															"createdByUserId",
 															"confirmedAt",
@@ -7696,7 +8179,8 @@
 										"overdue",
 										"dueToday",
 										"nextSevenDays",
-										"toConfirm"
+										"toConfirm",
+										"readings"
 									],
 									"additionalProperties": false
 								}
@@ -7980,6 +8464,16 @@
 											"format": "date",
 											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 										},
+										"earliestOn": {
+											"type": "string",
+											"format": "date",
+											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+											"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+										},
+										"needsReading": {
+											"type": "boolean",
+											"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+										},
 										"computedDueOn": {
 											"anyOf": [
 												{
@@ -8085,6 +8579,24 @@
 													"type": "string",
 													"format": "uuid",
 													"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"cnjNumber": {
+											"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"courtCode": {
+											"anyOf": [
+												{
+													"type": "string",
+													"pattern": "^[A-Z]{2,5}\\d{0,2}$"
 												},
 												{
 													"type": "null"
@@ -8378,6 +8890,11 @@
 														"type": "string",
 														"format": "date",
 														"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+													},
+													"earliestOn": {
+														"type": "string",
+														"format": "date",
+														"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 													}
 												},
 												"required": [
@@ -8385,7 +8902,8 @@
 													"id",
 													"title",
 													"status",
-													"dueOn"
+													"dueOn",
+													"earliestOn"
 												],
 												"additionalProperties": false
 											}
@@ -8476,6 +8994,8 @@
 										"notes",
 										"status",
 										"dueOn",
+										"earliestOn",
+										"needsReading",
 										"computedDueOn",
 										"overdue",
 										"warnings",
@@ -8486,6 +9006,8 @@
 										"caseId",
 										"caseTitle",
 										"noticeId",
+										"cnjNumber",
+										"courtCode",
 										"createdByKind",
 										"createdByUserId",
 										"confirmedAt",
@@ -8631,6 +9153,10 @@
 											"counting"
 										]
 									},
+									"countingConfirmed": {
+										"description": "Verdadeiro só se a pessoa conferiu se os dias são úteis ou corridos. Sem isto, a dúvida da conta anterior continua, com a data mais cedo e o aviso. Vale junto com `calculation`.",
+										"type": "boolean"
+									},
 									"reason": {
 										"type": "string",
 										"minLength": 2,
@@ -8691,6 +9217,16 @@
 											"type": "string",
 											"format": "date",
 											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+										},
+										"earliestOn": {
+											"type": "string",
+											"format": "date",
+											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+											"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+										},
+										"needsReading": {
+											"type": "boolean",
+											"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
 										},
 										"computedDueOn": {
 											"anyOf": [
@@ -8803,6 +9339,24 @@
 												}
 											]
 										},
+										"cnjNumber": {
+											"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"courtCode": {
+											"anyOf": [
+												{
+													"type": "string",
+													"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"createdByKind": {
 											"type": "string",
 											"enum": [
@@ -8870,6 +9424,8 @@
 										"notes",
 										"status",
 										"dueOn",
+										"earliestOn",
+										"needsReading",
 										"computedDueOn",
 										"overdue",
 										"warnings",
@@ -8880,6 +9436,8 @@
 										"caseId",
 										"caseTitle",
 										"noticeId",
+										"cnjNumber",
+										"courtCode",
 										"createdByKind",
 										"createdByUserId",
 										"confirmedAt",
@@ -8998,6 +9556,16 @@
 											"format": "date",
 											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 										},
+										"earliestOn": {
+											"type": "string",
+											"format": "date",
+											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+											"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+										},
+										"needsReading": {
+											"type": "boolean",
+											"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+										},
 										"computedDueOn": {
 											"anyOf": [
 												{
@@ -9109,6 +9677,24 @@
 												}
 											]
 										},
+										"cnjNumber": {
+											"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"courtCode": {
+											"anyOf": [
+												{
+													"type": "string",
+													"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"createdByKind": {
 											"type": "string",
 											"enum": [
@@ -9176,6 +9762,8 @@
 										"notes",
 										"status",
 										"dueOn",
+										"earliestOn",
+										"needsReading",
 										"computedDueOn",
 										"overdue",
 										"warnings",
@@ -9186,6 +9774,8 @@
 										"caseId",
 										"caseTitle",
 										"noticeId",
+										"cnjNumber",
+										"courtCode",
 										"createdByKind",
 										"createdByUserId",
 										"confirmedAt",
@@ -9302,6 +9892,16 @@
 											"format": "date",
 											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 										},
+										"earliestOn": {
+											"type": "string",
+											"format": "date",
+											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+											"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+										},
+										"needsReading": {
+											"type": "boolean",
+											"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+										},
 										"computedDueOn": {
 											"anyOf": [
 												{
@@ -9413,6 +10013,24 @@
 												}
 											]
 										},
+										"cnjNumber": {
+											"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"courtCode": {
+											"anyOf": [
+												{
+													"type": "string",
+													"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"createdByKind": {
 											"type": "string",
 											"enum": [
@@ -9480,6 +10098,8 @@
 										"notes",
 										"status",
 										"dueOn",
+										"earliestOn",
+										"needsReading",
 										"computedDueOn",
 										"overdue",
 										"warnings",
@@ -9490,6 +10110,8 @@
 										"caseId",
 										"caseTitle",
 										"noticeId",
+										"cnjNumber",
+										"courtCode",
 										"createdByKind",
 										"createdByUserId",
 										"confirmedAt",
@@ -9607,6 +10229,16 @@
 											"format": "date",
 											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 										},
+										"earliestOn": {
+											"type": "string",
+											"format": "date",
+											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+											"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+										},
+										"needsReading": {
+											"type": "boolean",
+											"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+										},
 										"computedDueOn": {
 											"anyOf": [
 												{
@@ -9718,6 +10350,24 @@
 												}
 											]
 										},
+										"cnjNumber": {
+											"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"courtCode": {
+											"anyOf": [
+												{
+													"type": "string",
+													"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"createdByKind": {
 											"type": "string",
 											"enum": [
@@ -9785,6 +10435,8 @@
 										"notes",
 										"status",
 										"dueOn",
+										"earliestOn",
+										"needsReading",
 										"computedDueOn",
 										"overdue",
 										"warnings",
@@ -9795,6 +10447,8 @@
 										"caseId",
 										"caseTitle",
 										"noticeId",
+										"cnjNumber",
+										"courtCode",
 										"createdByKind",
 										"createdByUserId",
 										"confirmedAt",
@@ -9911,6 +10565,16 @@
 											"format": "date",
 											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
 										},
+										"earliestOn": {
+											"type": "string",
+											"format": "date",
+											"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+											"description": "A mais cedo das datas possíveis enquanto ninguém confirma; depois, igual a `dueOn`. Ordena, filtra e agrupa."
+										},
+										"needsReading": {
+											"type": "boolean",
+											"description": "Publicação sem prazo claro, com data provisória, que ninguém leu ainda."
+										},
 										"computedDueOn": {
 											"anyOf": [
 												{
@@ -10022,6 +10686,24 @@
 												}
 											]
 										},
+										"cnjNumber": {
+											"description": "Processo da publicação ou, em prazo criado à mão, o único processo do caso.",
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"courtCode": {
+											"anyOf": [
+												{
+													"type": "string",
+													"pattern": "^[A-Z]{2,5}\\d{0,2}$"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"createdByKind": {
 											"type": "string",
 											"enum": [
@@ -10089,6 +10771,8 @@
 										"notes",
 										"status",
 										"dueOn",
+										"earliestOn",
+										"needsReading",
 										"computedDueOn",
 										"overdue",
 										"warnings",
@@ -10099,6 +10783,8 @@
 										"caseId",
 										"caseTitle",
 										"noticeId",
+										"cnjNumber",
+										"courtCode",
 										"createdByKind",
 										"createdByUserId",
 										"confirmedAt",
@@ -12547,6 +13233,21 @@
 															"null"
 														]
 													},
+													"dismiss": {
+														"anyOf": [
+															{
+																"type": "string",
+																"enum": [
+																	"nothing",
+																	"readings",
+																	"suggestions"
+																]
+															},
+															{
+																"type": "null"
+															}
+														]
+													},
 													"previous": {
 														"anyOf": [
 															{
@@ -12595,6 +13296,7 @@
 													"at",
 													"userId",
 													"note",
+													"dismiss",
 													"previous"
 												],
 												"additionalProperties": false
@@ -13019,6 +13721,21 @@
 															"null"
 														]
 													},
+													"dismiss": {
+														"anyOf": [
+															{
+																"type": "string",
+																"enum": [
+																	"nothing",
+																	"readings",
+																	"suggestions"
+																]
+															},
+															{
+																"type": "null"
+															}
+														]
+													},
 													"previous": {
 														"anyOf": [
 															{
@@ -13067,6 +13784,7 @@
 													"at",
 													"userId",
 													"note",
+													"dismiss",
 													"previous"
 												],
 												"additionalProperties": false
@@ -13162,10 +13880,19 @@
 												"type": "null"
 											}
 										]
+									},
+									"dismiss": {
+										"type": "string",
+										"enum": [
+											"nothing",
+											"readings",
+											"suggestions"
+										]
 									}
 								},
 								"required": [
-									"version"
+									"version",
+									"dismiss"
 								]
 							}
 						}
@@ -13186,6 +13913,185 @@
 				"responses": {
 					"204": {
 						"description": "Default Response"
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/courts/notices/handle-older": {
+			"get": {
+				"operationId": "previewOlderNotices",
+				"summary": "Conta as publicações antigas não tratadas, antes de marcar todas",
+				"tags": [
+					"courts"
+				],
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "date",
+							"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+						},
+						"in": "query",
+						"name": "availableThrough",
+						"required": true
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"count": {
+											"type": "integer",
+											"minimum": -9007199254740991,
+											"maximum": 9007199254740991
+										},
+										"firstAvailableOn": {
+											"anyOf": [
+												{
+													"type": "string",
+													"format": "date",
+													"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"lastAvailableOn": {
+											"anyOf": [
+												{
+													"type": "string",
+													"format": "date",
+													"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"fingerprint": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"count",
+										"firstAvailableOn",
+										"lastAvailableOn",
+										"fingerprint"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "handleOlderNotices",
+				"summary": "Marca como tratadas todas as publicações até uma data",
+				"tags": [
+					"courts"
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"availableThrough": {
+										"type": "string",
+										"format": "date",
+										"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+									},
+									"fingerprint": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 100
+									},
+									"dismiss": {
+										"type": "string",
+										"enum": [
+											"nothing",
+											"readings",
+											"suggestions"
+										]
+									}
+								},
+								"required": [
+									"availableThrough",
+									"fingerprint",
+									"dismiss"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"handled": {
+											"type": "integer",
+											"minimum": -9007199254740991,
+											"maximum": 9007199254740991
+										}
+									},
+									"required": [
+										"handled"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
 					},
 					"4XX": {
 						"description": "Default Response",
@@ -13502,6 +14408,14 @@
 															}
 														]
 													},
+													"stuckDays": {
+														"type": "array",
+														"items": {
+															"type": "string",
+															"format": "date",
+															"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+														}
+													},
 													"lastAttemptAt": {
 														"anyOf": [
 															{
@@ -13558,6 +14472,7 @@
 													"status",
 													"coveredFrom",
 													"coveredThrough",
+													"stuckDays",
 													"lastAttemptAt",
 													"lastSuccessAt",
 													"failingSince",
@@ -13590,7 +14505,8 @@
 														"type": "string",
 														"enum": [
 															"unreadable",
-															"missing"
+															"missing",
+															"not_yours"
 														]
 													},
 													"externalKey": {

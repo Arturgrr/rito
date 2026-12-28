@@ -66,11 +66,6 @@ function sameDigits(lawyers: readonly NoticeLawyer[], target: OabTarget) {
 	});
 }
 
-export const hasSameOab = (
-	lawyers: readonly NoticeLawyer[],
-	target: OabTarget,
-) => sameDigits(lawyers, target).some(({ letter }) => letter === "same");
-
 /**
  * De quem é a publicação que uma consulta pela OAB trouxe. Na dúvida ela entra, marcada para a pessoa conferir.
  * `other` exige os dois sinais: outra letra e outro nome. `unrelated` nem os dígitos tem.

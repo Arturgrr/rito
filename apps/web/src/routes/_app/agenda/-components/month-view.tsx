@@ -62,7 +62,7 @@ export function MonthView({
 											aria-pressed={day === selected}
 											aria-current={day === today ? "date" : undefined}
 											onClick={() => onSelect(day)}
-											className="focus-visible:ring-ring/50 flex w-full flex-col items-center gap-1 rounded-md p-1 outline-none focus-visible:ring-3 focus-visible:ring-inset max-md:h-14"
+											className="focus-visible:ring-ring flex w-full flex-col items-center gap-1 rounded-md p-1 outline-none focus-visible:ring-3 focus-visible:ring-inset max-md:h-14"
 										>
 											<span
 												className={cn(

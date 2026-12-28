@@ -16,7 +16,17 @@ export interface DeadlineSummary {
 	status: z.output<typeof deadlineStatus>;
 	/** Último dia para cumprir. */
 	dueOn: CivilDate;
+	/**
+	 * Enquanto ninguém confirma, a mais cedo entre as datas possíveis; depois, igual a `dueOn`. É por ela que se
+	 * ordena, agrupa e avisa.
+	 */
+	earliestOn: CivilDate;
+	/** O Rito não achou prazo claro: é uma publicação para ler, com data provisória. */
+	needsReading: boolean;
 	caseId: string | null;
+	/** Publicação de onde saiu. Nulo se foi criado à mão. */
+	noticeId: string | null;
+	cnjNumber: string | null;
 	/** Aviso que o usuário precisa ver junto da data, por exemplo calendário oficial ausente. */
 	warnings: string[];
 }
@@ -56,7 +66,7 @@ export interface DeadlinesApi {
 			locality?: string;
 		},
 	): Promise<DeadlineComputation>;
-	/** `proposed` e `open` com vencimento até `until`, incluindo os vencidos. */
+	/** `proposed` e `open` com `earliestOn` até `until`, incluindo os vencidos. */
 	listPending(
 		ctx: RequestContext,
 		input: { until: CivilDate },
@@ -69,6 +79,11 @@ const deadlineEvent = z.object({
 	caseId: z.uuid().nullable(),
 	title: z.string(),
 	dueOn: civilDate,
+	/** Ver `DeadlineSummary`. */
+	earliestOn: civilDate,
+	needsReading: z.boolean(),
+	/** Disponibilização da publicação de onde saiu. Nulo se foi criado à mão. */
+	noticeAvailableOn: civilDate.nullable(),
 });
 export const deadlineProposed = defineEvent(
 	"deadlines.deadline_proposed",

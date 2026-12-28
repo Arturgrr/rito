@@ -79,7 +79,7 @@ function Combobox({
 				<div className="text-muted-foreground absolute inset-y-0 right-0 flex items-center">
 					<ComboboxPrimitive.Clear
 						aria-label="Limpar"
-						className="hover:text-foreground focus-visible:ring-ring/50 grid h-full w-9 place-items-center outline-none focus-visible:ring-3"
+						className="hover:text-foreground focus-visible:ring-ring grid h-full w-9 place-items-center outline-none focus-visible:ring-3"
 					>
 						<XIcon aria-hidden className="size-5" />
 					</ComboboxPrimitive.Clear>
@@ -94,7 +94,7 @@ function Combobox({
 							setOpen(true);
 							input.current?.focus();
 						}}
-						className="hover:text-foreground focus-visible:ring-ring/50 grid h-full w-10 place-items-center rounded-r-lg outline-none focus-visible:ring-3"
+						className="hover:text-foreground focus-visible:ring-ring grid h-full w-10 place-items-center rounded-r-lg outline-none focus-visible:ring-3"
 					>
 						<ChevronDownIcon aria-hidden className="size-5" />
 					</ComboboxPrimitive.Trigger>

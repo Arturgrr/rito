@@ -210,10 +210,14 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 		intervalMs: DJEN_INTERVAL_MS,
 		maxPauseMs: MAX_PAUSE_MS,
 	});
+	/** Quedas em período que já se sabia ruim: não provam que o DJEN caiu para os outros. */
+	const expected = new WeakSet<object>();
+	let recovering = false;
 	const breaker = new CircuitBreaker({
 		service: "O DJEN",
 		cooldownMs: 5 * 60_000,
-		isOutage,
+		isOutage: (error) =>
+			error instanceof SourceError && isOutage(error) && !expected.has(error),
 		now: () => clock.now().getTime(),
 	});
 
@@ -247,14 +251,11 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 		if (!response.ok) {
 			const serverFault = response.status >= 500;
 			if (serverFault) spacer.pause(10_000);
-			throw new SourceError(
-				`O DJEN respondeu com erro (HTTP ${response.status}).`,
-				{
-					retryable: serverFault,
-					outage: serverFault,
-					httpStatus: response.status,
-				},
-			);
+			throw new SourceError("O DJEN está fora do ar ou com problema.", {
+				retryable: serverFault,
+				outage: serverFault,
+				httpStatus: response.status,
+			});
 		}
 		return readPage(body);
 	}
@@ -263,9 +264,14 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 		get available() {
 			return !breaker.isOpen;
 		},
+		/** A última resposta foi de queda: a próxima consulta decide se o disjuntor abre de novo. */
+		get recovering() {
+			return recovering;
+		},
 		page(
 			filter: DjenFilter,
-			window: { from: CivilDate; to: CivilDate },
+			/** `suspect`: já se espera que falhe. Tenta uma vez só, e a queda não conta para o disjuntor. */
+			window: { from: CivilDate; to: CivilDate; suspect?: boolean },
 			page: number,
 		): Promise<DjenPage> {
 			if (breaker.isOpen) {
@@ -282,15 +288,28 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 				pagina: String(page),
 				itensPorPagina: String(DJEN_PAGE_SIZE),
 			});
-			return breaker.run(() =>
-				retry(() => spacer.run(() => request(`${ENDPOINT}?${query}`)), {
-					attempts: 3,
-					// A espera entre tentativas é a da fila, que vale para todas as chamadas.
-					baseDelayMs: 0,
-					shouldRetry: (error) =>
-						error instanceof SourceError && error.retryable,
-				}),
-			);
+			return breaker.run(async () => {
+				try {
+					const result = await retry(
+						() => spacer.run(() => request(`${ENDPOINT}?${query}`)),
+						{
+							attempts: window.suspect ? 1 : 3,
+							// A espera entre tentativas é a da fila, que vale para todas as chamadas.
+							baseDelayMs: 0,
+							shouldRetry: (error) =>
+								error instanceof SourceError && error.retryable,
+						},
+					);
+					recovering = false;
+					return result;
+				} catch (error) {
+					if (error instanceof SourceError && isOutage(error)) {
+						if (window.suspect) expected.add(error);
+						else recovering = true;
+					}
+					throw error;
+				}
+			});
 		},
 	};
 }

@@ -19,6 +19,7 @@ import {
 	toSummary,
 } from "../core/notice-service.ts";
 import type { NoticeRow } from "../core/notice-store.ts";
+import { readThrough } from "../core/sync-status.ts";
 
 const instant = z.iso.datetime({ offset: true });
 const syncState = z.enum(["ok", "late", "failing", "never_ran"]);
@@ -29,6 +30,9 @@ const note = z
 	.nullable()
 	.default(null)
 	.transform((value) => value || null);
+
+/** `nothing`: nada; `readings`: só "Analisar publicação"; `suggestions`: toda sugestão que ninguém confirmou. */
+const dismiss = z.enum(["nothing", "readings", "suggestions"]);
 
 const noticeItem = z.object({
 	id: z.uuid(),
@@ -104,6 +108,8 @@ const noticeDetail = noticeItem.omit({ excerpt: true }).extend({
 			at: instant,
 			userId: z.uuid().nullable(),
 			note: z.string().nullable(),
+			/** O que a pessoa mandou dispensar junto, ao marcar como tratada. */
+			dismiss: dismiss.nullable(),
 			previous: z
 				.object({
 					availableOn: civilDate,
@@ -142,8 +148,10 @@ const syncOverview = z.object({
 			status: syncState,
 			/** Lido desde este dia. Nulo: ainda não foi lido. */
 			coveredFrom: civilDate.nullable(),
-			/** Último dia lido por inteiro. */
+			/** Último dia até onde não falta nenhum. */
 			coveredThrough: civilDate.nullable(),
+			/** Dias que o tribunal não entrega. Os outros continuam sendo lidos, inclusive os mais novos. */
+			stuckDays: z.array(civilDate),
 			lastAttemptAt: instant.nullable(),
 			lastSuccessAt: instant.nullable(),
 			failingSince: instant.nullable(),
@@ -155,8 +163,8 @@ const syncOverview = z.object({
 		z.object({
 			id: z.uuid(),
 			source: courtSource,
-			/** `missing`: publicação conhecida que o tribunal deixou de mostrar. */
-			kind: z.enum(["unreadable", "missing"]),
+			/** `missing`: conhecida que o tribunal deixou de mostrar. `not_yours`: OAB com outra letra e outro nome. */
+			kind: z.enum(["unreadable", "missing", "not_yours"]),
 			externalKey: z.string(),
 			reason: z.string(),
 			raw: z.string(),
@@ -269,7 +277,7 @@ export function courtsRoutes(input: {
 					operationId: "markCourtNoticeHandled",
 					summary: "Marca a publicação como tratada",
 					params: idParams,
-					body: z.object({ version: z.number().int().min(1), note }),
+					body: z.object({ version: z.number().int().min(1), note, dismiss }),
 					response: { 204: z.null(), ...errorResponses },
 				},
 			},
@@ -281,6 +289,53 @@ export function courtsRoutes(input: {
 				);
 				return reply.status(204).send(null);
 			},
+		);
+
+		app.get(
+			"/notices/handle-older",
+			{
+				schema: {
+					operationId: "previewOlderNotices",
+					summary:
+						"Conta as publicações antigas não tratadas, antes de marcar todas",
+					querystring: z.object({ availableThrough: civilDate }),
+					response: {
+						200: z.object({
+							count: z.number().int(),
+							firstAvailableOn: civilDate.nullable(),
+							lastAvailableOn: civilDate.nullable(),
+							/** Identifica as publicações contadas. Envie de volta ao marcar. */
+							fingerprint: z.string(),
+						}),
+						...errorResponses,
+					},
+				},
+			},
+			(request) =>
+				notices.previewOlder(ctxOf(request), request.query.availableThrough),
+		);
+
+		app.post(
+			"/notices/handle-older",
+			{
+				schema: {
+					operationId: "handleOlderNotices",
+					summary: "Marca como tratadas todas as publicações até uma data",
+					body: z.object({
+						availableThrough: civilDate,
+						/** O da conferência. Se algo mudou desde então, nada é marcado (409). */
+						fingerprint: z.string().min(1).max(100),
+						dismiss,
+					}),
+					response: {
+						200: z.object({ handled: z.number().int() }),
+						...errorResponses,
+					},
+				},
+			},
+			async (request) => ({
+				handled: await notices.handleOlder(ctxOf(request), request.body),
+			}),
 		);
 
 		app.post(
@@ -352,7 +407,8 @@ export function courtsRoutes(input: {
 						key: target.targetKey,
 						status: target.status,
 						coveredFrom: target.coveredFrom,
-						coveredThrough: target.coveredThrough,
+						coveredThrough: readThrough(target),
+						stuckDays: target.stuckDays.toSorted(),
 						lastAttemptAt: iso(target.lastAttemptAt),
 						lastSuccessAt: iso(target.lastSuccessAt),
 						failingSince: iso(target.failingSince),
@@ -472,6 +528,7 @@ function toDetail(
 			at: entry.createdAt.toISOString(),
 			userId: entry.userId,
 			note: entry.note,
+			dismiss: entry.dismiss,
 			previous: entry.previous,
 		})),
 	};

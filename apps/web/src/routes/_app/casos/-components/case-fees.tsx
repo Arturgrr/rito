@@ -6,11 +6,14 @@ import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { Fact, Facts } from "@/components/facts.tsx";
 import { QueryView } from "@/components/query-view.tsx";
-import { formatMoney } from "@/lib/format.ts";
-import { caseFeesQuery } from "../-queries.ts";
+import { formatMoney, todayInOffice } from "@/lib/format.ts";
+import { caseFeesQuery, dueTodayQuery } from "../-queries.ts";
 
 export function CaseFees({ caseId }: { caseId: string }) {
 	const fees = useQuery(caseFeesQuery(caseId));
+	const dueToday = useQuery(dueTodayQuery(caseId, todayInOffice()));
+	const dueTodayCents =
+		dueToday.data?.reduce((total, { openCents }) => total + openCents, 0) ?? 0;
 	const only = fees.data?.length === 1 ? fees.data[0] : undefined;
 	const linkClass = cn(buttonVariants({ variant: "outline" }));
 	return (
@@ -57,6 +60,13 @@ export function CaseFees({ caseId }: { caseId: string }) {
 						<Facts>
 							<Fact label="Já recebido">{formatMoney(sum("paidCents"))}</Fact>
 							<Fact label="A receber">{formatMoney(sum("openCents"))}</Fact>
+							{(dueToday.isError || dueTodayCents > 0) && (
+								<Fact label="Vence hoje">
+									{dueToday.isError
+										? "Não deu para conferir agora"
+										: formatMoney(dueTodayCents)}
+								</Fact>
+							)}
 							<Fact label="Atrasado">
 								<span
 									className={

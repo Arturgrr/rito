@@ -153,7 +153,7 @@ function CaseHub({ data }: { data: CaseDetail }) {
 					<CaseNotices caseId={data.id} />
 				</TabsPanel>
 				<TabsPanel value="documentos">
-					<CaseDocuments caseId={data.id} />
+					<CaseDocuments caseId={data.id} caseTitle={data.title} />
 				</TabsPanel>
 			</Tabs>
 		</>

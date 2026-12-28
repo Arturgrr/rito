@@ -76,6 +76,23 @@ export const caseQuery = (id: string) =>
 		queryFn: ({ signal }) => getCase(id, signal),
 	});
 
+/** O caso onde este processo já está cadastrado, ou `null`. Um processo só pode estar em um caso. */
+export const caseOfProceedingQuery = (cnjNumber: string) =>
+	queryOptions({
+		queryKey: [...casesKey, "of-proceeding", cnjNumber],
+		queryFn: async ({ signal }) => {
+			const { items } = await unwrap(
+				api.GET("/cases/", { params: { query: { q: cnjNumber } }, signal }),
+			);
+			// A busca também olha o título, que pode citar o número de outro processo.
+			return (
+				items.find(({ proceedings }) =>
+					proceedings.some((item) => item.cnjNumber === cnjNumber),
+				) ?? null
+			);
+		},
+	});
+
 export const timelineQuery = (id: string, page: number) =>
 	queryOptions({
 		queryKey: [...casesKey, "timeline", id, page],
@@ -161,6 +178,28 @@ export const caseFilesQuery = (caseId: string) =>
 				unwrap(
 					api.GET("/documents/files", {
 						params: { query: { caseId, ...page } },
+						signal,
+					}),
+				),
+			),
+	});
+
+export const dueTodayQuery = (caseId: string, today: string) =>
+	queryOptions({
+		queryKey: ["finance", "due-today", caseId, today],
+		queryFn: ({ signal }) =>
+			allPages((page) =>
+				unwrap(
+					api.GET("/finance/installments", {
+						params: {
+							query: {
+								caseId,
+								status: "receivable",
+								from: today,
+								to: today,
+								...page,
+							},
+						},
 						signal,
 					}),
 				),

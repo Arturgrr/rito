@@ -16,6 +16,7 @@ import { FilterLink, FilterLinks } from "@/components/filter-link.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { SearchField } from "@/components/search-field.tsx";
 import { COURTS } from "@/lib/courts.ts";
+import { HandleOlder } from "./-components/handle-older.tsx";
 import { NoticeDetail } from "./-components/notice-detail.tsx";
 import { NoticeRow } from "./-components/notice-row.tsx";
 import { SyncStatus } from "./-components/sync-status.tsx";
@@ -67,8 +68,9 @@ function Notices() {
 					</Link>
 				}
 			/>
-			<div className="mb-6">
+			<div className="mb-6 space-y-6">
 				<SyncStatus />
+				<HandleOlder />
 			</div>
 			<Filters />
 			<NoticeList />

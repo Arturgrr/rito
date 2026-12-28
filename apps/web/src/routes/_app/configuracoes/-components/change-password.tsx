@@ -6,13 +6,12 @@ import {
 	DialogFooter,
 	DialogTrigger,
 } from "@rito/ui/components/dialog";
-import { Notice } from "@rito/ui/components/notice";
 import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
+import { ErrorNotice } from "@/components/error-notice.tsx";
 import { revalidateLogic, useAppForm } from "@/components/form.tsx";
-import { errorMessage } from "@/lib/api.ts";
 import { authCall, authClient } from "@/lib/auth.ts";
 import { newPassword } from "@/lib/credentials.ts";
 import { agentsQuery, sessionsQuery } from "../-queries.ts";
@@ -70,9 +69,7 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
 	return (
 		<form.AppForm>
 			<form.Form>
-				{change.isError && (
-					<Notice tone="danger">{errorMessage(change.error)}</Notice>
-				)}
+				<ErrorNotice error={change.error} />
 				<form.AppField name="currentPassword">
 					{(field) => (
 						<field.PasswordField
