@@ -4,8 +4,6 @@ Sistema para escritório de advocacia. Usuária real: advogada solo em Minas Ger
 usa o Rito pela tela e pelo ChatGPT, conectado por MCP. **Um prazo errado ou uma publicação perdida causa dano real.**
 Na dúvida entre conveniência e segurança do prazo, vence o prazo.
 
-`legacy/` é o projeto antigo em JavaScript, só para consulta. Nada novo importa de lá e a pasta sai no fim da migração.
-
 ## Onde fica cada coisa
 
 | Pasta                                             | Conteúdo                                                                            |

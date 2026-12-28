@@ -32,7 +32,6 @@ local.db
 local.db-*
 .data
 
-legacy
 .nx
 .github
 .data
