@@ -9,7 +9,12 @@ import {
 } from "@rito/module-kit";
 import { and, asc, count, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
 import { agreements, installments, payments } from "../persistence/schema.ts";
-import { installmentView, openWhere, overdueWhere } from "./installments.ts";
+import {
+	installmentView,
+	openWhere,
+	overdueWhere,
+	paymentView,
+} from "./installments.ts";
 import {
 	centsFromSql,
 	formatBasisPoints,
@@ -18,7 +23,7 @@ import {
 	splitCents,
 } from "./money.ts";
 import { addMonths, assertPlausible, formatDate } from "./months.ts";
-import type { Shared } from "./shared.ts";
+import { assertFinanceAccess, type Shared } from "./shared.ts";
 
 type Agreement = typeof agreements.$inferSelect;
 type NewInstallment = Pick<
@@ -60,6 +65,7 @@ export function createAgreements(shared: Shared) {
 
 	async function get(ctx: RequestContext, id: string) {
 		assertNotAgent(ctx, "agreement.get");
+		assertFinanceAccess(ctx);
 		const today = shared.today();
 		const found = await db.run(ctx, async ({ tx }) => {
 			const [agreement] = await tx
@@ -92,15 +98,7 @@ export function createAgreements(shared: Shared) {
 				...installmentView(part, found.agreement, today),
 				payments: found.received
 					.filter((payment) => payment.installmentId === part.id)
-					.map((payment) => ({
-						id: payment.id,
-						amountCents: payment.amountCents,
-						receivedOn: payment.receivedOn,
-						method: payment.method,
-						notes: payment.notes,
-						reversedAt: payment.reversedAt?.toISOString() ?? null,
-						reversalReason: payment.reversalReason,
-					})),
+					.map(paymentView),
 			})),
 		};
 	}
@@ -160,6 +158,7 @@ export function createAgreements(shared: Shared) {
 			},
 		) {
 			assertNotAgent(ctx, "agreement.list");
+			assertFinanceAccess(ctx);
 			const { page, pageSize } = filter;
 			const today = shared.today();
 			const where = and(
@@ -216,6 +215,7 @@ export function createAgreements(shared: Shared) {
 
 		async create(ctx: RequestContext, data: NewAgreement) {
 			assertHuman(ctx, "agreement.create");
+			assertFinanceAccess(ctx);
 			const { terms, ...details } = data;
 			const { columns, parts } = plan(terms, shared.today());
 			await shared.checkLinks(ctx, data);
@@ -257,6 +257,7 @@ export function createAgreements(shared: Shared) {
 			data: { description?: string; notes?: string | null },
 		) {
 			assertHuman(ctx, "agreement.edit");
+			assertFinanceAccess(ctx);
 			await db.run(ctx, async ({ tx, audit }) => {
 				const rows = await tx
 					.update(agreements)
@@ -282,6 +283,7 @@ export function createAgreements(shared: Shared) {
 			data: { baseCents: number; dueOn: CivilDate },
 		) {
 			assertHuman(ctx, "agreement.charge_success_fee");
+			assertFinanceAccess(ctx);
 			assertPlausible(data.dueOn, shared.today());
 			await db.run(ctx, async ({ tx, audit }) => {
 				const agreement = await lockActive(tx, id);
@@ -328,6 +330,7 @@ export function createAgreements(shared: Shared) {
 			data: { endsOn: CivilDate; reason: string | null },
 		) {
 			assertHuman(ctx, "agreement.close");
+			assertFinanceAccess(ctx);
 			const today = shared.today();
 			const { endsOn } = data;
 			assertPlausible(endsOn, today);
@@ -371,6 +374,7 @@ export function createAgreements(shared: Shared) {
 		/** Rotina diária: mantém as parcelas dos próximos meses criadas em cada contrato mensal ativo. */
 		async extendMonthly(ctx: RequestContext): Promise<void> {
 			assertNotAgent(ctx, "agreement.extend_monthly");
+			assertFinanceAccess(ctx);
 			const through = addMonths(shared.today(), MONTHS_AHEAD);
 			const active = and(
 				eq(agreements.kind, "monthly"),

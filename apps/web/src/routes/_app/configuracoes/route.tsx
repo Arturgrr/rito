@@ -2,6 +2,8 @@ import { PageHeader } from "@rito/ui/components/page-header";
 import { tabClass, tabListClass } from "@rito/ui/components/tabs";
 import { cn } from "@rito/ui/lib/utils";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { useMe } from "@/lib/session.ts";
+import { useCurrentTab } from "@/lib/use-current-tab.ts";
 
 export const Route = createFileRoute("/_app/configuracoes")({
 	head: () => ({ meta: [{ title: "Configurações · Rito" }] }),
@@ -11,15 +13,26 @@ export const Route = createFileRoute("/_app/configuracoes")({
 const SECTIONS = [
 	{ to: "/configuracoes/conta", label: "Conta" },
 	{ to: "/configuracoes/oabs", label: "OABs" },
+	{ to: "/configuracoes/avisos", label: "Avisos" },
 	{ to: "/configuracoes/agentes", label: "Agentes de IA" },
+	{ to: "/configuracoes/historico", label: "Histórico", restricted: true },
 ] as const;
 
 function Settings() {
+	const { role } = useMe();
+	const canSeeHistory = role === "owner" || role === "admin";
+	const tabs = useCurrentTab();
 	return (
 		<>
 			<PageHeader title="Configurações" />
-			<nav aria-label="Configurações" className={cn(tabListClass, "mb-6")}>
-				{SECTIONS.map(({ to, label }) => (
+			<nav
+				ref={tabs}
+				aria-label="Configurações"
+				className={cn(tabListClass, "mb-6")}
+			>
+				{SECTIONS.filter(
+					(section) => canSeeHistory || !("restricted" in section),
+				).map(({ to, label }) => (
 					<Link
 						key={to}
 						to={to}

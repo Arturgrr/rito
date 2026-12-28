@@ -19,18 +19,42 @@ import { Route as AcessoEsqueciASenhaRouteImport } from './routes/_acesso/esquec
 import { Route as AcessoRedefinirSenhaRouteImport } from './routes/_acesso/redefinir-senha'
 import { Route as AcessoVerificacaoEmDuasEtapasRouteImport } from './routes/_acesso/verificacao-em-duas-etapas'
 import { Route as AppConfiguracoesRouteRouteImport } from './routes/_app/configuracoes/route'
+import { Route as AppFinanceiroRouteRouteImport } from './routes/_app/financeiro/route'
 import { Route as AppAgendaIndexRouteImport } from './routes/_app/agenda/index'
 import { Route as AppCasosIndexRouteImport } from './routes/_app/casos/index'
+import { Route as AppCasosNovoRouteImport } from './routes/_app/casos/novo'
 import { Route as AppClientesIndexRouteImport } from './routes/_app/clientes/index'
+import { Route as AppClientesNovoRouteImport } from './routes/_app/clientes/novo'
 import { Route as AppConfiguracoesIndexRouteImport } from './routes/_app/configuracoes/index'
 import { Route as AppConfiguracoesAgentesRouteImport } from './routes/_app/configuracoes/agentes'
+import { Route as AppConfiguracoesAvisosRouteImport } from './routes/_app/configuracoes/avisos'
 import { Route as AppConfiguracoesContaRouteImport } from './routes/_app/configuracoes/conta'
+import { Route as AppConfiguracoesHistoricoRouteImport } from './routes/_app/configuracoes/historico'
 import { Route as AppConfiguracoesOabsRouteImport } from './routes/_app/configuracoes/oabs'
 import { Route as AppDocumentosIndexRouteImport } from './routes/_app/documentos/index'
+import { Route as AppDocumentosIdRouteImport } from './routes/_app/documentos/$id'
+import { Route as AppDocumentosArquivosRouteImport } from './routes/_app/documentos/arquivos'
 import { Route as AppFinanceiroIndexRouteImport } from './routes/_app/financeiro/index'
+import { Route as AppFinanceiroDespesasRouteImport } from './routes/_app/financeiro/despesas'
+import { Route as AppFinanceiroRecebidosRouteImport } from './routes/_app/financeiro/recebidos'
 import { Route as AppHojeIndexRouteImport } from './routes/_app/hoje/index'
 import { Route as AppPrazosIndexRouteImport } from './routes/_app/prazos/index'
+import { Route as AppPrazosCalendariosRouteImport } from './routes/_app/prazos/calendarios'
+import { Route as AppPrazosNovoRouteImport } from './routes/_app/prazos/novo'
+import { Route as AppPrazosTarefasRouteImport } from './routes/_app/prazos/tarefas'
 import { Route as AppPublicacoesIndexRouteImport } from './routes/_app/publicacoes/index'
+import { Route as AppPublicacoesConsultasRouteImport } from './routes/_app/publicacoes/consultas'
+import { Route as AppPublicacoesNovaRouteImport } from './routes/_app/publicacoes/nova'
+import { Route as AppCasosIdIndexRouteImport } from './routes/_app/casos/$id/index'
+import { Route as AppCasosIdEditarRouteImport } from './routes/_app/casos/$id/editar'
+import { Route as AppClientesIdIndexRouteImport } from './routes/_app/clientes/$id/index'
+import { Route as AppClientesIdEditarRouteImport } from './routes/_app/clientes/$id/editar'
+import { Route as AppDocumentosModelosIndexRouteImport } from './routes/_app/documentos/modelos/index'
+import { Route as AppDocumentosModelosIdRouteImport } from './routes/_app/documentos/modelos/$id'
+import { Route as AppDocumentosModelosNovoRouteImport } from './routes/_app/documentos/modelos/novo'
+import { Route as AppFinanceiroContratosIndexRouteImport } from './routes/_app/financeiro/contratos/index'
+import { Route as AppFinanceiroContratosIdRouteImport } from './routes/_app/financeiro/contratos/$id'
+import { Route as AppFinanceiroContratosNovoRouteImport } from './routes/_app/financeiro/contratos/novo'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -82,6 +106,11 @@ const AppConfiguracoesRouteRoute = AppConfiguracoesRouteRouteImport.update({
   path: '/configuracoes',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppFinanceiroRouteRoute = AppFinanceiroRouteRouteImport.update({
+  id: '/financeiro',
+  path: '/financeiro',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppAgendaIndexRoute = AppAgendaIndexRouteImport.update({
   id: '/agenda/',
   path: '/agenda/',
@@ -92,9 +121,19 @@ const AppCasosIndexRoute = AppCasosIndexRouteImport.update({
   path: '/casos/',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppCasosNovoRoute = AppCasosNovoRouteImport.update({
+  id: '/casos/novo',
+  path: '/casos/novo',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppClientesIndexRoute = AppClientesIndexRouteImport.update({
   id: '/clientes/',
   path: '/clientes/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppClientesNovoRoute = AppClientesNovoRouteImport.update({
+  id: '/clientes/novo',
+  path: '/clientes/novo',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppConfiguracoesIndexRoute = AppConfiguracoesIndexRouteImport.update({
@@ -107,11 +146,22 @@ const AppConfiguracoesAgentesRoute = AppConfiguracoesAgentesRouteImport.update({
   path: '/agentes',
   getParentRoute: () => AppConfiguracoesRouteRoute,
 } as any)
+const AppConfiguracoesAvisosRoute = AppConfiguracoesAvisosRouteImport.update({
+  id: '/avisos',
+  path: '/avisos',
+  getParentRoute: () => AppConfiguracoesRouteRoute,
+} as any)
 const AppConfiguracoesContaRoute = AppConfiguracoesContaRouteImport.update({
   id: '/conta',
   path: '/conta',
   getParentRoute: () => AppConfiguracoesRouteRoute,
 } as any)
+const AppConfiguracoesHistoricoRoute =
+  AppConfiguracoesHistoricoRouteImport.update({
+    id: '/historico',
+    path: '/historico',
+    getParentRoute: () => AppConfiguracoesRouteRoute,
+  } as any)
 const AppConfiguracoesOabsRoute = AppConfiguracoesOabsRouteImport.update({
   id: '/oabs',
   path: '/oabs',
@@ -122,10 +172,30 @@ const AppDocumentosIndexRoute = AppDocumentosIndexRouteImport.update({
   path: '/documentos/',
   getParentRoute: () => AppRouteRoute,
 } as any)
-const AppFinanceiroIndexRoute = AppFinanceiroIndexRouteImport.update({
-  id: '/financeiro/',
-  path: '/financeiro/',
+const AppDocumentosIdRoute = AppDocumentosIdRouteImport.update({
+  id: '/documentos/$id',
+  path: '/documentos/$id',
   getParentRoute: () => AppRouteRoute,
+} as any)
+const AppDocumentosArquivosRoute = AppDocumentosArquivosRouteImport.update({
+  id: '/documentos/arquivos',
+  path: '/documentos/arquivos',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppFinanceiroIndexRoute = AppFinanceiroIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppFinanceiroRouteRoute,
+} as any)
+const AppFinanceiroDespesasRoute = AppFinanceiroDespesasRouteImport.update({
+  id: '/despesas',
+  path: '/despesas',
+  getParentRoute: () => AppFinanceiroRouteRoute,
+} as any)
+const AppFinanceiroRecebidosRoute = AppFinanceiroRecebidosRouteImport.update({
+  id: '/recebidos',
+  path: '/recebidos',
+  getParentRoute: () => AppFinanceiroRouteRoute,
 } as any)
 const AppHojeIndexRoute = AppHojeIndexRouteImport.update({
   id: '/hoje/',
@@ -137,24 +207,118 @@ const AppPrazosIndexRoute = AppPrazosIndexRouteImport.update({
   path: '/prazos/',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppPrazosCalendariosRoute = AppPrazosCalendariosRouteImport.update({
+  id: '/prazos/calendarios',
+  path: '/prazos/calendarios',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppPrazosNovoRoute = AppPrazosNovoRouteImport.update({
+  id: '/prazos/novo',
+  path: '/prazos/novo',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppPrazosTarefasRoute = AppPrazosTarefasRouteImport.update({
+  id: '/prazos/tarefas',
+  path: '/prazos/tarefas',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppPublicacoesIndexRoute = AppPublicacoesIndexRouteImport.update({
   id: '/publicacoes/',
   path: '/publicacoes/',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppPublicacoesConsultasRoute = AppPublicacoesConsultasRouteImport.update({
+  id: '/publicacoes/consultas',
+  path: '/publicacoes/consultas',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppPublicacoesNovaRoute = AppPublicacoesNovaRouteImport.update({
+  id: '/publicacoes/nova',
+  path: '/publicacoes/nova',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppCasosIdIndexRoute = AppCasosIdIndexRouteImport.update({
+  id: '/casos/$id/',
+  path: '/casos/$id/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppCasosIdEditarRoute = AppCasosIdEditarRouteImport.update({
+  id: '/casos/$id/editar',
+  path: '/casos/$id/editar',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppClientesIdIndexRoute = AppClientesIdIndexRouteImport.update({
+  id: '/clientes/$id/',
+  path: '/clientes/$id/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppClientesIdEditarRoute = AppClientesIdEditarRouteImport.update({
+  id: '/clientes/$id/editar',
+  path: '/clientes/$id/editar',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppDocumentosModelosIndexRoute =
+  AppDocumentosModelosIndexRouteImport.update({
+    id: '/documentos/modelos/',
+    path: '/documentos/modelos/',
+    getParentRoute: () => AppRouteRoute,
+  } as any)
+const AppDocumentosModelosIdRoute = AppDocumentosModelosIdRouteImport.update({
+  id: '/documentos/modelos/$id',
+  path: '/documentos/modelos/$id',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppDocumentosModelosNovoRoute =
+  AppDocumentosModelosNovoRouteImport.update({
+    id: '/documentos/modelos/novo',
+    path: '/documentos/modelos/novo',
+    getParentRoute: () => AppRouteRoute,
+  } as any)
+const AppFinanceiroContratosIndexRoute =
+  AppFinanceiroContratosIndexRouteImport.update({
+    id: '/contratos/',
+    path: '/contratos/',
+    getParentRoute: () => AppFinanceiroRouteRoute,
+  } as any)
+const AppFinanceiroContratosIdRoute =
+  AppFinanceiroContratosIdRouteImport.update({
+    id: '/contratos/$id',
+    path: '/contratos/$id',
+    getParentRoute: () => AppFinanceiroRouteRoute,
+  } as any)
+const AppFinanceiroContratosNovoRoute =
+  AppFinanceiroContratosNovoRouteImport.update({
+    id: '/contratos/novo',
+    path: '/contratos/novo',
+    getParentRoute: () => AppFinanceiroRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/configuracoes': typeof AppConfiguracoesRouteRouteWithChildren
+  '/financeiro': typeof AppFinanceiroRouteRouteWithChildren
   '/conectar-agente': typeof AcessoConectarAgenteRoute
   '/configuracao-inicial': typeof AcessoConfiguracaoInicialRoute
   '/entrar': typeof AcessoEntrarRoute
   '/esqueci-a-senha': typeof AcessoEsqueciASenhaRoute
   '/redefinir-senha': typeof AcessoRedefinirSenhaRoute
   '/verificacao-em-duas-etapas': typeof AcessoVerificacaoEmDuasEtapasRoute
+  '/casos/novo': typeof AppCasosNovoRoute
+  '/clientes/novo': typeof AppClientesNovoRoute
   '/configuracoes/agentes': typeof AppConfiguracoesAgentesRoute
+  '/configuracoes/avisos': typeof AppConfiguracoesAvisosRoute
   '/configuracoes/conta': typeof AppConfiguracoesContaRoute
+  '/configuracoes/historico': typeof AppConfiguracoesHistoricoRoute
   '/configuracoes/oabs': typeof AppConfiguracoesOabsRoute
+  '/documentos/$id': typeof AppDocumentosIdRoute
+  '/documentos/arquivos': typeof AppDocumentosArquivosRoute
+  '/financeiro/despesas': typeof AppFinanceiroDespesasRoute
+  '/financeiro/recebidos': typeof AppFinanceiroRecebidosRoute
+  '/prazos/calendarios': typeof AppPrazosCalendariosRoute
+  '/prazos/novo': typeof AppPrazosNovoRoute
+  '/prazos/tarefas': typeof AppPrazosTarefasRoute
+  '/publicacoes/consultas': typeof AppPublicacoesConsultasRoute
+  '/publicacoes/nova': typeof AppPublicacoesNovaRoute
   '/agenda/': typeof AppAgendaIndexRoute
   '/casos/': typeof AppCasosIndexRoute
   '/clientes/': typeof AppClientesIndexRoute
@@ -164,6 +328,16 @@ export interface FileRoutesByFullPath {
   '/hoje/': typeof AppHojeIndexRoute
   '/prazos/': typeof AppPrazosIndexRoute
   '/publicacoes/': typeof AppPublicacoesIndexRoute
+  '/casos/$id/editar': typeof AppCasosIdEditarRoute
+  '/clientes/$id/editar': typeof AppClientesIdEditarRoute
+  '/documentos/modelos/$id': typeof AppDocumentosModelosIdRoute
+  '/documentos/modelos/novo': typeof AppDocumentosModelosNovoRoute
+  '/financeiro/contratos/$id': typeof AppFinanceiroContratosIdRoute
+  '/financeiro/contratos/novo': typeof AppFinanceiroContratosNovoRoute
+  '/casos/$id/': typeof AppCasosIdIndexRoute
+  '/clientes/$id/': typeof AppClientesIdIndexRoute
+  '/documentos/modelos/': typeof AppDocumentosModelosIndexRoute
+  '/financeiro/contratos/': typeof AppFinanceiroContratosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -173,9 +347,22 @@ export interface FileRoutesByTo {
   '/esqueci-a-senha': typeof AcessoEsqueciASenhaRoute
   '/redefinir-senha': typeof AcessoRedefinirSenhaRoute
   '/verificacao-em-duas-etapas': typeof AcessoVerificacaoEmDuasEtapasRoute
+  '/casos/novo': typeof AppCasosNovoRoute
+  '/clientes/novo': typeof AppClientesNovoRoute
   '/configuracoes/agentes': typeof AppConfiguracoesAgentesRoute
+  '/configuracoes/avisos': typeof AppConfiguracoesAvisosRoute
   '/configuracoes/conta': typeof AppConfiguracoesContaRoute
+  '/configuracoes/historico': typeof AppConfiguracoesHistoricoRoute
   '/configuracoes/oabs': typeof AppConfiguracoesOabsRoute
+  '/documentos/$id': typeof AppDocumentosIdRoute
+  '/documentos/arquivos': typeof AppDocumentosArquivosRoute
+  '/financeiro/despesas': typeof AppFinanceiroDespesasRoute
+  '/financeiro/recebidos': typeof AppFinanceiroRecebidosRoute
+  '/prazos/calendarios': typeof AppPrazosCalendariosRoute
+  '/prazos/novo': typeof AppPrazosNovoRoute
+  '/prazos/tarefas': typeof AppPrazosTarefasRoute
+  '/publicacoes/consultas': typeof AppPublicacoesConsultasRoute
+  '/publicacoes/nova': typeof AppPublicacoesNovaRoute
   '/agenda': typeof AppAgendaIndexRoute
   '/casos': typeof AppCasosIndexRoute
   '/clientes': typeof AppClientesIndexRoute
@@ -185,6 +372,16 @@ export interface FileRoutesByTo {
   '/hoje': typeof AppHojeIndexRoute
   '/prazos': typeof AppPrazosIndexRoute
   '/publicacoes': typeof AppPublicacoesIndexRoute
+  '/casos/$id/editar': typeof AppCasosIdEditarRoute
+  '/clientes/$id/editar': typeof AppClientesIdEditarRoute
+  '/documentos/modelos/$id': typeof AppDocumentosModelosIdRoute
+  '/documentos/modelos/novo': typeof AppDocumentosModelosNovoRoute
+  '/financeiro/contratos/$id': typeof AppFinanceiroContratosIdRoute
+  '/financeiro/contratos/novo': typeof AppFinanceiroContratosNovoRoute
+  '/casos/$id': typeof AppCasosIdIndexRoute
+  '/clientes/$id': typeof AppClientesIdIndexRoute
+  '/documentos/modelos': typeof AppDocumentosModelosIndexRoute
+  '/financeiro/contratos': typeof AppFinanceiroContratosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -192,15 +389,29 @@ export interface FileRoutesById {
   '/_acesso': typeof AcessoRouteRouteWithChildren
   '/_app': typeof AppRouteRouteWithChildren
   '/_app/configuracoes': typeof AppConfiguracoesRouteRouteWithChildren
+  '/_app/financeiro': typeof AppFinanceiroRouteRouteWithChildren
   '/_acesso/conectar-agente': typeof AcessoConectarAgenteRoute
   '/_acesso/configuracao-inicial': typeof AcessoConfiguracaoInicialRoute
   '/_acesso/entrar': typeof AcessoEntrarRoute
   '/_acesso/esqueci-a-senha': typeof AcessoEsqueciASenhaRoute
   '/_acesso/redefinir-senha': typeof AcessoRedefinirSenhaRoute
   '/_acesso/verificacao-em-duas-etapas': typeof AcessoVerificacaoEmDuasEtapasRoute
+  '/_app/casos/novo': typeof AppCasosNovoRoute
+  '/_app/clientes/novo': typeof AppClientesNovoRoute
   '/_app/configuracoes/agentes': typeof AppConfiguracoesAgentesRoute
+  '/_app/configuracoes/avisos': typeof AppConfiguracoesAvisosRoute
   '/_app/configuracoes/conta': typeof AppConfiguracoesContaRoute
+  '/_app/configuracoes/historico': typeof AppConfiguracoesHistoricoRoute
   '/_app/configuracoes/oabs': typeof AppConfiguracoesOabsRoute
+  '/_app/documentos/$id': typeof AppDocumentosIdRoute
+  '/_app/documentos/arquivos': typeof AppDocumentosArquivosRoute
+  '/_app/financeiro/despesas': typeof AppFinanceiroDespesasRoute
+  '/_app/financeiro/recebidos': typeof AppFinanceiroRecebidosRoute
+  '/_app/prazos/calendarios': typeof AppPrazosCalendariosRoute
+  '/_app/prazos/novo': typeof AppPrazosNovoRoute
+  '/_app/prazos/tarefas': typeof AppPrazosTarefasRoute
+  '/_app/publicacoes/consultas': typeof AppPublicacoesConsultasRoute
+  '/_app/publicacoes/nova': typeof AppPublicacoesNovaRoute
   '/_app/agenda/': typeof AppAgendaIndexRoute
   '/_app/casos/': typeof AppCasosIndexRoute
   '/_app/clientes/': typeof AppClientesIndexRoute
@@ -210,21 +421,45 @@ export interface FileRoutesById {
   '/_app/hoje/': typeof AppHojeIndexRoute
   '/_app/prazos/': typeof AppPrazosIndexRoute
   '/_app/publicacoes/': typeof AppPublicacoesIndexRoute
+  '/_app/casos/$id/editar': typeof AppCasosIdEditarRoute
+  '/_app/clientes/$id/editar': typeof AppClientesIdEditarRoute
+  '/_app/documentos/modelos/$id': typeof AppDocumentosModelosIdRoute
+  '/_app/documentos/modelos/novo': typeof AppDocumentosModelosNovoRoute
+  '/_app/financeiro/contratos/$id': typeof AppFinanceiroContratosIdRoute
+  '/_app/financeiro/contratos/novo': typeof AppFinanceiroContratosNovoRoute
+  '/_app/casos/$id/': typeof AppCasosIdIndexRoute
+  '/_app/clientes/$id/': typeof AppClientesIdIndexRoute
+  '/_app/documentos/modelos/': typeof AppDocumentosModelosIndexRoute
+  '/_app/financeiro/contratos/': typeof AppFinanceiroContratosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/configuracoes'
+    | '/financeiro'
     | '/conectar-agente'
     | '/configuracao-inicial'
     | '/entrar'
     | '/esqueci-a-senha'
     | '/redefinir-senha'
     | '/verificacao-em-duas-etapas'
+    | '/casos/novo'
+    | '/clientes/novo'
     | '/configuracoes/agentes'
+    | '/configuracoes/avisos'
     | '/configuracoes/conta'
+    | '/configuracoes/historico'
     | '/configuracoes/oabs'
+    | '/documentos/$id'
+    | '/documentos/arquivos'
+    | '/financeiro/despesas'
+    | '/financeiro/recebidos'
+    | '/prazos/calendarios'
+    | '/prazos/novo'
+    | '/prazos/tarefas'
+    | '/publicacoes/consultas'
+    | '/publicacoes/nova'
     | '/agenda/'
     | '/casos/'
     | '/clientes/'
@@ -234,6 +469,16 @@ export interface FileRouteTypes {
     | '/hoje/'
     | '/prazos/'
     | '/publicacoes/'
+    | '/casos/$id/editar'
+    | '/clientes/$id/editar'
+    | '/documentos/modelos/$id'
+    | '/documentos/modelos/novo'
+    | '/financeiro/contratos/$id'
+    | '/financeiro/contratos/novo'
+    | '/casos/$id/'
+    | '/clientes/$id/'
+    | '/documentos/modelos/'
+    | '/financeiro/contratos/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -243,9 +488,22 @@ export interface FileRouteTypes {
     | '/esqueci-a-senha'
     | '/redefinir-senha'
     | '/verificacao-em-duas-etapas'
+    | '/casos/novo'
+    | '/clientes/novo'
     | '/configuracoes/agentes'
+    | '/configuracoes/avisos'
     | '/configuracoes/conta'
+    | '/configuracoes/historico'
     | '/configuracoes/oabs'
+    | '/documentos/$id'
+    | '/documentos/arquivos'
+    | '/financeiro/despesas'
+    | '/financeiro/recebidos'
+    | '/prazos/calendarios'
+    | '/prazos/novo'
+    | '/prazos/tarefas'
+    | '/publicacoes/consultas'
+    | '/publicacoes/nova'
     | '/agenda'
     | '/casos'
     | '/clientes'
@@ -255,21 +513,45 @@ export interface FileRouteTypes {
     | '/hoje'
     | '/prazos'
     | '/publicacoes'
+    | '/casos/$id/editar'
+    | '/clientes/$id/editar'
+    | '/documentos/modelos/$id'
+    | '/documentos/modelos/novo'
+    | '/financeiro/contratos/$id'
+    | '/financeiro/contratos/novo'
+    | '/casos/$id'
+    | '/clientes/$id'
+    | '/documentos/modelos'
+    | '/financeiro/contratos'
   id:
     | '__root__'
     | '/'
     | '/_acesso'
     | '/_app'
     | '/_app/configuracoes'
+    | '/_app/financeiro'
     | '/_acesso/conectar-agente'
     | '/_acesso/configuracao-inicial'
     | '/_acesso/entrar'
     | '/_acesso/esqueci-a-senha'
     | '/_acesso/redefinir-senha'
     | '/_acesso/verificacao-em-duas-etapas'
+    | '/_app/casos/novo'
+    | '/_app/clientes/novo'
     | '/_app/configuracoes/agentes'
+    | '/_app/configuracoes/avisos'
     | '/_app/configuracoes/conta'
+    | '/_app/configuracoes/historico'
     | '/_app/configuracoes/oabs'
+    | '/_app/documentos/$id'
+    | '/_app/documentos/arquivos'
+    | '/_app/financeiro/despesas'
+    | '/_app/financeiro/recebidos'
+    | '/_app/prazos/calendarios'
+    | '/_app/prazos/novo'
+    | '/_app/prazos/tarefas'
+    | '/_app/publicacoes/consultas'
+    | '/_app/publicacoes/nova'
     | '/_app/agenda/'
     | '/_app/casos/'
     | '/_app/clientes/'
@@ -279,6 +561,16 @@ export interface FileRouteTypes {
     | '/_app/hoje/'
     | '/_app/prazos/'
     | '/_app/publicacoes/'
+    | '/_app/casos/$id/editar'
+    | '/_app/clientes/$id/editar'
+    | '/_app/documentos/modelos/$id'
+    | '/_app/documentos/modelos/novo'
+    | '/_app/financeiro/contratos/$id'
+    | '/_app/financeiro/contratos/novo'
+    | '/_app/casos/$id/'
+    | '/_app/clientes/$id/'
+    | '/_app/documentos/modelos/'
+    | '/_app/financeiro/contratos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -359,6 +651,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppConfiguracoesRouteRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/financeiro': {
+      id: '/_app/financeiro'
+      path: '/financeiro'
+      fullPath: '/financeiro'
+      preLoaderRoute: typeof AppFinanceiroRouteRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/agenda/': {
       id: '/_app/agenda/'
       path: '/agenda'
@@ -373,11 +672,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCasosIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/casos/novo': {
+      id: '/_app/casos/novo'
+      path: '/casos/novo'
+      fullPath: '/casos/novo'
+      preLoaderRoute: typeof AppCasosNovoRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/clientes/': {
       id: '/_app/clientes/'
       path: '/clientes'
       fullPath: '/clientes/'
       preLoaderRoute: typeof AppClientesIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/clientes/novo': {
+      id: '/_app/clientes/novo'
+      path: '/clientes/novo'
+      fullPath: '/clientes/novo'
+      preLoaderRoute: typeof AppClientesNovoRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/configuracoes/': {
@@ -394,11 +707,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppConfiguracoesAgentesRouteImport
       parentRoute: typeof AppConfiguracoesRouteRoute
     }
+    '/_app/configuracoes/avisos': {
+      id: '/_app/configuracoes/avisos'
+      path: '/avisos'
+      fullPath: '/configuracoes/avisos'
+      preLoaderRoute: typeof AppConfiguracoesAvisosRouteImport
+      parentRoute: typeof AppConfiguracoesRouteRoute
+    }
     '/_app/configuracoes/conta': {
       id: '/_app/configuracoes/conta'
       path: '/conta'
       fullPath: '/configuracoes/conta'
       preLoaderRoute: typeof AppConfiguracoesContaRouteImport
+      parentRoute: typeof AppConfiguracoesRouteRoute
+    }
+    '/_app/configuracoes/historico': {
+      id: '/_app/configuracoes/historico'
+      path: '/historico'
+      fullPath: '/configuracoes/historico'
+      preLoaderRoute: typeof AppConfiguracoesHistoricoRouteImport
       parentRoute: typeof AppConfiguracoesRouteRoute
     }
     '/_app/configuracoes/oabs': {
@@ -415,12 +742,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDocumentosIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/documentos/$id': {
+      id: '/_app/documentos/$id'
+      path: '/documentos/$id'
+      fullPath: '/documentos/$id'
+      preLoaderRoute: typeof AppDocumentosIdRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/documentos/arquivos': {
+      id: '/_app/documentos/arquivos'
+      path: '/documentos/arquivos'
+      fullPath: '/documentos/arquivos'
+      preLoaderRoute: typeof AppDocumentosArquivosRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/financeiro/': {
       id: '/_app/financeiro/'
-      path: '/financeiro'
+      path: '/'
       fullPath: '/financeiro/'
       preLoaderRoute: typeof AppFinanceiroIndexRouteImport
-      parentRoute: typeof AppRouteRoute
+      parentRoute: typeof AppFinanceiroRouteRoute
+    }
+    '/_app/financeiro/despesas': {
+      id: '/_app/financeiro/despesas'
+      path: '/despesas'
+      fullPath: '/financeiro/despesas'
+      preLoaderRoute: typeof AppFinanceiroDespesasRouteImport
+      parentRoute: typeof AppFinanceiroRouteRoute
+    }
+    '/_app/financeiro/recebidos': {
+      id: '/_app/financeiro/recebidos'
+      path: '/recebidos'
+      fullPath: '/financeiro/recebidos'
+      preLoaderRoute: typeof AppFinanceiroRecebidosRouteImport
+      parentRoute: typeof AppFinanceiroRouteRoute
     }
     '/_app/hoje/': {
       id: '/_app/hoje/'
@@ -436,12 +791,117 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPrazosIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/prazos/calendarios': {
+      id: '/_app/prazos/calendarios'
+      path: '/prazos/calendarios'
+      fullPath: '/prazos/calendarios'
+      preLoaderRoute: typeof AppPrazosCalendariosRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/prazos/novo': {
+      id: '/_app/prazos/novo'
+      path: '/prazos/novo'
+      fullPath: '/prazos/novo'
+      preLoaderRoute: typeof AppPrazosNovoRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/prazos/tarefas': {
+      id: '/_app/prazos/tarefas'
+      path: '/prazos/tarefas'
+      fullPath: '/prazos/tarefas'
+      preLoaderRoute: typeof AppPrazosTarefasRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/publicacoes/': {
       id: '/_app/publicacoes/'
       path: '/publicacoes'
       fullPath: '/publicacoes/'
       preLoaderRoute: typeof AppPublicacoesIndexRouteImport
       parentRoute: typeof AppRouteRoute
+    }
+    '/_app/publicacoes/consultas': {
+      id: '/_app/publicacoes/consultas'
+      path: '/publicacoes/consultas'
+      fullPath: '/publicacoes/consultas'
+      preLoaderRoute: typeof AppPublicacoesConsultasRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/publicacoes/nova': {
+      id: '/_app/publicacoes/nova'
+      path: '/publicacoes/nova'
+      fullPath: '/publicacoes/nova'
+      preLoaderRoute: typeof AppPublicacoesNovaRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/casos/$id/': {
+      id: '/_app/casos/$id/'
+      path: '/casos/$id'
+      fullPath: '/casos/$id/'
+      preLoaderRoute: typeof AppCasosIdIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/casos/$id/editar': {
+      id: '/_app/casos/$id/editar'
+      path: '/casos/$id/editar'
+      fullPath: '/casos/$id/editar'
+      preLoaderRoute: typeof AppCasosIdEditarRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/clientes/$id/': {
+      id: '/_app/clientes/$id/'
+      path: '/clientes/$id'
+      fullPath: '/clientes/$id/'
+      preLoaderRoute: typeof AppClientesIdIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/clientes/$id/editar': {
+      id: '/_app/clientes/$id/editar'
+      path: '/clientes/$id/editar'
+      fullPath: '/clientes/$id/editar'
+      preLoaderRoute: typeof AppClientesIdEditarRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/documentos/modelos/': {
+      id: '/_app/documentos/modelos/'
+      path: '/documentos/modelos'
+      fullPath: '/documentos/modelos/'
+      preLoaderRoute: typeof AppDocumentosModelosIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/documentos/modelos/$id': {
+      id: '/_app/documentos/modelos/$id'
+      path: '/documentos/modelos/$id'
+      fullPath: '/documentos/modelos/$id'
+      preLoaderRoute: typeof AppDocumentosModelosIdRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/documentos/modelos/novo': {
+      id: '/_app/documentos/modelos/novo'
+      path: '/documentos/modelos/novo'
+      fullPath: '/documentos/modelos/novo'
+      preLoaderRoute: typeof AppDocumentosModelosNovoRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/financeiro/contratos/': {
+      id: '/_app/financeiro/contratos/'
+      path: '/contratos'
+      fullPath: '/financeiro/contratos/'
+      preLoaderRoute: typeof AppFinanceiroContratosIndexRouteImport
+      parentRoute: typeof AppFinanceiroRouteRoute
+    }
+    '/_app/financeiro/contratos/$id': {
+      id: '/_app/financeiro/contratos/$id'
+      path: '/contratos/$id'
+      fullPath: '/financeiro/contratos/$id'
+      preLoaderRoute: typeof AppFinanceiroContratosIdRouteImport
+      parentRoute: typeof AppFinanceiroRouteRoute
+    }
+    '/_app/financeiro/contratos/novo': {
+      id: '/_app/financeiro/contratos/novo'
+      path: '/contratos/novo'
+      fullPath: '/financeiro/contratos/novo'
+      preLoaderRoute: typeof AppFinanceiroContratosNovoRouteImport
+      parentRoute: typeof AppFinanceiroRouteRoute
     }
   }
 }
@@ -470,14 +930,18 @@ const AcessoRouteRouteWithChildren = AcessoRouteRoute._addFileChildren(
 
 interface AppConfiguracoesRouteRouteChildren {
   AppConfiguracoesAgentesRoute: typeof AppConfiguracoesAgentesRoute
+  AppConfiguracoesAvisosRoute: typeof AppConfiguracoesAvisosRoute
   AppConfiguracoesContaRoute: typeof AppConfiguracoesContaRoute
+  AppConfiguracoesHistoricoRoute: typeof AppConfiguracoesHistoricoRoute
   AppConfiguracoesOabsRoute: typeof AppConfiguracoesOabsRoute
   AppConfiguracoesIndexRoute: typeof AppConfiguracoesIndexRoute
 }
 
 const AppConfiguracoesRouteRouteChildren: AppConfiguracoesRouteRouteChildren = {
   AppConfiguracoesAgentesRoute: AppConfiguracoesAgentesRoute,
+  AppConfiguracoesAvisosRoute: AppConfiguracoesAvisosRoute,
   AppConfiguracoesContaRoute: AppConfiguracoesContaRoute,
+  AppConfiguracoesHistoricoRoute: AppConfiguracoesHistoricoRoute,
   AppConfiguracoesOabsRoute: AppConfiguracoesOabsRoute,
   AppConfiguracoesIndexRoute: AppConfiguracoesIndexRoute,
 }
@@ -487,28 +951,81 @@ const AppConfiguracoesRouteRouteWithChildren =
     AppConfiguracoesRouteRouteChildren,
   )
 
+interface AppFinanceiroRouteRouteChildren {
+  AppFinanceiroDespesasRoute: typeof AppFinanceiroDespesasRoute
+  AppFinanceiroRecebidosRoute: typeof AppFinanceiroRecebidosRoute
+  AppFinanceiroIndexRoute: typeof AppFinanceiroIndexRoute
+  AppFinanceiroContratosIdRoute: typeof AppFinanceiroContratosIdRoute
+  AppFinanceiroContratosNovoRoute: typeof AppFinanceiroContratosNovoRoute
+  AppFinanceiroContratosIndexRoute: typeof AppFinanceiroContratosIndexRoute
+}
+
+const AppFinanceiroRouteRouteChildren: AppFinanceiroRouteRouteChildren = {
+  AppFinanceiroDespesasRoute: AppFinanceiroDespesasRoute,
+  AppFinanceiroRecebidosRoute: AppFinanceiroRecebidosRoute,
+  AppFinanceiroIndexRoute: AppFinanceiroIndexRoute,
+  AppFinanceiroContratosIdRoute: AppFinanceiroContratosIdRoute,
+  AppFinanceiroContratosNovoRoute: AppFinanceiroContratosNovoRoute,
+  AppFinanceiroContratosIndexRoute: AppFinanceiroContratosIndexRoute,
+}
+
+const AppFinanceiroRouteRouteWithChildren =
+  AppFinanceiroRouteRoute._addFileChildren(AppFinanceiroRouteRouteChildren)
+
 interface AppRouteRouteChildren {
   AppConfiguracoesRouteRoute: typeof AppConfiguracoesRouteRouteWithChildren
+  AppFinanceiroRouteRoute: typeof AppFinanceiroRouteRouteWithChildren
+  AppCasosNovoRoute: typeof AppCasosNovoRoute
+  AppClientesNovoRoute: typeof AppClientesNovoRoute
+  AppDocumentosIdRoute: typeof AppDocumentosIdRoute
+  AppDocumentosArquivosRoute: typeof AppDocumentosArquivosRoute
+  AppPrazosCalendariosRoute: typeof AppPrazosCalendariosRoute
+  AppPrazosNovoRoute: typeof AppPrazosNovoRoute
+  AppPrazosTarefasRoute: typeof AppPrazosTarefasRoute
+  AppPublicacoesConsultasRoute: typeof AppPublicacoesConsultasRoute
+  AppPublicacoesNovaRoute: typeof AppPublicacoesNovaRoute
   AppAgendaIndexRoute: typeof AppAgendaIndexRoute
   AppCasosIndexRoute: typeof AppCasosIndexRoute
   AppClientesIndexRoute: typeof AppClientesIndexRoute
   AppDocumentosIndexRoute: typeof AppDocumentosIndexRoute
-  AppFinanceiroIndexRoute: typeof AppFinanceiroIndexRoute
   AppHojeIndexRoute: typeof AppHojeIndexRoute
   AppPrazosIndexRoute: typeof AppPrazosIndexRoute
   AppPublicacoesIndexRoute: typeof AppPublicacoesIndexRoute
+  AppCasosIdEditarRoute: typeof AppCasosIdEditarRoute
+  AppClientesIdEditarRoute: typeof AppClientesIdEditarRoute
+  AppDocumentosModelosIdRoute: typeof AppDocumentosModelosIdRoute
+  AppDocumentosModelosNovoRoute: typeof AppDocumentosModelosNovoRoute
+  AppCasosIdIndexRoute: typeof AppCasosIdIndexRoute
+  AppClientesIdIndexRoute: typeof AppClientesIdIndexRoute
+  AppDocumentosModelosIndexRoute: typeof AppDocumentosModelosIndexRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppConfiguracoesRouteRoute: AppConfiguracoesRouteRouteWithChildren,
+  AppFinanceiroRouteRoute: AppFinanceiroRouteRouteWithChildren,
+  AppCasosNovoRoute: AppCasosNovoRoute,
+  AppClientesNovoRoute: AppClientesNovoRoute,
+  AppDocumentosIdRoute: AppDocumentosIdRoute,
+  AppDocumentosArquivosRoute: AppDocumentosArquivosRoute,
+  AppPrazosCalendariosRoute: AppPrazosCalendariosRoute,
+  AppPrazosNovoRoute: AppPrazosNovoRoute,
+  AppPrazosTarefasRoute: AppPrazosTarefasRoute,
+  AppPublicacoesConsultasRoute: AppPublicacoesConsultasRoute,
+  AppPublicacoesNovaRoute: AppPublicacoesNovaRoute,
   AppAgendaIndexRoute: AppAgendaIndexRoute,
   AppCasosIndexRoute: AppCasosIndexRoute,
   AppClientesIndexRoute: AppClientesIndexRoute,
   AppDocumentosIndexRoute: AppDocumentosIndexRoute,
-  AppFinanceiroIndexRoute: AppFinanceiroIndexRoute,
   AppHojeIndexRoute: AppHojeIndexRoute,
   AppPrazosIndexRoute: AppPrazosIndexRoute,
   AppPublicacoesIndexRoute: AppPublicacoesIndexRoute,
+  AppCasosIdEditarRoute: AppCasosIdEditarRoute,
+  AppClientesIdEditarRoute: AppClientesIdEditarRoute,
+  AppDocumentosModelosIdRoute: AppDocumentosModelosIdRoute,
+  AppDocumentosModelosNovoRoute: AppDocumentosModelosNovoRoute,
+  AppCasosIdIndexRoute: AppCasosIdIndexRoute,
+  AppClientesIdIndexRoute: AppClientesIdIndexRoute,
+  AppDocumentosModelosIndexRoute: AppDocumentosModelosIndexRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(

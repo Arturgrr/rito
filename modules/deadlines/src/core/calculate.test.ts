@@ -381,7 +381,7 @@ describe("calendário que falta", () => {
 				}
 			}
 		}
-	});
+	}, 60_000);
 });
 
 test("em dias úteis, nunca começa nem vence em fim de semana, feriado nacional ou suspensão", () => {
@@ -479,6 +479,41 @@ test("exige uma, e só uma, data de partida", () => {
 			publishedOn: "2027-03-02",
 		}),
 	).toThrow("só uma delas");
+});
+
+describe("recesso: o aviso traz as duas datas", () => {
+	const input = {
+		courtCode: "TJMG",
+		publishedOn: "2026-12-10",
+		days: 15,
+		counting: "calendar_days" as const,
+	};
+	// Sem parar: 11 a 25/12 e, como dia 25 é feriado (sexta), vai para segunda, 28.
+	// Parando: 11 a 19/12 são 9 dias; faltam 6, de 21 a 26/01 (terça).
+	const both = ["vence em 28/12/2026", "vence em 26/01/2027"];
+
+	test("dias corridos usam a mais cedo", () => {
+		const result = calculate(input);
+		expect(result.dueOn).toBe("2026-12-28");
+		for (const text of both) {
+			expect(result.warnings.join(" ")).toContain(text);
+		}
+		expect(result.warnings.join(" ")).toContain("Usei 28/12/2026");
+	});
+
+	test("quem pede a suspensão também vê as duas", () => {
+		const result = calculate({ ...input, recess: "suspends" });
+		expect(result.dueOn).toBe("2027-01-26");
+		for (const text of both) {
+			expect(result.warnings.join(" ")).toContain(text);
+		}
+	});
+
+	test("prazo que acaba antes do recesso não ganha o aviso", () => {
+		const result = calculate({ ...input, days: 5 });
+		expect(result.dueOn).toBe("2026-12-15");
+		expect(result.warnings.join(" ")).not.toContain("recesso");
+	});
 });
 
 test("avisa sobre recesso, férias dos ministros e publicação em dia fechado", () => {

@@ -5,11 +5,13 @@ import {
 	appointmentCancelled,
 	appointmentScheduled,
 	type DeadlineSummary,
+	deadlineChanged,
 	deadlineCompleted,
 	deadlineConfirmed,
 	deadlineProposed,
 	type Member,
 	type NoticeSummary,
+	noticeChanged,
 	noticeReceived,
 	type SyncStatus,
 	syncFailing,
@@ -248,6 +250,11 @@ const eventOf = (item: DeadlineSummary) => ({
 	title: item.title,
 	dueOn: item.dueOn,
 });
+const changeOf = (item: DeadlineSummary, previousDueOn = item.dueOn) => ({
+	...eventOf(item),
+	status: item.status,
+	previousDueOn,
+});
 const appointmentEvent = (item: AppointmentSummary) => ({
 	appointmentId: item.id,
 	caseId: null,
@@ -311,6 +318,45 @@ test("publicação nova avisa na tela, por e-mail e push, uma vez, sem revelar n
 	expectNothingRevealing(JSON.stringify([office.mails, office.pushes]));
 });
 
+test("tribunal que altera, cancela ou reativa publicação gera aviso claro, sem revelar nada fora", async () => {
+	await office.service.push.subscribe(office.user, DEVICE);
+	const payload = notice();
+	await office.emit(noticeReceived, payload);
+	const id = crypto.randomUUID();
+	const cancelled = {
+		...payload,
+		change: "cancelled",
+		reason: `Erro no nome de ${SECRET_TITLE}`,
+	};
+	await office.emit(noticeChanged, cancelled, { id });
+	await office.emit(noticeChanged, cancelled, { id });
+	const [latest, ...others] = await office.inbox(true);
+	expect(others.map(({ title }) => title)).toEqual(["Nova publicação do TJMG"]);
+	expect(latest).toMatchObject({
+		category: "notice",
+		title: "O tribunal cancelou uma publicação (TJMG)",
+		path: `/publicacoes?id=${payload.noticeId}`,
+	});
+	expect(latest?.body).toContain("Processo 0000001-23.2024.8.13.0024");
+	expect(latest?.body).toContain("Motivo informado: Erro no nome");
+	expect(latest?.body).toContain("Confira se o prazo precisa mudar");
+	expect(latest?.body).not.toContain("111.444");
+
+	for (const change of ["reactivated", "rectified", "rectified"]) {
+		await office.emit(noticeChanged, { ...payload, change, reason: null });
+	}
+	expect((await office.inbox(true)).map(({ title }) => title)).toEqual([
+		"O tribunal alterou uma publicação (TJMG)",
+		"O tribunal alterou uma publicação (TJMG)",
+		"O tribunal reativou uma publicação que tinha cancelado (TJMG)",
+		"O tribunal cancelou uma publicação (TJMG)",
+		"Nova publicação do TJMG",
+	]);
+	await office.runJob("deliver-notifications");
+	expect(office.mails[0]?.text).toContain("O tribunal cancelou uma publicação");
+	expectNothingRevealing(JSON.stringify([office.mails, office.pushes]));
+});
+
 test("muitas publicações juntas viram um e-mail e um push", async () => {
 	await office.service.push.subscribe(office.user, DEVICE);
 	for (let index = 0; index < 25; index++) {
@@ -351,6 +397,91 @@ test("prazo proposto avisa; confirmar ou cumprir encerra, mesmo com eventos fora
 
 	await office.emit(deadlineProposed, eventOf(item));
 	expect(await office.inbox(true)).toEqual([]);
+});
+
+test("prazo que muda de data: nenhum aviso guarda a data antiga e o lembrete usa a nova", async () => {
+	const item = deadline("2026-12-29");
+	office.state.deadlines = [item];
+	await office.runJob("remind-deadlines");
+	const [seen] = await office.inbox();
+	await office.service.inbox.markRead(office.user, seen?.id ?? "");
+
+	item.dueOn = "2027-01-20";
+	await office.emit(deadlineChanged, changeOf(item, "2026-12-29"));
+	expect(await office.inbox()).toMatchObject([
+		{
+			title:
+				"A data deste prazo mudou. Agora vence em 20/01/2027 (quarta-feira)",
+			readAt: expect.any(String),
+		},
+	]);
+	item.dueOn = "2026-12-30";
+	await office.emit(deadlineChanged, changeOf(item, "2027-01-20"));
+	await office.runJob("remind-deadlines");
+	expect((await office.inbox(true)).map(({ title }) => title)).toEqual([
+		"Prazo vence em 30/12/2026 (quarta-feira)",
+	]);
+	await office.runJob("deliver-notifications");
+	const everything = JSON.stringify([await office.inbox(), office.mails]);
+	expect(everything).not.toContain("29/12/2026");
+	expect(everything).not.toContain("20/01/2027");
+	expect(office.mails).toHaveLength(1);
+
+	// Voltou para a primeira data: o lembrete dela precisa sair de novo.
+	item.dueOn = "2026-12-29";
+	await office.emit(deadlineChanged, changeOf(item, "2026-12-30"));
+	await office.runJob("remind-deadlines");
+	expect((await office.inbox(true)).map(({ title }) => title)).toEqual([
+		"Prazo vence em 29/12/2026 (terça-feira)",
+	]);
+});
+
+test("proposta com data nova pede conferência da data nova, e título novo atualiza o aviso", async () => {
+	const item = deadline("2027-02-10", { status: "proposed" });
+	office.state.deadlines = [item];
+	await office.emit(deadlineProposed, eventOf(item));
+	item.title = "Réplica";
+	await office.emit(deadlineChanged, changeOf(item));
+	expect(await office.inbox()).toMatchObject([
+		{ body: "Réplica", readAt: null },
+	]);
+	item.dueOn = "2027-02-12";
+	const change = changeOf(item, "2027-02-10");
+	await office.emit(deadlineChanged, change);
+	await office.emit(deadlineChanged, change);
+	expect((await office.inbox(true)).map(({ title }) => title)).toEqual([
+		"Prazo proposto para 12/02/2027 (sexta-feira) espera sua conferência",
+	]);
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(1);
+	expect(office.mails[0]?.text).not.toContain("10/02/2027");
+});
+
+test("prazo dispensado encerra o aviso; reaberto na mesma data, avisa de novo", async () => {
+	const item = deadline("2026-12-29");
+	office.state.deadlines = [item];
+	await office.runJob("remind-deadlines");
+	item.status = "dismissed";
+	await office.emit(deadlineChanged, changeOf(item));
+	expect(await office.inbox(true)).toEqual([]);
+	await office.runJob("remind-deadlines");
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toEqual([]);
+
+	item.status = "open";
+	await office.emit(deadlineChanged, changeOf(item));
+	await office.runJob("remind-deadlines");
+	await office.runJob("remind-deadlines");
+	expect(await office.inbox(true)).toHaveLength(1);
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(1);
+
+	// Evento atrasado da dispensa: vale a situação de agora.
+	await office.emit(deadlineChanged, {
+		...changeOf(item),
+		status: "dismissed",
+	});
+	expect(await office.inbox(true)).toHaveLength(1);
 });
 
 test("lembrete de prazo sai em 5, 2, 1 dias, no dia e depois de vencido, sem repetir", async () => {

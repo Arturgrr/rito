@@ -23,6 +23,7 @@ import { type CaseService, createCaseService } from "./core/case-service.ts";
 import { casesModule } from "./index.ts";
 
 const CNJ = "0000832-35.2018.4.01.3202";
+const OTHER_CNJ = "1234567-79.2024.8.13.0001";
 const CNJ_DIGITS = "00008323520184013202";
 
 let database: TestDatabase;
@@ -123,6 +124,9 @@ test("um escritório não vê nem altera caso, processo ou andamento de outro", 
 		() => service.addNote(b, caseId, "oi"),
 		() => service.timeline(b, caseId, { page: 1, pageSize: 10 }),
 		() => service.proceedings.update(b, proceedingId, { sealed: true }),
+		() => service.proceedings.move(b, proceedingId, caseId),
+		() => service.proceedings.remove(b, proceedingId),
+		() => service.api.markProceedingSealed(b, proceedingId),
 		() =>
 			service.api.appendMovements(b, {
 				proceedingId,
@@ -396,6 +400,9 @@ test("agente não executa nenhuma ação crítica", async () => {
 		() => service.setAgentAccess(agent, caseId, true),
 		() => service.proceedings.register(agent, caseId, { cnjNumber: CNJ }),
 		() => service.proceedings.update(agent, proceedingId, { monitored: false }),
+		() => service.proceedings.move(agent, proceedingId, caseId),
+		() => service.proceedings.remove(agent, proceedingId),
+		() => service.api.markProceedingSealed(agent, proceedingId),
 		() =>
 			service.proceedings.addManualMovement(agent, proceedingId, {
 				occurredAt: "2026-01-01T12:00:00Z",
@@ -510,10 +517,156 @@ test("um segundo processo em segredo derruba a liberação dada ao primeiro", as
 	await service.setAgentAccess(ctx, caseId, true);
 	expect(await service.api.getByIds(asAgent(ctx), [caseId])).toHaveLength(1);
 	await service.proceedings.register(ctx, caseId, {
-		cnjNumber: "1234567-79.2024.8.13.0001",
+		cnjNumber: OTHER_CNJ,
 		sealed: true,
 	});
 	expect(await service.api.getByIds(asAgent(ctx), [caseId])).toEqual([]);
+});
+
+test("segredo indicado pelo tribunal cancela a liberação uma vez e respeita a decisão seguinte", async () => {
+	const ctx = testContext();
+	const agent = asAgent(ctx);
+	const system = systemContext(ctx.tenantId, "datajud-sync");
+	const { caseId, proceedingId } = await caseWithProceeding(ctx, true);
+	const other = await service.proceedings.register(ctx, caseId, {
+		cnjNumber: OTHER_CNJ,
+	});
+	const seen = async () =>
+		(await service.api.getByIds(agent, [caseId])).length === 1;
+	await service.setAgentAccess(ctx, caseId, true);
+	expect(await seen()).toBe(true);
+
+	await Promise.all([
+		service.api.markProceedingSealed(system, other.id),
+		service.api.markProceedingSealed(system, other.id),
+	]);
+	expect(await seen()).toBe(false);
+	expect(
+		JSON.stringify(await eventsOf(ctx)).match(/proceeding\.sealed/g),
+	).toHaveLength(1);
+
+	// A consulta seguinte ao tribunal repete a indicação, e isso não desfaz a liberação.
+	await service.setAgentAccess(ctx, caseId, true);
+	await service.api.markProceedingSealed(system, other.id);
+	await service.api.markProceedingSealed(system, proceedingId);
+	expect(await seen()).toBe(true);
+	await expect(
+		service.api.markProceedingSealed(system, randomUUID()),
+	).rejects.toEqual(notFoundError);
+});
+
+test("mover o processo leva os andamentos e avisa os outros módulos", async () => {
+	const ctx = testContext();
+	const { caseId, proceedingId } = await caseWithProceeding(ctx);
+	await service.api.appendMovements(ctx, {
+		proceedingId,
+		source: "datajud",
+		movements: [movementNumber(1)],
+	});
+	const right = await openCase(ctx, "Caso certo");
+	const { proceedings } = service;
+	await proceedings.move(ctx, proceedingId, right.id);
+
+	expect(await service.get(ctx, right.id)).toMatchObject({
+		status: "active",
+		proceedings: [{ id: proceedingId, caseId: right.id }],
+	});
+	expect((await service.get(ctx, caseId)).proceedings).toEqual([]);
+	expect(
+		(await service.timeline(ctx, right.id, { page: 1, pageSize: 5 })).total,
+	).toBe(1);
+	expect(
+		(await eventsOf(ctx, proceedingRegistered.name)).map((e) => e.payload),
+	).toMatchObject([{ caseId }, { proceedingId, caseId: right.id }]);
+
+	await expect(
+		proceedings.move(ctx, proceedingId, right.id),
+	).rejects.toMatchObject({ code: "conflict" });
+	await expect(
+		proceedings.move(ctx, proceedingId, randomUUID()),
+	).rejects.toEqual(notFoundError);
+	await service.close(ctx, caseId);
+	await expect(
+		proceedings.move(ctx, proceedingId, caseId),
+	).rejects.toMatchObject({ code: "conflict" });
+});
+
+test("mover processo em segredo derruba a liberação do destino e não expõe a origem", async () => {
+	const ctx = testContext();
+	const agent = asAgent(ctx);
+	const { caseId, proceedingId } = await caseWithProceeding(ctx, true);
+	const target = await openCase(ctx, "Destino");
+	await service.proceedings.register(ctx, target.id, {
+		cnjNumber: OTHER_CNJ,
+		sealed: true,
+	});
+	await service.setAgentAccess(ctx, target.id, true);
+	expect(await service.api.getByIds(agent, [target.id])).toHaveLength(1);
+
+	await service.proceedings.move(ctx, proceedingId, target.id);
+	expect(await service.api.getByIds(agent, [caseId, target.id])).toEqual([]);
+	await service.setAgentAccess(ctx, caseId, true);
+	expect(await service.api.getByIds(agent, [caseId])).toHaveLength(1);
+});
+
+test("mudanças cruzadas ao mesmo tempo não travam uma à outra", async () => {
+	const ctx = testContext();
+	const a = await caseWithProceeding(ctx);
+	const b = await openCase(ctx, "Outro");
+	const second = await service.proceedings.register(ctx, b.id, {
+		cnjNumber: OTHER_CNJ,
+	});
+	await Promise.all([
+		service.proceedings.move(ctx, a.proceedingId, b.id),
+		service.proceedings.move(ctx, second.id, a.caseId),
+		service.proceedings.update(ctx, second.id, { sealed: true }),
+		service.setAgentAccess(ctx, a.caseId, true),
+	]);
+	expect((await service.get(ctx, a.caseId)).proceedings).toMatchObject([
+		{ id: second.id, sealed: true },
+	]);
+	expect((await service.get(ctx, b.id)).proceedings).toMatchObject([
+		{ id: a.proceedingId },
+	]);
+});
+
+test("remove cadastro errado só sem andamentos, e o número fica livre", async () => {
+	const ctx = testContext();
+	const { caseId, proceedingId } = await caseWithProceeding(ctx);
+	await service.proceedings.remove(ctx, proceedingId);
+	expect(await service.api.findProceedingByCnj(ctx, CNJ)).toBeNull();
+	const again = await service.proceedings.register(ctx, caseId, {
+		cnjNumber: CNJ,
+	});
+
+	// Andamento chegando na mesma hora: ou ele é gravado, ou o processo sai; nunca os dois.
+	const [removed, appended] = await Promise.allSettled([
+		service.proceedings.remove(ctx, again.id),
+		service.api.appendMovements(ctx, {
+			proceedingId: again.id,
+			source: "datajud",
+			movements: [movementNumber(1)],
+		}),
+	]);
+	expect([removed.status, appended.status].sort()).toEqual([
+		"fulfilled",
+		"rejected",
+	]);
+
+	const kept = await service.proceedings.register(ctx, caseId, {
+		cnjNumber: OTHER_CNJ,
+	});
+	await service.api.appendMovements(ctx, {
+		proceedingId: kept.id,
+		source: "datajud",
+		movements: [movementNumber(1)],
+	});
+	await expect(service.proceedings.remove(ctx, kept.id)).rejects.toMatchObject({
+		code: "conflict",
+	});
+	expect(
+		await service.proceedings.update(ctx, kept.id, { monitored: false }),
+	).toMatchObject({ monitored: false });
 });
 
 test("liberar e decretar segredo ao mesmo tempo nunca deixa segredo novo exposto", async () => {
@@ -564,7 +717,7 @@ test("agente recebe CPF oculto em todo texto livre, cortado e sem descobrir por 
 		await api.require(agent, id),
 	]);
 	expect(answers).not.toMatch(/123\.?456\.?789/);
-	expect(answers).toContain("[CPF oculto]");
+	expect(answers).toContain("[CPF/CNPJ oculto]");
 	expect(answers).toContain(CNJ_DIGITS);
 	expect(answers).toContain("[cortado]");
 	expect(answers.length).toBeLessThan(12_000);
@@ -688,6 +841,20 @@ test("rotas: caminho completo do caso", async () => {
 		items: [{ id, clients: [{ name: "Conceição" }] }],
 	});
 	expect((await app.inject(`/${id}`)).statusCode).toBe(200);
+});
+
+test("rotas: move e remove processo cadastrado errado", async () => {
+	const ctx = testContext();
+	const app = await createModuleTestApp(instance(), () => ctx);
+	const { proceedingId } = await caseWithProceeding(ctx);
+	const right = await openCase(ctx, "Caso certo");
+	const url = `/proceedings/${proceedingId}`;
+	const move = (caseId: string) =>
+		app.inject({ method: "POST", url: `${url}/move`, payload: { caseId } });
+	expect((await move("x")).statusCode).toBe(400);
+	expect((await move(right.id)).json()).toMatchObject({ caseId: right.id });
+	expect((await app.inject({ method: "DELETE", url })).statusCode).toBe(204);
+	expect((await app.inject({ method: "DELETE", url })).statusCode).toBe(404);
 });
 
 test("rotas: entrada inválida devolve 400 com o campo", async () => {

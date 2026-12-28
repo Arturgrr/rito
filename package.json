@@ -28,5 +28,18 @@
 		"nx": "^24.2.1",
 		"typescript": "catalog:"
 	},
-	"packageManager": "pnpm@10.33.2"
+	"packageManager": "pnpm@10.33.2",
+	"version": "1.0.0",
+	"description": "",
+	"main": "index.js",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Arturgrr/rito.git"
+	},
+	"keywords": [],
+	"author": "",
+	"bugs": {
+		"url": "https://github.com/Arturgrr/rito/issues"
+	},
+	"homepage": "https://github.com/Arturgrr/rito#readme"
 }

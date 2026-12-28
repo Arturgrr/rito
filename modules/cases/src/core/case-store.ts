@@ -90,6 +90,24 @@ export async function lockCase(tx: Transaction, id: string): Promise<CaseRow> {
 	return row;
 }
 
+/**
+ * Trava o processo. Quem também precisa do caso trava o processo primeiro: assim ele não muda de caso
+ * no meio da operação.
+ */
+export async function lockProceeding(
+	tx: Transaction,
+	id: string,
+	strength: "no key update" | "update" = "no key update",
+): Promise<ProceedingRow> {
+	const [row] = await tx
+		.select()
+		.from(proceedings)
+		.where(eq(proceedings.id, id))
+		.for(strength);
+	if (!row) throw notFound("Processo");
+	return row;
+}
+
 /** Processos de casos que quem pede pode ver. */
 export async function loadProceedings(
 	tx: Transaction,

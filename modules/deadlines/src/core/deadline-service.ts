@@ -2,11 +2,12 @@ import {
 	type CasesApi,
 	type DeadlineSummary,
 	type DeadlinesApi,
+	deadlineChanged,
 	deadlineCompleted,
 	deadlineConfirmed,
 	deadlineProposed,
 } from "@rito/contracts";
-import type { ModuleDb, UnitOfWork } from "@rito/db";
+import type { ModuleDb, Transaction, UnitOfWork } from "@rito/db";
 import {
 	AppError,
 	actorUserId,
@@ -26,16 +27,19 @@ import {
 	eq,
 	gte,
 	inArray,
+	isNull,
 	lt,
 	lte,
 	ne,
 	or,
 	type SQL,
+	sql,
 } from "drizzle-orm";
 import {
 	deadlineHistory,
 	deadlines,
 	type StoredCalculation,
+	tasks,
 } from "../persistence/schema.ts";
 import {
 	type CalculationInput,
@@ -50,6 +54,7 @@ import {
 	caseTitles,
 	deadlineVisibility,
 	isMaskedForAgent,
+	textFor,
 } from "./visibility.ts";
 
 export type DeadlineRow = typeof deadlines.$inferSelect;
@@ -221,7 +226,11 @@ export function createDeadlineService(input: {
 			reason?: string | null;
 			set(current: DeadlineRow): Partial<typeof deadlines.$inferInsert>;
 			summary(row: DeadlineRow): string;
-			after?(row: DeadlineRow, uow: UnitOfWork): Promise<void>;
+			after(
+				row: DeadlineRow,
+				uow: UnitOfWork,
+				before: DeadlineRow,
+			): Promise<void>;
 		},
 	): Promise<DeadlineView> {
 		const row = await db.run(ctx, async (uow) => {
@@ -259,7 +268,7 @@ export function createDeadlineService(input: {
 				changes: changesBetween(current, updated),
 				reason: options.reason ?? null,
 			});
-			await options.after?.(updated, uow);
+			await options.after(updated, uow, current);
 			await audit({
 				action: `deadline.${options.action}`,
 				entityType: "deadline",
@@ -366,6 +375,7 @@ export function createDeadlineService(input: {
 					row.republicationOf
 						? eq(deadlines.noticeId, row.republicationOf)
 						: undefined,
+					row.noticeId ? eq(deadlines.noticeId, row.noticeId) : undefined,
 					row.noticeId
 						? eq(deadlines.republicationOf, row.noticeId)
 						: undefined,
@@ -382,10 +392,12 @@ export function createDeadlineService(input: {
 			});
 			const [view, ...relatedViews] = await toViews(ctx, [row, ...related]);
 			if (!view) throw new Error("deadline view failed");
+			const masked = isMaskedForAgent(ctx, row);
+			const show = textFor(ctx);
 			return {
 				...view,
-				calculation: isMaskedForAgent(ctx, row) ? null : row.calculation,
-				/** Prazos da publicação original ou das republicações dela. */
+				calculation: masked ? null : row.calculation,
+				/** Outros prazos da mesma publicação, da original ou das republicações dela. */
 				related: relatedViews.map((item) => ({
 					id: item.id,
 					title: item.title,
@@ -396,8 +408,15 @@ export function createDeadlineService(input: {
 					action: entry.action,
 					actorKind: entry.actorKind,
 					actorUserId: entry.actorUserId,
-					changes: entry.changes,
-					reason: entry.reason,
+					changes: masked
+						? {}
+						: Object.fromEntries(
+								Object.entries(entry.changes).map(([field, { from, to }]) => [
+									field,
+									{ from: show(from), to: show(to) },
+								]),
+							),
+					reason: masked ? null : show(entry.reason),
 					occurredAt: entry.occurredAt.toISOString(),
 				})),
 			};
@@ -461,6 +480,9 @@ export function createDeadlineService(input: {
 					title: data.title ?? current.title,
 					notes: data.notes === undefined ? current.notes : data.notes,
 					caseId: data.caseId === undefined ? current.caseId : data.caseId,
+					caseSetByPerson:
+						current.caseSetByPerson ||
+						(data.caseId !== undefined && data.caseId !== current.caseId),
 					...(date && { dueOn: date.dueOn }),
 					...(date?.calculation && {
 						calculation: date.calculation,
@@ -472,6 +494,10 @@ export function createDeadlineService(input: {
 					date
 						? `Prazo alterado. Vencimento: ${formatDate(row.dueOn)}.`
 						: "Dados do prazo alterados.",
+				async after(row, uow, before) {
+					await moveTasks(uow.tx, before, row.caseId);
+					await publishChange(uow, before, row);
+				},
 			});
 		},
 
@@ -518,6 +544,7 @@ export function createDeadlineService(input: {
 					closingNote: data.reason,
 				}),
 				summary: (row) => `Prazo de ${formatDate(row.dueOn)} dispensado.`,
+				after: (row, uow, before) => publishChange(uow, before, row),
 			});
 		},
 
@@ -540,6 +567,7 @@ export function createDeadlineService(input: {
 					closingNote: null,
 				}),
 				summary: (row) => `Prazo de ${formatDate(row.dueOn)} reaberto.`,
+				after: (row, uow, before) => publishChange(uow, before, row),
 			});
 		},
 	};
@@ -560,6 +588,27 @@ function filterSql(filter: DeadlineFilter): SQL | undefined {
 	);
 }
 
+/** Quem guarda cópia do prazo só precisa saber se mudou a data, o título ou o caso. */
+export async function publishChange(
+	{ publish }: UnitOfWork,
+	before: DeadlineRow,
+	after: DeadlineRow,
+): Promise<void> {
+	if (
+		before.dueOn === after.dueOn &&
+		before.title === after.title &&
+		before.caseId === after.caseId &&
+		before.status === after.status
+	) {
+		return;
+	}
+	await publish(deadlineChanged, {
+		...eventOf(after),
+		status: after.status,
+		previousDueOn: before.dueOn,
+	});
+}
+
 export function eventOf(row: DeadlineRow) {
 	return {
 		deadlineId: row.id,
@@ -575,6 +624,7 @@ function toView(
 	titles: Map<string, string>,
 ): DeadlineView {
 	const masked = isMaskedForAgent(ctx, row);
+	const show = textFor(ctx);
 	const computed = row.calculation?.result;
 	const warnings = [...row.warnings, ...(computed?.warnings ?? [])];
 	if (computed && row.dueOn > computed.dueOn) {
@@ -584,8 +634,8 @@ function toView(
 	}
 	return {
 		id: row.id,
-		title: masked ? "Publicação de processo sem caso no Rito" : row.title,
-		notes: masked ? null : row.notes,
+		title: masked ? "Publicação de processo sem caso no Rito" : show(row.title),
+		notes: masked ? null : show(row.notes),
 		status: row.status,
 		dueOn: row.dueOn,
 		computedDueOn: row.computedDueOn,
@@ -594,23 +644,26 @@ function toView(
 			? [
 					"O conteúdo não aparece para agentes. Abra o Rito para ver e confirmar.",
 				]
-			: warnings,
+			: warnings.map(show),
 		officialCalendar: computed?.officialCalendar ?? null,
-		excerpt: masked ? null : row.excerpt,
+		excerpt: masked ? null : show(row.excerpt),
 		caseId: row.caseId,
-		caseTitle: row.caseId ? (titles.get(row.caseId) ?? null) : null,
+		caseTitle: row.caseId ? show(titles.get(row.caseId) ?? null) : null,
 		noticeId: masked ? null : row.noticeId,
 		createdByKind: row.createdByKind,
 		createdByUserId: row.createdByUserId,
 		confirmedAt: row.confirmedAt?.toISOString() ?? null,
 		closedAt: row.closedAt?.toISOString() ?? null,
-		closingNote: masked ? null : row.closingNote,
+		closingNote: masked ? null : show(row.closingNote),
 		version: row.version,
 		createdAt: row.createdAt.toISOString(),
 	};
 }
 
-function changesBetween(before: DeadlineRow, after: DeadlineRow): Changes {
+export function changesBetween(
+	before: DeadlineRow,
+	after: DeadlineRow,
+): Changes {
 	const changes: Changes = {};
 	for (const field of [
 		"title",
@@ -649,6 +702,24 @@ function wrongStatus(status: Status): string {
 		case "dismissed":
 			return "Este prazo foi dispensado.";
 	}
+}
+
+/** A tarefa que seguia o caso do prazo vai junto; a que uma pessoa ligou a outro caso fica. */
+export async function moveTasks(
+	tx: Transaction,
+	before: Pick<DeadlineRow, "id" | "caseId">,
+	caseId: string | null,
+): Promise<void> {
+	if (before.caseId === caseId) return;
+	await tx
+		.update(tasks)
+		.set({ caseId, version: sql`${tasks.version} + 1` })
+		.where(
+			and(
+				eq(tasks.deadlineId, before.id),
+				before.caseId ? eq(tasks.caseId, before.caseId) : isNull(tasks.caseId),
+			),
+		);
 }
 
 /** Painel de agora, hoje e próximos 7 dias. */

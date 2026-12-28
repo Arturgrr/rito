@@ -18,6 +18,7 @@ import {
 	syncProblems,
 } from "../persistence/schema.ts";
 import type { Clock } from "./clock.ts";
+import type { CourtSecrecy } from "./court-secrecy.ts";
 import type { SyncCursors } from "./sync-cursors.ts";
 import {
 	type Cursor,
@@ -56,12 +57,13 @@ export type Monitor = ReturnType<typeof createMonitor>;
 export function createMonitor(input: {
 	db: ModuleDb;
 	cursors: SyncCursors;
+	secrecy: CourtSecrecy;
 	jobs: JobQueue;
 	clock: Clock;
 	logger: Logger;
 	datajudEnabled: boolean;
 }) {
-	const { db, cursors, jobs, clock, logger, datajudEnabled } = input;
+	const { db, cursors, secrecy, jobs, clock, logger, datajudEnabled } = input;
 
 	/** Calculada na hora pelo relógio: mostra atraso mesmo se todas as rotinas pararam. */
 	async function overview(tenantId: string) {
@@ -141,6 +143,7 @@ export function createMonitor(input: {
 		/** Atualiza os alvos e põe na fila o que está na hora. */
 		async schedule(ctx: RequestContext, force: boolean): Promise<void> {
 			const expected = await cursors.reconcile(ctx);
+			await secrecy.reportPending(ctx);
 			for (const cursor of await cursors.due(ctx, force)) {
 				await jobs.enqueue(
 					ctx,

@@ -1,21 +1,26 @@
 import {
 	type CasesApi,
-	deadlineProposed,
+	noticeChanged,
 	noticeReceived,
 	proceedingRegistered,
 } from "@rito/contracts";
-import type { ModuleDb } from "@rito/db";
+import type { ModuleDb, Transaction } from "@rito/db";
 import {
 	type Logger,
 	type RequestContext,
 	type Subscription,
 	subscribe,
 } from "@rito/module-kit";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { deadlineHistory, deadlines } from "../persistence/schema.ts";
 import { loadClosures } from "./closure-service.ts";
-import { eventOf } from "./deadline-service.ts";
-import { proposalsFor } from "./notice-proposals.ts";
+import { moveTasks, publishChange } from "./deadline-service.ts";
+import {
+	applyNoticeChange,
+	insertProposal,
+	lockNotice,
+} from "./notice-changes.ts";
+import { type NoticeInput, proposalsFor } from "./notice-proposals.ts";
 
 export function noticeSubscriptions(input: {
 	db: ModuleDb;
@@ -30,12 +35,11 @@ export function noticeSubscriptions(input: {
 		notice: { caseId: string | null; cnjNumber: string | null },
 	) {
 		try {
-			const caseId =
-				notice.caseId ??
-				(notice.cnjNumber
-					? ((await cases.findProceedingByCnj(ctx, notice.cnjNumber))?.caseId ??
-						null)
-					: null);
+			// O processo pode ter mudado de caso depois que a publicação saiu.
+			const proceeding = notice.cnjNumber
+				? await cases.findProceedingByCnj(ctx, notice.cnjNumber)
+				: null;
+			const caseId = proceeding?.caseId ?? notice.caseId;
 			const [found] = caseId ? await cases.getByIds(ctx, [caseId]) : [];
 			return { caseId, criminal: found?.area === "criminal", failed: false };
 		} catch (error) {
@@ -44,96 +48,96 @@ export function noticeSubscriptions(input: {
 		}
 	}
 
+	async function propose(
+		tx: Transaction,
+		notice: NoticeInput,
+		found: { criminal: boolean; failed: boolean },
+	) {
+		const proposals = proposalsFor(notice, {
+			criminalCase: found.criminal,
+			closures: await loadClosures(tx, notice.courtCode),
+		});
+		if (!found.failed) return proposals;
+		return proposals.map((proposal) => ({
+			...proposal,
+			warnings: [
+				...proposal.warnings,
+				"Não consegui consultar o caso deste processo. Confira se é matéria penal, em que o prazo corre em dias corridos e vence antes.",
+			],
+		}));
+	}
+
 	return [
 		subscribe(noticeReceived, "propose-deadlines", async (ctx, event) => {
 			const notice = event.payload;
 			const found = await findCase(ctx, notice);
-			await db.runOnce(
-				ctx,
-				event,
-				"propose-deadlines",
-				async ({ tx, publish, audit }) => {
-					// A mesma publicação em outro evento não pode duplicar nem mexer no que já foi decidido.
-					await tx.execute(
-						sql`select pg_advisory_xact_lock(hashtextextended(${notice.noticeId}, 0))`,
-					);
-					const existing = await tx
-						.select({ id: deadlines.id })
-						.from(deadlines)
-						.where(eq(deadlines.noticeId, notice.noticeId))
-						.limit(1);
-					if (existing.length > 0) return;
-
-					const proposals = proposalsFor(notice, {
-						criminalCase: found.criminal,
-						closures: await loadClosures(tx, notice.courtCode),
+			await db.runOnce(ctx, event, "propose-deadlines", async (uow) => {
+				// A mesma publicação em outro evento não pode duplicar nem mexer no que já foi decidido.
+				if ((await lockNotice(uow, notice.noticeId)).length > 0) return;
+				for (const proposal of await propose(uow.tx, notice, found)) {
+					await insertProposal(ctx, uow, notice, {
+						proposal,
+						caseId: found.caseId,
+						changedAt: null,
 					});
-					const extra = found.failed
-						? [
-								"Não consegui consultar o caso deste processo. Confira se é matéria penal, em que o prazo corre em dias corridos e vence antes.",
-							]
-						: [];
-					for (const proposal of proposals) {
-						const [row] = await tx
-							.insert(deadlines)
-							.values({
-								tenantId: ctx.tenantId,
-								title: proposal.title,
-								status: "proposed",
-								dueOn: proposal.dueOn,
-								computedDueOn: proposal.dueOn,
-								calculation: proposal.calculation,
-								warnings: [...proposal.warnings, ...extra],
-								excerpt: proposal.excerpt,
-								caseId: found.caseId,
-								cnjNumber: notice.cnjNumber,
-								noticeId: notice.noticeId,
-								republicationOf: notice.republicationOf,
-								createdByKind: "system",
-							})
-							.returning();
-						if (!row) throw new Error("deadline insert failed");
-						await tx.insert(deadlineHistory).values({
-							tenantId: ctx.tenantId,
-							deadlineId: row.id,
-							action: "proposed",
-							actorKind: "system",
-							changes: { dueOn: { from: null, to: row.dueOn } },
-						});
-						await publish(deadlineProposed, eventOf(row));
-						await audit({
-							action: "deadline.proposed",
-							entityType: "deadline",
-							entityId: row.id,
-							summary: "Prazo proposto a partir de uma publicação.",
-						});
-					}
-				},
+				}
+			});
+		}),
+
+		subscribe(noticeChanged, "apply-notice-change", async (ctx, event) => {
+			const { change, reason, ...notice } = event.payload;
+			const found = await findCase(ctx, notice);
+			await db.runOnce(ctx, event, "apply-notice-change", async (uow) =>
+				applyNoticeChange(ctx, uow, notice, {
+					change,
+					reason,
+					changedAt: new Date(event.occurredAt),
+					proposals: await propose(uow.tx, notice, found),
+					found,
+				}),
 			);
 		}),
 
-		// Liga a publicação que chegou antes do cadastro do processo. Também é o que esconde do agente o
-		// prazo de um processo que se descobre sigiloso.
+		// Liga a publicação que chegou antes do cadastro do processo, e acompanha o processo que uma pessoa
+		// mudou de caso. Também é o que esconde do agente o prazo de um processo que se descobre sigiloso.
 		subscribe(proceedingRegistered, "link-proceeding", async (ctx, event) => {
-			const { cnjNumber, caseId } = event.payload;
-			await db.runOnce(ctx, event, "link-proceeding", async ({ tx }) => {
-				const linked = await tx
-					.update(deadlines)
-					.set({ caseId, version: sql`${deadlines.version} + 1` })
+			const { cnjNumber } = event.payload;
+			// Pergunta o caso de agora: dois eventos fora de ordem não podem devolver o prazo ao caso antigo.
+			const current = await cases.findProceedingByCnj(ctx, cnjNumber);
+			const caseId = current?.caseId ?? event.payload.caseId;
+			await db.runOnce(ctx, event, "link-proceeding", async (uow) => {
+				const { tx } = uow;
+				const rows = await tx
+					.select()
+					.from(deadlines)
 					.where(
-						and(eq(deadlines.cnjNumber, cnjNumber), isNull(deadlines.caseId)),
+						and(
+							eq(deadlines.cnjNumber, cnjNumber),
+							eq(deadlines.caseSetByPerson, false),
+							sql`${deadlines.caseId} is distinct from ${caseId}`,
+						),
 					)
-					.returning({ id: deadlines.id });
-				if (linked.length === 0) return;
-				await tx.insert(deadlineHistory).values(
-					linked.map(({ id }) => ({
+					.orderBy(asc(deadlines.id))
+					.for("update");
+				for (const row of rows) {
+					const [linked] = await tx
+						.update(deadlines)
+						.set({ caseId, version: row.version + 1 })
+						.where(eq(deadlines.id, row.id))
+						.returning();
+					if (!linked) throw new Error("deadline link failed");
+					await moveTasks(tx, row, caseId);
+					await tx.insert(deadlineHistory).values({
 						tenantId: ctx.tenantId,
-						deadlineId: id,
-						action: "case_linked" as const,
-						actorKind: "system" as const,
-						changes: { caseId: { from: null, to: caseId } },
-					})),
-				);
+						deadlineId: row.id,
+						action: "case_linked",
+						actorKind: "system",
+						changes: { caseId: { from: row.caseId, to: caseId } },
+					});
+					if (row.status === "proposed" || row.status === "open") {
+						await publishChange(uow, row, linked);
+					}
+				}
 			});
 		}),
 	];

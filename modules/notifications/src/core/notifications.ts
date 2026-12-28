@@ -11,7 +11,6 @@ import { createDeliveryService } from "./delivery.ts";
 import { type EventAlertDeps, eventAlerts } from "./event-alerts.ts";
 import { createInboxService } from "./inbox.ts";
 import { createPreferenceService } from "./preferences.ts";
-import { withPrivateErrors } from "./private-errors.ts";
 import { createPushService, type PushSender } from "./push.ts";
 import { createReminders } from "./reminders.ts";
 
@@ -34,10 +33,9 @@ export function createNotifications(input: {
 	logger: Logger;
 	now?: () => Date;
 }) {
-	const { deps, push, publicUrl, jobs, logger } = input;
+	const { db, deps, push, publicUrl, jobs, logger } = input;
 	const { mailer } = deps;
 	const now = input.now ?? (() => new Date());
-	const db = withPrivateErrors(input.db);
 	const available = { email: mailer.configured, push: push !== null };
 
 	async function requestDelivery(ctx: RequestContext) {

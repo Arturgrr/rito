@@ -67,6 +67,40 @@ beforeEach(async () => {
 });
 afterEach(() => server?.close());
 
+const READ_TOOLS = [
+	"search_clients",
+	"get_client",
+	"search_cases",
+	"get_case",
+	"list_case_movements",
+	"list_deadlines",
+	"get_deadline",
+	"calculate_deadline",
+	"list_court_notices",
+	"get_court_notice",
+	"get_sync_status",
+	"list_appointments",
+	"list_documents",
+	"get_document",
+	"list_document_templates",
+	"get_finance_summary",
+	"list_receivables",
+	"who_am_i",
+];
+const DRAFT_TOOLS = [
+	"add_case_note",
+	"propose_deadline",
+	"add_task",
+	"propose_appointment",
+	"create_document_draft",
+	"add_document_version",
+	"add_draft",
+	"sneaky_critical",
+];
+
+const toolNames = (list: { result: { tools: { name: string }[] } }) =>
+	list.result.tools.map((tool) => tool.name).sort();
+
 async function connect(browser: Browser, scope: string) {
 	const verifier = randomBytes(32).toString("base64url");
 	const query = new URLSearchParams({
@@ -146,7 +180,8 @@ test("agente conectado consulta, mas ação crítica é recusada mesmo se virar 
 		"openid offline_access rito:read rito:draft",
 	);
 	const list = JSON.parse((await rpc(token, "tools/list")).text);
-	expect(list.result.tools).toHaveLength(3);
+	// Lista fechada: ferramenta nova só entra depois de revisada contra "Ações críticas" do AGENTS.md.
+	expect(toolNames(list)).toEqual([...READ_TOOLS, ...DRAFT_TOOLS].sort());
 	const who = await rpc(token, "tools/call", {
 		name: "who_am_i",
 		arguments: {},
@@ -164,9 +199,7 @@ test("com permissão só de leitura, ferramentas de rascunho nem aparecem", asyn
 	const { browser } = await signInOwner(server.app);
 	const token = await connect(browser, "openid rito:read");
 	const list = JSON.parse((await rpc(token, "tools/list")).text);
-	expect(list.result.tools.map((tool: { name: string }) => tool.name)).toEqual([
-		"who_am_i",
-	]);
+	expect(toolNames(list)).toEqual([...READ_TOOLS].sort());
 });
 
 test("token de agente não abre a API da tela", async () => {

@@ -24,6 +24,8 @@ import type { UnreadableItem } from "./unreadable.ts";
 const FIRST_LOOKBACK_DAYS = 30;
 /** O tribunal pode publicar com atraso ou retificar: os últimos dias são sempre relidos. */
 const OVERLAP_DAYS = 7;
+/** Uma vez por dia relê mais longe, para achar publicação e cancelamento tardios. */
+const DEEP_LOOKBACK_DAYS = 30;
 /** Período gravado de uma vez. Se cair no meio, a próxima consulta continua do último gravado. */
 const WINDOW_DAYS = 10;
 /** Acima disto o período é dividido: página funda é onde a paginação do DJEN falha. */
@@ -66,9 +68,11 @@ export function createDjenSync(input: {
 		const collected: Collected = { items: [], unreadable: [] };
 		const seen = new Set<string>();
 		let received = 0;
+		let firstPageSize = 0;
 		for (let number = 1; number <= maxPages; number++) {
-			const page = await client.page(query.filter, window, number);
+			const page = await readPage(query, window, number, firstPageSize);
 			if (divisible && page.count > SPLIT_ABOVE) return null;
+			if (number === 1) firstPageSize = page.received;
 			received += page.received;
 			const fresh = keysOf(page).filter((key) => !seen.has(key));
 			if (page.received > 0 && fresh.length === 0) {
@@ -86,8 +90,12 @@ export function createDjenSync(input: {
 			for (const key of fresh) seen.add(key);
 			collected.items.push(...page.items.filter(query.accepts));
 			collected.unreadable.push(...page.unreadable);
-			// Página cheia pode ter continuação, diga `count` o que disser.
-			if (page.received >= DJEN_PAGE_SIZE) continue;
+			// Só acabou se a página veio vazia ou menor que a primeira. Uma primeira página com menos de 100 pode
+			// ser o limite do servidor que diminuiu, então confirma com mais uma consulta: quase toda consulta
+			// volta vazia já na primeira e não paga essa.
+			const finished =
+				page.received === 0 || (number > 1 && page.received < firstPageSize);
+			if (!finished) continue;
 			if (page.count > received) {
 				throw new SourceError(
 					"O DJEN entregou menos publicações do que informou.",
@@ -101,6 +109,28 @@ export function createDjenSync(input: {
 			"Há publicações demais num único dia para ler por completo.",
 			false,
 		);
+	}
+
+	/**
+	 * Servidor que recusa a página 2 depois de aceitar a 1, curta, está dizendo que ela não existe. Em
+	 * qualquer outro ponto a recusa é falha.
+	 */
+	async function readPage(
+		query: Query,
+		window: Window,
+		number: number,
+		firstPageSize: number,
+	): Promise<DjenPage> {
+		try {
+			return await client.page(query.filter, window, number);
+		} catch (error) {
+			const confirming = number === 2 && firstPageSize < DJEN_PAGE_SIZE;
+			const refused =
+				error instanceof SourceError &&
+				[400, 404, 422].includes(error.httpStatus ?? 0);
+			if (!confirming || !refused) throw error;
+			return { items: [], unreadable: [], received: 0, count: 0 };
+		}
 	}
 
 	async function readWindow(
@@ -167,16 +197,22 @@ const keysOf = (page: DjenPage) => [
 	...page.unreadable.map((item) => item.externalKey),
 ];
 
+/** Primeiro o trecho que já foi lido, de uma vez; depois o novo, em períodos curtos para poder retomar. */
 function windowsFor(cursor: Cursor, until: CivilDate): Window[] {
-	const windows: Window[] = [];
-	let from = cursor.coveredThrough
-		? addDays(cursor.coveredThrough, -OVERLAP_DAYS)
+	const { coveredThrough, lastSuccessAt } = cursor;
+	const deep = lastSuccessAt !== null && today(lastSuccessAt) < until;
+	const deepFrom = addDays(until, -DEEP_LOOKBACK_DAYS);
+	const usualFrom = coveredThrough
+		? addDays(coveredThrough, -OVERLAP_DAYS)
 		: addDays(until, -FIRST_LOOKBACK_DAYS);
+	let from = deep && deepFrom < usualFrom ? deepFrom : usualFrom;
+	let end = addDays(coveredThrough ?? from, WINDOW_DAYS - 1);
+	const windows: Window[] = [];
 	while (from <= until) {
-		const end = addDays(from, WINDOW_DAYS - 1);
 		const to = end < until ? end : until;
 		windows.push({ from, to });
 		from = addDays(to, 1);
+		end = addDays(from, WINDOW_DAYS - 1);
 	}
 	return windows;
 }

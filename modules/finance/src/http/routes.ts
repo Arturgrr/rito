@@ -358,13 +358,21 @@ export function financeRoutes(service: FinanceService): FastifyPluginAsyncZod {
 					operationId: "registerPayment",
 					summary: "Registra um pagamento, inteiro ou parcial",
 					params: idParams,
+					description:
+						"Repetir o envio com a mesma `idempotencyKey` devolve o pagamento original, sem registrar outro. A mesma chave com dados diferentes é recusada.",
 					body: z.object({
+						idempotencyKey: z
+							.uuid()
+							.describe("Gere uma por formulário e mantenha ao reenviar"),
 						amountCents: positiveCents,
 						receivedOn: civilDate,
 						method: z.enum(paymentMethods),
 						notes: notes.default(null),
 					}),
-					response: { 201: installment, ...errorResponses },
+					response: {
+						201: z.object({ payment: paymentBase, installment }),
+						...errorResponses,
+					},
 				},
 			},
 			async (request, reply) =>

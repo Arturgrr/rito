@@ -30,9 +30,10 @@ import {
 } from "../persistence/schema.ts";
 import { formatCents } from "./money.ts";
 import { assertPastOrToday, assertPlausible, formatDate } from "./months.ts";
-import type { Shared } from "./shared.ts";
+import { assertFinanceAccess, type Shared, textFor } from "./shared.ts";
 
 type Installment = typeof installments.$inferSelect;
+type Payment = typeof payments.$inferSelect;
 type AgreementInfo = Pick<
 	typeof agreements.$inferSelect,
 	"clientId" | "caseId" | "description"
@@ -48,6 +49,8 @@ export const overdueWhere = (today: CivilDate) =>
 export type InstallmentFilter = "receivable" | "overdue" | "paid" | "cancelled";
 
 export interface NewPayment {
+	/** Gerado pela tela a cada formulário: reenviar o mesmo não recebe duas vezes. */
+	idempotencyKey: string;
 	amountCents: number;
 	receivedOn: CivilDate;
 	method: (typeof paymentMethods)[number];
@@ -71,6 +74,7 @@ export function createInstallments(shared: Shared) {
 		until: CivilDate,
 		extra?: SQL,
 	) {
+		assertFinanceAccess(ctx);
 		const seesCase = await shared.caseFilter(ctx);
 		const rows = await db.run(ctx, ({ tx }) =>
 			tx
@@ -88,9 +92,10 @@ export function createInstallments(shared: Shared) {
 				.orderBy(asc(installments.dueOn), asc(installments.id)),
 		);
 		const today = shared.today();
-		return rows.map(({ installment, agreement }) =>
-			installmentView(installment, agreement, today),
-		);
+		return rows.map(({ installment, agreement }) => {
+			const view = installmentView(installment, agreement, today);
+			return { ...view, description: textFor(ctx, view.description) };
+		});
 	}
 
 	/** Todo pagamento, estorno e cancelamento passa por esta trava, então a soma nunca disputa. */
@@ -154,18 +159,15 @@ export function createInstallments(shared: Shared) {
 	}
 
 	const api: FinanceApi = {
-		/** `amountCents` é o que falta receber: em parcela paga em parte, o saldo e não o valor cheio. */
 		async listReceivables(ctx, { until }) {
 			const rows = await receivables(ctx, until);
 			return rows.map((row) => ({
 				id: row.id,
 				clientId: row.clientId,
 				caseId: row.caseId,
-				description:
-					row.paidCents > 0
-						? `${row.description}, saldo de ${formatCents(row.amountCents)}`
-						: row.description,
-				amountCents: row.openCents,
+				description: row.description,
+				amountCents: row.amountCents,
+				paidCents: row.paidCents,
 				dueOn: row.dueOn,
 				paidOn: row.paidOn,
 			}));
@@ -202,6 +204,7 @@ export function createInstallments(shared: Shared) {
 			},
 		) {
 			assertNotAgent(ctx, "installment.list");
+			assertFinanceAccess(ctx);
 			const { page, pageSize } = filter;
 			const today = shared.today();
 			const byStatus = {
@@ -244,6 +247,7 @@ export function createInstallments(shared: Shared) {
 
 		async changeDueDate(ctx: RequestContext, id: string, dueOn: CivilDate) {
 			assertHuman(ctx, "installment.change_due_date");
+			assertFinanceAccess(ctx);
 			assertPlausible(dueOn, shared.today());
 			await db.run(ctx, async ({ tx, audit }) => {
 				const before = await lock(tx, id);
@@ -265,6 +269,7 @@ export function createInstallments(shared: Shared) {
 		/** Perdoa o que falta. O que já foi pago continua recebido. */
 		async cancel(ctx: RequestContext, id: string, reason: string) {
 			assertHuman(ctx, "installment.cancel");
+			assertFinanceAccess(ctx);
 			await db.run(ctx, async ({ tx, audit }) => {
 				const before = await lock(tx, id);
 				assertOpen(before);
@@ -282,12 +287,22 @@ export function createInstallments(shared: Shared) {
 			return getInstallment(ctx, id);
 		},
 
+		/** Reenvio com a mesma chave devolve o pagamento original, mesmo que ele já tenha sido estornado. */
 		async registerPayment(ctx: RequestContext, id: string, data: NewPayment) {
 			assertHuman(ctx, "payment.register");
+			assertFinanceAccess(ctx);
 			const { userId } = ctx.actor;
 			assertPastOrToday(data.receivedOn, shared.today());
-			await db.run(ctx, async ({ tx, audit }) => {
+			const payment = await db.run(ctx, async ({ tx, audit }) => {
 				const before = await lock(tx, id);
+				const [earlier] = await tx
+					.select()
+					.from(payments)
+					.where(eq(payments.idempotencyKey, data.idempotencyKey));
+				if (earlier) {
+					if (isSamePayment(earlier, id, data)) return earlier;
+					throw keyReused();
+				}
 				assertOpen(before);
 				const open = before.amountCents - before.paidCents;
 				if (data.amountCents > open) {
@@ -297,7 +312,7 @@ export function createInstallments(shared: Shared) {
 						{ openCents: open },
 					);
 				}
-				const [payment] = await tx
+				const [created] = await tx
 					.insert(payments)
 					.values({
 						...data,
@@ -305,21 +320,30 @@ export function createInstallments(shared: Shared) {
 						installmentId: id,
 						createdByUserId: userId,
 					})
-					.returning({ id: payments.id });
-				if (!payment) throw new Error("payment insert returned nothing");
+					// A trava é por parcela: a mesma chave em outra parcela, ao mesmo tempo, só para aqui.
+					.onConflictDoNothing({
+						target: [payments.tenantId, payments.idempotencyKey],
+					})
+					.returning();
+				if (!created) throw keyReused();
 				await savePaid(tx, before, before.paidCents + data.amountCents);
 				await audit({
 					action: "payment.registered",
 					entityType: "payment",
-					entityId: payment.id,
+					entityId: created.id,
 					summary: `Pagamento de ${formatCents(data.amountCents)} recebido em ${formatDate(data.receivedOn)}.`,
 				});
+				return created;
 			});
-			return getInstallment(ctx, id);
+			return {
+				payment: paymentView(payment),
+				installment: await getInstallment(ctx, id),
+			};
 		},
 
 		async reversePayment(ctx: RequestContext, id: string, reason: string) {
 			assertHuman(ctx, "payment.reverse");
+			assertFinanceAccess(ctx);
 			const { userId } = ctx.actor;
 			const installmentId = await db.run(ctx, async ({ tx, audit }) => {
 				const [found] = await tx
@@ -367,6 +391,7 @@ export function createInstallments(shared: Shared) {
 			},
 		) {
 			assertNotAgent(ctx, "payment.list");
+			assertFinanceAccess(ctx);
 			const { page, pageSize } = filter;
 			const where = and(
 				filter.from ? gte(payments.receivedOn, filter.from) : undefined,
@@ -394,22 +419,49 @@ export function createInstallments(shared: Shared) {
 			const items = await shared.withNames(
 				ctx,
 				rows.map(({ payment, installment, agreement }) => ({
-					id: payment.id,
+					...paymentView(payment),
 					installmentId: installment.id,
 					agreementId: installment.agreementId,
 					clientId: agreement.clientId,
 					caseId: agreement.caseId,
 					description: describe(installment, agreement),
-					amountCents: payment.amountCents,
-					receivedOn: payment.receivedOn,
-					method: payment.method,
-					notes: payment.notes,
-					reversedAt: payment.reversedAt?.toISOString() ?? null,
-					reversalReason: payment.reversalReason,
 				})),
 			);
 			return { items, total, page, pageSize };
 		},
+	};
+}
+
+function isSamePayment(
+	earlier: Payment,
+	installmentId: string,
+	data: NewPayment,
+): boolean {
+	return (
+		earlier.installmentId === installmentId &&
+		earlier.amountCents === data.amountCents &&
+		earlier.receivedOn === data.receivedOn &&
+		earlier.method === data.method &&
+		earlier.notes === data.notes
+	);
+}
+
+function keyReused(): AppError {
+	return new AppError(
+		"conflict",
+		"Este envio já registrou outro pagamento. Atualize a tela antes de lançar de novo.",
+	);
+}
+
+export function paymentView(payment: Payment) {
+	return {
+		id: payment.id,
+		amountCents: payment.amountCents,
+		receivedOn: payment.receivedOn,
+		method: payment.method,
+		notes: payment.notes,
+		reversedAt: payment.reversedAt?.toISOString() ?? null,
+		reversalReason: payment.reversalReason,
 	};
 }
 

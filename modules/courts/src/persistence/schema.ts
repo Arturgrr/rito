@@ -67,6 +67,8 @@ export const notices = courtsSchema.table(
 		contentHash: text("content_hash").notNull(),
 		/** O próprio tribunal indicou segredo de justiça. */
 		secret: boolean("secret").notNull(),
+		/** Quando o módulo de casos soube deste segredo. Vazio, a publicação não aparece para agente. */
+		sealReportedAt: instant("seal_reported_at"),
 		republicationOf: uuid("republication_of"),
 		/** Sobe quando o tribunal muda ou cancela, para ninguém dar como tratado um texto que não leu. */
 		version: integer("version").notNull().default(1),

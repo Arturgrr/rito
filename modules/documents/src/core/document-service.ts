@@ -48,7 +48,6 @@ import {
 	loadFieldSources,
 } from "./links.ts";
 import { restorePersonalData } from "./personal-data.ts";
-import { withPrivateErrors } from "./private-errors.ts";
 import { renderDocx } from "./render-docx.ts";
 import { renderHtml } from "./render-html.ts";
 import type { TemplateService } from "./template-service.ts";
@@ -105,7 +104,7 @@ export function createDocumentService(input: {
 }) {
 	const { deps, templates } = input;
 	const now = input.now ?? (() => new Date());
-	const run = withPrivateErrors(input.db);
+	const { run } = input.db;
 
 	/** `false` quando o caso está oculto para o agente: para ele, o documento não existe. */
 	async function canSeeCase(ctx: RequestContext, caseId: string | null) {

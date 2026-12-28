@@ -9,7 +9,7 @@ import {
 import { overdueWhere } from "./installments.ts";
 import { centsFromSql } from "./money.ts";
 import { monthBounds } from "./months.ts";
-import type { Shared } from "./shared.ts";
+import { assertFinanceAccess, type Shared } from "./shared.ts";
 
 const total = (value: SQL, where?: SQL) =>
 	(where
@@ -24,6 +24,7 @@ export function createSummary(shared: Shared) {
 	 * - atrasado: saldo do que venceu até o fim do mês, inclusive de meses anteriores, e hoje já passou.
 	 */
 	return async function monthlySummary(ctx: RequestContext, month?: string) {
+		assertFinanceAccess(ctx);
 		const today = shared.today();
 		const chosen = month ?? today.slice(0, 7);
 		const { first, last } = monthBounds(chosen);

@@ -5,16 +5,20 @@ import {
 	appointmentScheduled,
 	type CourtsApi,
 	type DeadlinesApi,
+	deadlineChanged,
 	deadlineCompleted,
 	deadlineConfirmed,
 	deadlineProposed,
 	type IdentityApi,
+	noticeChanged,
 	noticeReceived,
 	syncFailing,
 	syncRecovered,
 } from "@rito/contracts";
 import type { ModuleDb, Transaction } from "@rito/db";
 import {
+	type CivilDate,
+	daysBetween,
 	type EventEnvelope,
 	type Logger,
 	type RequestContext,
@@ -22,6 +26,7 @@ import {
 	subscribe,
 } from "@rito/module-kit";
 import { and, like, ne } from "drizzle-orm";
+import type { z } from "zod";
 import { notifications } from "../persistence/schema.ts";
 import {
 	type Alert,
@@ -31,14 +36,16 @@ import {
 	settleAlerts,
 } from "./alerts.ts";
 import { appointmentsAround, isUpcoming, startOf } from "./current-state.ts";
+import { refreshDeadlineAlerts } from "./deadline-alerts.ts";
 import { paths } from "./links.ts";
 import {
 	appointmentText,
+	deadlineToReview,
 	SOURCE_NAMES,
 	syncProblemText,
 	whenText,
 } from "./messages.ts";
-import { dateText, endOfDay } from "./text.ts";
+import { dateText } from "./text.ts";
 
 export interface EventAlertDeps {
 	identity: IdentityApi;
@@ -94,22 +101,35 @@ export function eventAlerts(input: {
 
 	return [
 		subscribe(noticeReceived, "alert-notice-received", (ctx, event) => {
-			const { noticeId, courtCode, cnjNumber, kind, court, publishedOn } =
-				event.payload;
+			const { noticeId, courtCode, publishedOn } = event.payload;
 			const again = event.payload.republicationOf ? " (republicação)" : "";
 			return notify(ctx, event, "alert-notice-received", {
 				category: "notice",
 				dedupeKey: `notice:${noticeId}`,
 				title: `Nova publicação do ${courtCode}${again}`,
+				body: noticeBody(event.payload),
+				outsideText: `Nova publicação do ${courtCode}${again}, com data de ${dateText(publishedOn)}.`,
+				path: paths.notice(noticeId),
+				subject: { type: "notice", id: noticeId },
+			});
+		}),
+
+		// O aviso da publicação original continua: quem ainda não a leu precisa ver as duas coisas.
+		subscribe(noticeChanged, "alert-notice-changed", (ctx, event) => {
+			const { noticeId, courtCode, change, reason } = event.payload;
+			const title = `O tribunal ${NOTICE_CHANGES[change]} (${courtCode})`;
+			return notify(ctx, event, "alert-notice-changed", {
+				category: "notice",
+				dedupeKey: `notice:${noticeId}:${change}:${event.id}`,
+				title,
 				body: [
-					kind,
-					court,
-					cnjNumber && `Processo ${formatCnj(cnjNumber)}`,
-					`Publicada em ${dateText(publishedOn)}`,
+					noticeBody(event.payload),
+					reason && `Motivo informado: ${reason.slice(0, 300)}`,
+					"Confira se o prazo precisa mudar. O Rito não altera sozinho prazo que uma pessoa já conferiu.",
 				]
 					.filter(Boolean)
 					.join("\n"),
-				outsideText: `Nova publicação do ${courtCode}${again}, com data de ${dateText(publishedOn)}.`,
+				outsideText: `${title}. Confira se o prazo precisa mudar.`,
 				path: paths.notice(noticeId),
 				subject: { type: "notice", id: noticeId },
 			});
@@ -119,32 +139,40 @@ export function eventAlerts(input: {
 			deadlineProposed,
 			"alert-deadline-proposed",
 			async (ctx, event) => {
-				const { deadlineId, title, dueOn } = event.payload;
-				const pending = await deps.deadlines.listPending(ctx, { until: dueOn });
-				const waiting = pending.some(
-					(item) =>
-						item.id === deadlineId &&
-						item.dueOn === dueOn &&
-						item.status === "proposed",
-				);
-				const text = `Prazo proposto para ${dateText(dueOn)} espera sua conferência`;
+				const { deadlineId, dueOn } = event.payload;
+				const current = await pendingDeadline(ctx, deadlineId, dueOn);
 				await notify(
 					ctx,
 					event,
 					"alert-deadline-proposed",
-					waiting
-						? {
-								category: "deadline",
-								dedupeKey: `deadline:${deadlineId}:${dueOn}:proposed`,
-								title: text,
-								body: title,
-								outsideText: `${text}.`,
-								path: paths.deadline(deadlineId),
-								subject: { type: "deadline", id: deadlineId, state: dueOn },
-								needsRecheck: true,
-								expiresAt: endOfDay(dueOn),
-							}
+					current?.status === "proposed" && current.dueOn === dueOn
+						? deadlineToReview(current)
 						: null,
+				);
+			},
+		),
+
+		subscribe(
+			deadlineChanged,
+			"refresh-deadline-changed",
+			async (ctx, event) => {
+				const { deadlineId, dueOn, previousDueOn } = event.payload;
+				const until =
+					daysBetween(previousDueOn, dueOn) > 0 ? dueOn : previousDueOn;
+				const current = await pendingDeadline(ctx, deadlineId, until);
+				await notify(
+					ctx,
+					event,
+					"refresh-deadline-changed",
+					// Os lembretes de 5, 2, 1 dias saem da rotina, já com a data nova.
+					current?.status === "proposed" ? deadlineToReview(current) : null,
+					(tx) =>
+						current
+							? refreshDeadlineAlerts(tx, current)
+							: settleAlerts(
+									tx,
+									aboutSubject({ type: "deadline", id: deadlineId }),
+								),
 				);
 			},
 		),
@@ -303,6 +331,15 @@ export function eventAlerts(input: {
 		}),
 	];
 
+	async function pendingDeadline(
+		ctx: RequestContext,
+		id: string,
+		until: CivilDate,
+	) {
+		const pending = await deps.deadlines.listPending(ctx, { until });
+		return pending.find((item) => item.id === id) ?? null;
+	}
+
 	/** `null` se não deu para saber: na dúvida, o aviso de falha sai. */
 	async function currentSync(ctx: RequestContext, source: string) {
 		try {
@@ -313,6 +350,31 @@ export function eventAlerts(input: {
 			return null;
 		}
 	}
+}
+
+const NOTICE_CHANGES: Record<
+	z.output<typeof noticeChanged.schema>["change"],
+	string
+> = {
+	rectified: "alterou uma publicação",
+	cancelled: "cancelou uma publicação",
+	reactivated: "reativou uma publicação que tinha cancelado",
+};
+
+function noticeBody(
+	notice: Pick<
+		z.output<typeof noticeReceived.schema>,
+		"kind" | "court" | "cnjNumber" | "publishedOn"
+	>,
+): string {
+	return [
+		notice.kind,
+		notice.court,
+		notice.cnjNumber && `Processo ${formatCnj(notice.cnjNumber)}`,
+		`Publicada em ${dateText(notice.publishedOn)}`,
+	]
+		.filter(Boolean)
+		.join("\n");
 }
 
 function formatCnj(digits: string): string {

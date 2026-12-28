@@ -12,6 +12,7 @@ import {
 	assertHuman,
 	assertNotAgent,
 	type CivilDate,
+	hideTaxIds,
 	type Logger,
 	notFound,
 	type RequestContext,
@@ -115,13 +116,13 @@ export function createAgendaService(input: {
 		if (ids.length > 0) {
 			try {
 				for (const found of await cases.getByIds(ctx, ids)) {
-					titles.set(found.id, found.title);
+					titles.set(found.id, textFor(ctx, found.title));
 				}
 			} catch (error) {
 				logger.warn({ err: error }, "agenda: case titles unavailable");
 			}
 		}
-		return rows.map((row) => toView(row, titles));
+		return rows.map((row) => toView(textsFor(ctx, row), titles));
 	}
 
 	async function load(ctx: RequestContext, id: string) {
@@ -180,7 +181,7 @@ export function createAgendaService(input: {
 		return rows.map(
 			({ id, title, kind, status, startsAt, endsAt, allDay }) => ({
 				id,
-				title,
+				title: textFor(ctx, title),
 				kind,
 				status,
 				startsAt: officeIso(startsAt),
@@ -336,16 +337,18 @@ export function createAgendaService(input: {
 					.where(where)
 					.orderBy(asc(appointments.startsAt), asc(appointments.id)),
 			);
-			return rows.map((row) => ({
-				id: row.id,
-				title: row.title,
-				kind: row.kind,
-				status: row.status,
-				startsAt: officeIso(row.startsAt),
-				endsAt: officeIso(row.endsAt),
-				location: row.location ?? row.videoUrl,
-				caseId: row.caseId,
-			}));
+			return rows
+				.map((stored) => textsFor(ctx, stored))
+				.map((row) => ({
+					id: row.id,
+					title: row.title,
+					kind: row.kind,
+					status: row.status,
+					startsAt: officeIso(row.startsAt),
+					endsAt: officeIso(row.endsAt),
+					location: row.location ?? row.videoUrl,
+					caseId: row.caseId,
+				}));
 		},
 	};
 
@@ -520,6 +523,20 @@ function describe(row: Pick<Row, "startsAt" | "allDay">): string {
 	const iso = officeIso(row.startsAt);
 	const day = iso.slice(0, 10).split("-").reverse().join("/");
 	return row.allDay ? day : `${day} ${iso.slice(11, 16)}`;
+}
+
+/** Texto livre pode ter CPF ou CNPJ digitado; para agente de IA ele sai oculto. */
+function textFor(ctx: RequestContext, text: string): string {
+	return ctx.actor.kind === "agent" ? hideTaxIds(text) : text;
+}
+
+function textsFor(ctx: RequestContext, row: Row): Row {
+	return {
+		...row,
+		title: textFor(ctx, row.title),
+		location: row.location && textFor(ctx, row.location),
+		notes: row.notes && textFor(ctx, row.notes),
+	};
 }
 
 function toView(row: Row, titles: ReadonlyMap<string, string>) {

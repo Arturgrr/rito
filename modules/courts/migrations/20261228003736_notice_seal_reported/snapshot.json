@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ac8595f3-9a37-41b5-829e-12c47ac72130",
+  "prevIds": [
+    "c2bf6eb6-0008-4970-94ee-546a004dead2"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "courts",
+        "notices",
+        "seal_reported_at"
+      ],
+      "writes": [
+        "s|col|courts.notices.seal_reported_at",
+        "n|col|courts.notices.seal_reported_at",
+        "e|col|courts.notices.seal_reported_at"
+      ],
+      "reads": [
+        "n|tbl|courts.notices",
+        "n|sch|courts"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "courts",
+        "table": "notices",
+        "name": "seal_reported_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

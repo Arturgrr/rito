@@ -10,6 +10,7 @@ import {
 	AppError,
 	assertHuman,
 	type CivilDate,
+	hideTaxIds,
 	notFound,
 	type RequestContext,
 	systemContext,
@@ -34,9 +35,10 @@ import {
 	notices,
 } from "../persistence/schema.ts";
 import type { Clock } from "./clock.ts";
+import type { CourtSecrecy } from "./court-secrecy.ts";
 import { contentHashOf, isSecret, safeLink } from "./djen-client.ts";
 import type { NoticeRow, NoticeStore } from "./notice-store.ts";
-import { maskDocuments, toPlainText } from "./plain-text.ts";
+import { toPlainText } from "./plain-text.ts";
 import { hashOf } from "./unreadable.ts";
 
 export interface NoticeFilter {
@@ -74,9 +76,10 @@ export function createNoticeService(input: {
 	db: ModuleDb;
 	cases: CasesApi;
 	store: NoticeStore;
+	secrecy: CourtSecrecy;
 	clock: Clock;
 }) {
-	const { db, cases, store, clock } = input;
+	const { db, cases, store, secrecy, clock } = input;
 
 	/**
 	 * O que este agente de IA pode ver. Se `cases` falhar, o erro sobe e nada aparece: na dúvida, oculta.
@@ -105,8 +108,10 @@ export function createNoticeService(input: {
 				? await cnjVisibility(notice.cnjNumber)
 				: "unknown";
 			if (proceeding === "hidden") return false;
+			// Segredo só aparece depois que o caso foi fechado: se está visível, uma pessoa liberou.
 			return (
-				!notice.secret || notice.caseId !== null || proceeding === "visible"
+				!notice.secret ||
+				(notice.proceedingId !== null && notice.sealReportedAt !== null)
 			);
 		};
 	}
@@ -311,7 +316,7 @@ export function createNoticeService(input: {
 			await db.run(ctx, async ({ tx, audit }) => {
 				const [row] = await tx
 					.update(notices)
-					.set({ ...target, linkedBy: userId })
+					.set({ ...target, linkedBy: userId, sealReportedAt: null })
 					.where(eq(notices.id, id))
 					.returning();
 				if (!row) throw notFound("Publicação");
@@ -330,6 +335,7 @@ export function createNoticeService(input: {
 						: "Publicação foi desvinculada do caso.",
 				});
 			});
+			await secrecy.reportPending(ctx);
 		},
 
 		/** Publicação achada fora das consultas automáticas. Segue o mesmo caminho, inclusive o do prazo. */
@@ -465,7 +471,7 @@ function excerptOf(text: string): string {
 
 /** Texto como este autor pode ver: agente de IA não recebe CPF nem CNPJ. */
 export const textFor = (ctx: RequestContext, text: string) =>
-	ctx.actor.kind === "agent" ? maskDocuments(text) : text;
+	ctx.actor.kind === "agent" ? hideTaxIds(text) : text;
 
 export function toSummary(ctx: RequestContext, row: NoticeRow): NoticeSummary {
 	return {

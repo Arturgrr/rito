@@ -9,9 +9,16 @@ export class SourceError extends Error {
 	/** Vale tentar de novo já, dentro da mesma consulta. */
 	readonly retryable: boolean;
 
-	constructor(message: string, retryable: boolean, options?: ErrorOptions) {
+	readonly httpStatus: number | undefined;
+
+	constructor(
+		message: string,
+		retryable: boolean,
+		options: ErrorOptions & { httpStatus?: number } = {},
+	) {
 		super(message, options);
 		this.retryable = retryable;
+		this.httpStatus = options.httpStatus;
 	}
 }
 

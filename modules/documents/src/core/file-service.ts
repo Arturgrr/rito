@@ -9,20 +9,23 @@ import type { ModuleDb } from "@rito/db";
 import {
 	AppError,
 	assertHuman,
+	assertNotAgent,
 	type Logger,
 	notFound,
 	type RequestContext,
 } from "@rito/module-kit";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lte } from "drizzle-orm";
 import { files } from "../persistence/schema.ts";
 import type { FileStorage } from "../storage/storage.ts";
 import { newObjectKey } from "../storage/storage.ts";
 import { stripControl } from "./content.ts";
 import { detectFileType } from "./file-type.ts";
 import { assertLinks, type DocumentsDeps } from "./links.ts";
-import { withPrivateErrors } from "./private-errors.ts";
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** Tempo para se arrepender de uma exclusão. */
+const KEEP_DELETED_MS = 30 * 24 * 60 * 60 * 1000;
+const PURGE_BATCH = 200;
 
 export interface FileView {
 	id: string;
@@ -46,10 +49,12 @@ export function createFileService(input: {
 	/** `null` quando nem S3 nem pasta local foram configurados. */
 	storage: FileStorage | null;
 	maxFileBytes?: number;
+	now?: () => Date;
 }) {
 	const { deps, logger } = input;
+	const now = input.now ?? (() => new Date());
 	const maxFileBytes = input.maxFileBytes ?? MAX_FILE_BYTES;
-	const run = withPrivateErrors(input.db);
+	const { run } = input.db;
 
 	const tooLarge = () =>
 		new AppError(
@@ -228,14 +233,14 @@ export function createFileService(input: {
 			};
 		},
 
-		/** Some da tela, mas os bytes continuam guardados. */
+		/** Some da tela na hora; os bytes ficam mais 30 dias, até `purgeDeleted`. */
 		async remove(ctx: RequestContext, id: string) {
 			assertHuman(ctx, "file.delete");
 			const { userId } = ctx.actor;
 			await run(ctx, async ({ tx, audit }) => {
 				const rows = await tx
 					.update(files)
-					.set({ deletedAt: new Date(), deletedByUserId: userId })
+					.set({ deletedAt: now(), deletedByUserId: userId })
 					.where(isActive(id))
 					.returning({ id: files.id });
 				if (rows.length === 0) throw notFound("Arquivo");
@@ -246,6 +251,67 @@ export function createFileService(input: {
 					summary: "Arquivo excluído.",
 				});
 			});
+		},
+
+		/**
+		 * Apaga os bytes do que foi excluído há mais de 30 dias. O registro fica, marcado com `purgedAt`. Se
+		 * cair no meio, a próxima vez apaga de novo sem efeito e só então marca.
+		 */
+		async purgeDeleted(ctx: RequestContext): Promise<void> {
+			assertNotAgent(ctx, "file.purge");
+			const { storage } = input;
+			if (!storage) {
+				logger.warn("deleted files not purged: no storage configured");
+				return;
+			}
+			const before = new Date(now().getTime() - KEEP_DELETED_MS);
+			let failed = 0;
+			let last: string | undefined;
+			while (true) {
+				const batch = await run(ctx, ({ tx }) =>
+					tx
+						.select({ id: files.id, storageKey: files.storageKey })
+						.from(files)
+						.where(
+							and(
+								isNull(files.purgedAt),
+								lte(files.deletedAt, before),
+								last ? gt(files.id, last) : undefined,
+							),
+						)
+						.orderBy(asc(files.id))
+						.limit(PURGE_BATCH),
+				);
+				for (const { id, storageKey } of batch) {
+					last = id;
+					try {
+						await storage.delete(storageKey);
+					} catch (error) {
+						failed += 1;
+						logger.error({ err: error, fileId: id }, "file purge failed");
+						continue;
+					}
+					await run(ctx, async ({ tx, audit }) => {
+						const marked = await tx
+							.update(files)
+							.set({ purgedAt: now() })
+							.where(and(eq(files.id, id), isNull(files.purgedAt)))
+							.returning({ id: files.id });
+						if (marked.length === 0) return;
+						await audit({
+							action: "file.purged",
+							entityType: "file",
+							entityId: id,
+							summary:
+								"Conteúdo de arquivo excluído há mais de 30 dias foi apagado.",
+						});
+					});
+				}
+				if (batch.length < PURGE_BATCH) break;
+			}
+			if (failed > 0) {
+				throw new Error(`${failed} arquivo(s) excluído(s) não foram apagados.`);
+			}
 		},
 	};
 }

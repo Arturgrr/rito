@@ -10,7 +10,7 @@ import { and, count, desc, eq, gte, isNull, lte } from "drizzle-orm";
 import { expenses } from "../persistence/schema.ts";
 import { formatCents } from "./money.ts";
 import { assertPastOrToday, formatDate } from "./months.ts";
-import type { Shared } from "./shared.ts";
+import { assertFinanceAccess, type Shared } from "./shared.ts";
 
 type Expense = typeof expenses.$inferSelect;
 
@@ -62,6 +62,7 @@ export function createExpenses(shared: Shared) {
 			},
 		) {
 			assertNotAgent(ctx, "expense.list");
+			assertFinanceAccess(ctx);
 			const { page, pageSize } = filter;
 			const where = and(
 				filter.from ? gte(expenses.spentOn, filter.from) : undefined,
@@ -91,6 +92,7 @@ export function createExpenses(shared: Shared) {
 
 		async register(ctx: RequestContext, data: NewExpense) {
 			assertHuman(ctx, "expense.register");
+			assertFinanceAccess(ctx);
 			assertPastOrToday(data.spentOn, shared.today());
 			if (data.reimbursable && !data.clientId) {
 				throw new AppError(
@@ -119,6 +121,7 @@ export function createExpenses(shared: Shared) {
 		/** Despesa errada é cancelada e lançada de novo; nada some do histórico. */
 		async cancel(ctx: RequestContext, id: string, reason: string) {
 			assertHuman(ctx, "expense.cancel");
+			assertFinanceAccess(ctx);
 			const cancelled = await db.run(ctx, async ({ tx, audit }) => {
 				const [row] = await tx
 					.update(expenses)

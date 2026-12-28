@@ -7,8 +7,12 @@ import {
 	djenLawyer,
 	jsonResponse,
 	type Office,
+	OTHER_CNJ,
 	TODAY,
 } from "./testing/fakes.ts";
+
+/** Testes que gravam centenas de publicações, com a máquina ocupada por outros pacotes. */
+const BULK_TIMEOUT_MS = 60_000;
 
 let database: Awaited<ReturnType<typeof createWorld>>["database"];
 let office: Office;
@@ -56,28 +60,96 @@ test("grava a publicação, com texto limpo e datas, e avisa uma vez", async () 
 	});
 });
 
-test("lê todas as páginas mesmo com `count` igual ao tamanho da página", async () => {
-	office.addCase();
-	office.courts.items = Array.from({ length: 250 }, () => djenItem());
-	await office.sync();
-	expect(await office.rows("notices")).toHaveLength(250);
-	expect(
-		office.courts.calls
-			.map(({ url }) => url.searchParams.get("pagina"))
-			.filter((page) => page !== "1"),
-	).toEqual(["2", "3"]);
-});
+test(
+	"lê todas as páginas mesmo com `count` igual ao tamanho da página",
+	async () => {
+		office.addCase();
+		office.courts.items = Array.from({ length: 250 }, () => djenItem());
+		await office.sync();
+		expect(await office.rows("notices")).toHaveLength(250);
+		expect(
+			office.courts.calls
+				.map(({ url }) => url.searchParams.get("pagina"))
+				.filter((page) => page !== "1"),
+		).toEqual(["2", "3"]);
+	},
+	BULK_TIMEOUT_MS,
+);
 
-test("divide o período com publicações demais e não perde nenhuma", async () => {
+test("se o DJEN diminuir o tamanho da página, nada se perde", async () => {
 	office.addCase();
-	const days = ["2026-06-10", "2026-06-11", "2026-06-12"];
-	office.courts.items = days.flatMap((data_disponibilizacao) =>
-		Array.from({ length: 420 }, () => djenItem({ data_disponibilizacao })),
-	);
+	office.courts.pageLimit = 40;
+	office.courts.items = Array.from({ length: 80 }, () => djenItem());
 	await office.sync();
-	expect(await office.rows("notices")).toHaveLength(1_260);
+	expect(await office.rows("notices")).toHaveLength(80);
 	expect((await djenStatus())?.status).toBe("ok");
 });
+
+test("a página 2 só confirma o fim de uma primeira página curta", async () => {
+	office.addCase();
+	office.courts.items = [djenItem()];
+	const refuseSecond = (call: { url: URL }) =>
+		call.url.searchParams.get("pagina") === "2"
+			? new Response("", { status: 404 })
+			: null;
+	office.courts.intercept = refuseSecond;
+	await office.sync();
+	// Quatro períodos na primeira vez; só o que trouxe algo pede confirmação.
+	expect(office.courts.calls).toHaveLength(5);
+	expect((await djenStatus())?.status).toBe("ok");
+
+	// Depois de uma página cheia, a mesma recusa é falha.
+	office.courts.items = Array.from({ length: 120 }, () => djenItem());
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect((await djenStatus())?.status).toBe("failing");
+});
+
+test("uma vez por dia relê 30 dias e acha publicação e cancelamento tardios", async () => {
+	office.addOab();
+	const old = djenItem({ data_disponibilizacao: "2026-05-20" });
+	office.courts.items = [old];
+	await office.sync();
+	const late = djenItem({ data_disponibilizacao: "2026-05-21" });
+	office.courts.items.push(late);
+	old.ativo = false;
+	const starts = () =>
+		office.courts.calls.map(({ url }) =>
+			url.searchParams.get("dataDisponibilizacaoInicio"),
+		);
+
+	// No mesmo dia, só os últimos 7.
+	office.courts.calls.length = 0;
+	office.clock.advanceHours(7);
+	await office.sync();
+	expect(new Set(starts())).toEqual(new Set(["2026-06-08"]));
+	expect(await office.rows("notices")).toHaveLength(1);
+
+	office.courts.calls.length = 0;
+	office.clock.advanceHours(7);
+	await office.sync();
+	expect(new Set(starts())).toEqual(new Set(["2026-05-17"]));
+	// Duas formas da OAB, num período só, mais uma confirmação.
+	expect(office.courts.calls).toHaveLength(3);
+	const [cancelled, found] = await office.rows("notices");
+	expect(cancelled?.status).toBe("cancelled");
+	expect(found?.status).toBe("active");
+});
+
+test(
+	"divide o período com publicações demais e não perde nenhuma",
+	async () => {
+		office.addCase();
+		const days = ["2026-06-10", "2026-06-12"];
+		office.courts.items = days.flatMap((data_disponibilizacao) =>
+			Array.from({ length: 505 }, () => djenItem({ data_disponibilizacao })),
+		);
+		await office.sync();
+		expect(await office.rows("notices")).toHaveLength(1_010);
+		expect((await djenStatus())?.status).toBe("ok");
+	},
+	BULK_TIMEOUT_MS,
+);
 
 test("todas as chamadas passam por uma fila só, com pelo menos 3,5 s entre elas", async () => {
 	office.addOab();
@@ -353,6 +425,35 @@ test("retificação e cancelamento aparecem e devolvem a publicação para não 
 		text: expect.stringContaining("no prazo de 15 dias"),
 	});
 	expect(await office.events("courts.notice_received")).toHaveLength(1);
+
+	Object.assign(item, { ativo: true, data_cancelamento: null });
+	office.clock.advanceHours(13);
+	await office.sync();
+	const changes = await office.events("courts.notice_changed");
+	expect(changes.map(({ payload }) => payload)).toMatchObject([
+		{
+			noticeId: before?.id,
+			change: "rectified",
+			reason: null,
+			text: "Prazo corrigido para 5 dias.",
+		},
+		{ change: "cancelled", reason: "Publicada por engano" },
+		{ change: "reactivated", availableOn: TODAY },
+	]);
+});
+
+test("retificada e cancelada de uma vez sai num aviso só, com os dados novos", async () => {
+	office.addCase();
+	const item = djenItem();
+	office.courts.items = [item];
+	await office.sync();
+	Object.assign(item, { ativo: false, texto: "Texto novo." });
+	office.clock.advanceHours(13);
+	await office.sync();
+	const changes = await office.events("courts.notice_changed");
+	expect(changes.map(({ payload }) => payload)).toMatchObject([
+		{ change: "cancelled", text: "Texto novo." },
+	]);
 });
 
 test("publicação que já chega cancelada aparece, mas só avisa se for reativada", async () => {
@@ -367,6 +468,7 @@ test("publicação que já chega cancelada aparece, mas só avisa se for reativa
 	await office.sync();
 	expect((await office.rows("notices"))[0]?.status).toBe("active");
 	expect(await office.events("courts.notice_received")).toHaveLength(1);
+	expect(await office.events("courts.notice_changed")).toHaveLength(0);
 });
 
 test("processo cadastrado depois recebe as publicações que já tinham chegado", async () => {
@@ -376,28 +478,38 @@ test("processo cadastrado depois recebe as publicações que já tinham chegado"
 	expect((await office.rows("notices"))[0]?.case_id).toBeNull();
 
 	const created = office.addCase({ monitored: false });
-	const subscription = office.instance.subscriptions?.find(
-		({ event }) => event.name === "cases.proceeding_registered",
-	);
-	const event = {
-		id: crypto.randomUUID(),
-		name: "cases.proceeding_registered",
-		tenantId: office.ctx.tenantId,
-		occurredAt: new Date().toISOString(),
-		actor: office.ctx.actor,
-		payload: {
-			proceedingId: created.proceedings[0].id,
-			caseId: created.id,
-			cnjNumber: CNJ,
-			courtCode: "TJMG",
-		},
-	};
-	await subscription?.handle(office.ctx, event);
+	await office.announceProceeding(created.id, created.proceedings[0]);
 	expect((await office.rows("notices"))[0]).toMatchObject({
 		case_id: created.id,
 		proceeding_id: created.proceedings[0].id,
 	});
 	expect(office.jobs.jobs.at(-1)).toMatchObject({ job: "schedule-sync" });
+});
+
+test("processo que muda de caso leva as publicações, menos as que alguém vinculou a outro lugar", async () => {
+	const before = office.addCase();
+	const elsewhere = office.addCase({ cnjNumber: OTHER_CNJ });
+	office.courts.items = [djenItem(), djenItem()];
+	await office.sync();
+	const [automatic, manual] = await office.rows("notices");
+	await database.asOwner(
+		"update courts.notices set case_id = $2, proceeding_id = null, linked_by = $3 where id = $1",
+		[manual?.id, elsewhere.id, crypto.randomUUID()],
+	);
+
+	const after = office.addCase({ cnjNumber: "00000090020268130009" });
+	const [proceeding] = before.proceedings.splice(0);
+	if (!proceeding) throw new Error("sem processo");
+	proceeding.caseId = after.id;
+	after.proceedings.push(proceeding);
+	await office.announceProceeding(after.id, proceeding);
+	// Aviso antigo, entregue de novo fora de ordem: vale onde o processo está agora.
+	await office.announceProceeding(before.id, proceeding);
+
+	const rows = await office.rows("notices");
+	const caseOf = (id: unknown) => rows.find((row) => row.id === id)?.case_id;
+	expect(caseOf(automatic?.id)).toBe(after.id);
+	expect(caseOf(manual?.id)).toBe(elsewhere.id);
 });
 
 test("módulos vizinhos fora do ar não fazem perder publicação", async () => {

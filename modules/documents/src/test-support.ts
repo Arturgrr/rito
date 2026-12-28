@@ -60,6 +60,7 @@ export function fakeDeps() {
 			listByClient: unused,
 			findProceedingByCnj: unused,
 			listMonitoredProceedings: unused,
+			markProceedingSealed: unused,
 			appendMovements: unused,
 		},
 		clients: {

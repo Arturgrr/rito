@@ -51,7 +51,12 @@ export async function buildApp(input: AppInput) {
 	});
 
 	await app.register(fastifyHelmet, { contentSecurityPolicy: false });
-	await app.register(fastifyRateLimit, { max: 600, timeWindow: "1 minute" });
+	await app.register(fastifyRateLimit, {
+		max: 600,
+		timeWindow: "1 minute",
+		// Quem desconecta antes da hora fica sem IP, e o padrão do plugin quebra.
+		keyGenerator: (request) => request.ip ?? "disconnected",
+	});
 	await app.register(fastifySwagger, {
 		openapi: {
 			openapi: "3.1.0",

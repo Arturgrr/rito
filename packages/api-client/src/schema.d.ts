@@ -362,11 +362,29 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Remove um processo cadastrado errado, se não tiver andamentos */
+        delete: operations["removeProceeding"];
         options?: never;
         head?: never;
         /** Altera um processo, o segredo de justiça ou o monitoramento */
         patch: operations["updateProceeding"];
+        trace?: never;
+    };
+    "/cases/proceedings/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Passa para outro caso um processo cadastrado no caso errado */
+        post: operations["moveProceeding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/cases/proceedings/{id}/movements": {
@@ -1315,7 +1333,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Registra um pagamento, inteiro ou parcial */
+        /**
+         * Registra um pagamento, inteiro ou parcial
+         * @description Repetir o envio com a mesma `idempotencyKey` devolve o pagamento original, sem registrar outro. A mesma chave com dados diferentes é recusada.
+         */
         post: operations["registerPayment"];
         delete?: never;
         options?: never;
@@ -3456,6 +3477,44 @@ export interface operations {
             };
         };
     };
+    removeProceeding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     updateProceeding: {
         parameters: {
             query?: never;
@@ -3474,6 +3533,68 @@ export interface operations {
                     /** @description Segredo de justiça */
                     sealed?: boolean;
                     monitored?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        caseId: string;
+                        /** @description 20 dígitos, sem pontuação */
+                        cnjNumber: string;
+                        courtCode: string;
+                        sealed: boolean;
+                        monitored: boolean;
+                        instance: ("first" | "second" | "superior") | null;
+                        proceedingClass: string | null;
+                        courtUnit: string | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    moveProceeding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    caseId: string;
                 };
             };
         };
@@ -8905,6 +9026,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Gere uma por formulário e mantenha ao reenviar
+                     */
+                    idempotencyKey: string;
                     /** @description Valor inteiro em centavos: R$ 10,50 é 1050 */
                     amountCents: number;
                     /** Format: date */
@@ -8924,27 +9050,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: uuid */
-                        agreementId: string;
-                        /** Format: uuid */
-                        clientId: string;
-                        caseId: string | null;
-                        description: string;
-                        number: number;
-                        amountCents: number;
-                        paidCents: number;
-                        /** @description Quanto falta receber */
-                        openCents: number;
-                        /** Format: date */
-                        dueOn: string;
-                        paidOn: string | null;
-                        /** @enum {string} */
-                        status: "open" | "overdue" | "paid" | "cancelled";
-                        cancelReason: string | null;
-                        clientName: string | null;
-                        caseTitle: string | null;
+                        payment: {
+                            /** Format: uuid */
+                            id: string;
+                            amountCents: number;
+                            /** Format: date */
+                            receivedOn: string;
+                            /** @enum {string} */
+                            method: "pix" | "transfer" | "boleto" | "card" | "cash" | "other";
+                            notes: string | null;
+                            reversedAt: string | null;
+                            reversalReason: string | null;
+                        };
+                        installment: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            agreementId: string;
+                            /** Format: uuid */
+                            clientId: string;
+                            caseId: string | null;
+                            description: string;
+                            number: number;
+                            amountCents: number;
+                            paidCents: number;
+                            /** @description Quanto falta receber */
+                            openCents: number;
+                            /** Format: date */
+                            dueOn: string;
+                            paidOn: string | null;
+                            /** @enum {string} */
+                            status: "open" | "overdue" | "paid" | "cancelled";
+                            cancelReason: string | null;
+                            clientName: string | null;
+                            caseTitle: string | null;
+                        };
                     };
                 };
             };

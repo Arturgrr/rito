@@ -239,7 +239,7 @@ test("agente recebe texto em partes, sem CPF, e aviso quando a consulta não est
 	const text = `CPF 111.222.333-44 e CNPJ 11.222.333/0001-44. ${"palavra ".repeat(3_000)}fim`;
 	const { id } = await register({ text });
 	const list = await listTool();
-	expect(list.notices[0]?.excerpt).toContain("[CPF oculto]");
+	expect(list.notices[0]?.excerpt).toContain("[CPF/CNPJ oculto]");
 	expect(list.freshness).toMatchObject({
 		reliable: false,
 		warning: expect.stringContaining("não afirme que não há novidade"),
@@ -262,4 +262,92 @@ test("agente recebe texto em partes, sem CPF, e aviso quando a consulta não est
 	expect((await app.inject(`/notices/${id}`)).json().text).toContain(
 		"111.222.333-44",
 	);
+});
+
+const secretItem = (overrides: Record<string, unknown> = {}) =>
+	djenItem({
+		texto: "AUTOR: Segredo de Justi&ccedil;a. Fica intimado.",
+		...overrides,
+	});
+const seenByAgent = () =>
+	office.instance.api.listUnhandledNotices(asAgent(office.ctx), 20);
+
+test("segredo indicado pelo tribunal fecha o processo, sem desfazer liberação posterior", async () => {
+	const created = office.addCase();
+	office.courts.items = [secretItem()];
+	await office.sync();
+	expect(office.sealedByCourt).toEqual([created.proceedings[0].id]);
+	expect(await seenByAgent()).toEqual([]);
+
+	// A pessoa liberou sabendo do segredo: nova publicação em segredo não cancela a decisão.
+	office.released.add(created.id);
+	office.courts.items.push(secretItem({ texto: "Segredo de Justiça. Outra." }));
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(office.sealedByCourt).toHaveLength(1);
+	expect(await seenByAgent()).toHaveLength(2);
+
+	// A pessoa tirou o segredo do processo e o tribunal indicou de novo: fecha outra vez.
+	created.proceedings[0].sealed = false;
+	office.courts.items.push(
+		secretItem({ texto: "Segredo de Justiça. Mais uma." }),
+	);
+	office.clock.advanceHours(13);
+	await office.sync();
+	expect(office.sealedByCourt).toHaveLength(2);
+	expect(await seenByAgent()).toEqual([]);
+});
+
+test("falha ao fechar não perde a publicação, que fica oculta até a rotina conseguir", async () => {
+	office.addCase();
+	office.courts.items = [secretItem()];
+	office.broken.sealing = true;
+	await office.sync();
+	expect(await office.rows("notices")).toHaveLength(1);
+	expect(await office.events("courts.notice_received")).toHaveLength(1);
+	expect(office.sealedByCourt).toEqual([]);
+	expect(await seenByAgent()).toEqual([]);
+	office.broken.sealing = false;
+	await office.runJob("schedule-sync");
+	await office.runJob("schedule-sync");
+	expect(office.sealedByCourt).toHaveLength(1);
+});
+
+test("vínculo posterior, automático ou por pessoa, também fecha o processo", async () => {
+	office.addOab();
+	office.courts.items = [secretItem()];
+	await office.sync();
+	const created = office.addCase({ monitored: false });
+	await office.announceProceeding(created.id, created.proceedings[0]);
+	expect(office.sealedByCourt).toEqual([created.proceedings[0].id]);
+
+	const chosen = office.addCase({ cnjNumber: OTHER_CNJ });
+	const { id } = await register({
+		cnjNumber: null,
+		text: "Segredo de justiça.",
+	});
+	const response = await app.inject({
+		method: "PUT",
+		url: `/notices/${id}/link`,
+		payload: { caseId: chosen.id, proceedingId: chosen.proceedings[0].id },
+	});
+	expect(response.statusCode).toBe(204);
+	expect(office.sealedByCourt[1]).toBe(chosen.proceedings[0].id);
+	expect(await seenByAgent()).toEqual([]);
+});
+
+test("cópia que só ela indica segredo fecha a publicação inteira", async () => {
+	office.addCase();
+	const act = { texto: "Intimação da sentença." };
+	office.courts.items = [
+		djenItem(act),
+		djenItem({
+			...act,
+			destinatarios: [{ comunicacao_id: 1, nome: "SIGILO", polo: "P" }],
+		}),
+	];
+	await office.sync();
+	await office.runJob("schedule-sync");
+	expect(await office.rows("notices")).toMatchObject([{ secret: true }]);
+	expect(office.sealedByCourt).toHaveLength(1);
 });

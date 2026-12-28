@@ -1,4 +1,8 @@
-import type { AppointmentSummary, SyncStatus } from "@rito/contracts";
+import type {
+	AppointmentSummary,
+	DeadlineSummary,
+	SyncStatus,
+} from "@rito/contracts";
 import { type CivilDate, daysBetween, today } from "@rito/module-kit";
 import type { Alert } from "./alerts.ts";
 import { paths } from "./links.ts";
@@ -63,14 +67,28 @@ export function deadlineStage(
 	return left <= 5 ? "5" : null;
 }
 
+export const deadlineBody = (
+	deadline: Pick<DeadlineSummary, "title" | "warnings">,
+) => [deadline.title, ...deadline.warnings].join("\n");
+
+export function deadlineToReview(deadline: DeadlineSummary): Alert {
+	const { id, dueOn } = deadline;
+	const text = `Prazo proposto para ${dateText(dueOn)} espera sua conferência`;
+	return {
+		category: "deadline",
+		dedupeKey: `deadline:${id}:${dueOn}:proposed`,
+		title: text,
+		body: deadlineBody(deadline),
+		outsideText: `${text}.`,
+		path: paths.deadline(id),
+		subject: { type: "deadline", id, state: dueOn },
+		needsRecheck: true,
+		expiresAt: endOfDay(dueOn),
+	};
+}
+
 export function deadlineReminder(
-	deadline: {
-		id: string;
-		title: string;
-		dueOn: CivilDate;
-		status: string;
-		warnings: readonly string[];
-	},
+	deadline: DeadlineSummary,
 	stage: DeadlineStage,
 ): Alert {
 	const verb =
@@ -84,7 +102,7 @@ export function deadlineReminder(
 		category: "deadline",
 		dedupeKey: `deadline:${deadline.id}:${deadline.dueOn}:${stage}`,
 		title: text,
-		body: [deadline.title, ...deadline.warnings].join("\n"),
+		body: deadlineBody(deadline),
 		outsideText: `${text}.`,
 		path: paths.deadline(deadline.id),
 		subject: { type: "deadline", id: deadline.id, state: deadline.dueOn },

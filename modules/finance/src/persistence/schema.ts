@@ -126,6 +126,7 @@ export const payments = financeSchema.table(
 		id: idColumn(),
 		tenantId: tenantIdColumn(),
 		installmentId: uuid("installment_id").notNull(),
+		idempotencyKey: uuid("idempotency_key").notNull(),
 		amountCents: cents("amount_cents").notNull(),
 		receivedOn: date("received_on").notNull(),
 		method: text("method", { enum: paymentMethods }).notNull(),
@@ -137,6 +138,7 @@ export const payments = financeSchema.table(
 		...timestamps(),
 	},
 	(table) => [
+		unique("payments_idempotency_uq").on(table.tenantId, table.idempotencyKey),
 		foreignKey({
 			name: "payments_installment_fk",
 			columns: [table.tenantId, table.installmentId],

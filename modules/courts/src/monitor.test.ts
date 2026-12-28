@@ -212,6 +212,28 @@ test("DataJud com partes sem resposta é falha, não processo inexistente", asyn
 	expect((await status("datajud"))?.status).toBe("failing");
 });
 
+test("nível de sigilo do DataJud fecha o processo antes dos andamentos, uma vez", async () => {
+	const { proceedings } = office.addCase();
+	office.courts.datajud = () =>
+		jsonResponse(datajudResponse([{ ...record, nivelSigilo: 1 }]));
+	office.broken.sealing = true;
+	await expect(office.sync()).rejects.toThrow("fechamento fora do ar");
+	expect(office.movements).toEqual([]);
+	expect((await status("datajud"))?.status).toBe("failing");
+
+	office.broken.sealing = false;
+	office.clock.advanceHours(1);
+	await office.sync();
+	expect(office.sealedByCourt).toEqual([proceedings[0].id]);
+	expect(office.movements).toHaveLength(3);
+
+	// Decisão posterior da pessoa não é desfeita pelo mesmo dado.
+	proceedings[0].sealed = false;
+	office.clock.advanceHours(25);
+	await office.sync();
+	expect(office.sealedByCourt).toHaveLength(1);
+});
+
 test("a chave do DataJud vai só no cabeçalho e não aparece na situação", async () => {
 	office.addCase();
 	office.courts.datajud = () => new Response("", { status: 401 });

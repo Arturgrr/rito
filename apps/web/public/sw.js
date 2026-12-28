@@ -45,7 +45,7 @@ self.addEventListener("fetch", (event) => {
 	);
 });
 
-/** Corpo esperado: `{ "title": string, "body"?: string, "path"?: "/prazos/...", "tag"?: string }`. */
+/** Corpo esperado: `{ "title": string, "body"?: string, "url"?: "https://.../prazos?id=...", "tag"?: string }`. */
 self.addEventListener("push", (event) => {
 	let message = {};
 	try {
@@ -59,7 +59,7 @@ self.addEventListener("push", (event) => {
 			icon: "/icon-192.png",
 			lang: "pt-BR",
 			tag: message.tag,
-			data: { path: message.path },
+			data: { url: message.url },
 		}),
 	);
 });
@@ -67,7 +67,7 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
 	event.notification.close();
 	const { origin } = self.location;
-	const target = new URL(event.notification.data?.path || "/hoje", origin);
+	const target = new URL(event.notification.data?.url || "/hoje", origin);
 	// Um aviso só abre tela do próprio Rito.
 	const url = target.origin === origin ? target.href : `${origin}/hoje`;
 	event.waitUntil(

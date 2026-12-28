@@ -61,6 +61,7 @@ const cases: CasesApi = {
 	listByClient: unused,
 	listMonitoredProceedings: unused,
 	appendMovements: unused,
+	markProceedingSealed: unused,
 };
 
 function addCase(
@@ -169,9 +170,10 @@ function noticePayload(overrides: Record<string, unknown> = {}) {
 }
 
 async function deliver(
-	handler: "propose-deadlines" | "link-proceeding",
+	handler: "propose-deadlines" | "link-proceeding" | "apply-notice-change",
 	payload: Record<string, unknown>,
-	id = randomUUID(),
+	id: string = randomUUID(),
+	occurredAt = new Date().toISOString(),
 ) {
 	const subscription = instance.subscriptions?.find(
 		(item) => item.handler === handler,
@@ -182,7 +184,7 @@ async function deliver(
 		id,
 		name: subscription.event.name,
 		tenantId: ctx.tenantId,
-		occurredAt: new Date().toISOString(),
+		occurredAt,
 		actor: system.actor,
 		payload,
 	});
@@ -204,12 +206,29 @@ function tool(name: string) {
 	return found;
 }
 
-async function eventNames() {
+async function ownEvents() {
 	const events = await database.pendingEvents("deadlines");
-	return events
-		.filter((event) => event.tenantId === ctx.tenantId)
-		.map((event) => event.name)
-		.filter((name) => name.startsWith("deadlines."));
+	return events.filter(
+		(event) =>
+			event.tenantId === ctx.tenantId && event.name.startsWith("deadlines."),
+	);
+}
+const eventNames = async () => (await ownEvents()).map((event) => event.name);
+
+/** O tribunal mexe na publicação. Sem outros dados, só o tipo da mudança é novo. */
+async function noticeChange(
+	payload: Record<string, unknown>,
+	change: "rectified" | "cancelled" | "reactivated",
+	overrides: Record<string, unknown> = {},
+	options: { id?: string; occurredAt?: string } = {},
+) {
+	await deliver(
+		"apply-notice-change",
+		{ reason: null, ...payload, ...overrides, change },
+		options.id,
+		options.occurredAt,
+	);
+	return (await deadlines.list(ctx, {}, PAGE)).items;
 }
 
 describe("ciclo de vida", () => {
@@ -260,6 +279,7 @@ describe("ciclo de vida", () => {
 			"deadlines.deadline_proposed",
 			"deadlines.deadline_confirmed",
 			"deadlines.deadline_completed",
+			"deadlines.deadline_changed",
 		]);
 	});
 
@@ -435,7 +455,334 @@ describe("publicações", () => {
 	});
 });
 
+describe("o tribunal muda a publicação", () => {
+	const fiveDays = {
+		text: "Apresentar contestação no prazo de 5 (cinco) dias úteis.",
+	};
+	const ALTERED =
+		"O tribunal alterou a publicação que originou este prazo. Confira.";
+	const CANCELLED =
+		"O tribunal cancelou a publicação que originou este prazo. Confira.";
+
+	test("retificada: a proposta é refeita e o histórico guarda a data antiga", async () => {
+		const { payload, first } = await received();
+		const items = await noticeChange(payload, "rectified", fiveDays);
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({
+			id: first.id,
+			status: "proposed",
+			dueOn: "2027-03-09",
+			computedDueOn: "2027-03-23",
+		});
+		expect(items[0]?.warnings.join(" ")).toContain(ALTERED);
+		expect(items[0]?.warnings[0]).toContain("de 23/03/2027 para 09/03/2027");
+		const { history } = await deadlines.get(ctx, first.id);
+		expect(history[0]).toMatchObject({
+			action: "notice_rectified",
+			actorKind: "system",
+			changes: { dueOn: { from: "2027-03-23", to: "2027-03-09" } },
+		});
+		expect((await ownEvents()).at(-1)).toMatchObject({
+			name: "deadlines.deadline_changed",
+			payload: {
+				deadlineId: first.id,
+				status: "proposed",
+				dueOn: "2027-03-09",
+				previousDueOn: "2027-03-23",
+			},
+		});
+	});
+
+	test("retificada: prazo confirmado fica igual, com aviso, e a data nova vira proposta ligada", async () => {
+		const { payload, first } = await received();
+		const open = await deadlines.confirm(ctx, first.id, {
+			version: first.version,
+			dueOn: first.dueOn,
+		});
+		await noticeChange(payload, "rectified", fiveDays);
+		const kept = await deadlines.get(ctx, open.id);
+		expect(kept).toMatchObject({
+			status: "open",
+			title: open.title,
+			dueOn: "2027-03-23",
+		});
+		expect(kept.warnings).toContain(ALTERED);
+		expect(kept.related).toMatchObject([
+			{ status: "proposed", dueOn: "2027-03-09" },
+		]);
+		// Quem estava com a tela antiga precisa ver o aviso antes de cumprir.
+		await expect(
+			deadlines.complete(ctx, open.id, { version: open.version }),
+		).rejects.toMatchObject({ code: "conflict" });
+		expect((await ownEvents()).at(-1)?.name).toBe(
+			"deadlines.deadline_proposed",
+		);
+	});
+
+	test("retificada com a mesma data: só avisa, sem proposta repetida", async () => {
+		const { payload, first } = await received();
+		await deadlines.confirm(ctx, first.id, {
+			version: first.version,
+			// A pessoa preferiu uma folga; a calculada continua conhecida.
+			dueOn: "2027-03-19",
+		});
+		const items = await noticeChange(payload, "rectified", {
+			court: "2ª Vara Cível",
+		});
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({ status: "open", dueOn: "2027-03-19" });
+		expect(items[0]?.warnings).toContain(ALTERED);
+	});
+
+	test("retificada: cumprido e dispensado não mudam em nada", async () => {
+		for (const close of ["done", "dismissed"] as const) {
+			const { payload, first } = await received();
+			const { version } = await deadlines.confirm(ctx, first.id, {
+				version: first.version,
+				dueOn: first.dueOn,
+			});
+			if (close === "done") {
+				await deadlines.complete(ctx, first.id, { version });
+			} else {
+				await deadlines.dismiss(ctx, first.id, {
+					version,
+					reason: "É da outra parte",
+				});
+			}
+			const before = await deadlines.get(ctx, first.id);
+			await noticeChange(payload, "rectified");
+			expect(await deadlines.get(ctx, first.id)).toEqual(before);
+
+			await noticeChange(payload, "rectified", fiveDays);
+			const { related, ...after } = await deadlines.get(ctx, first.id);
+			expect({ ...after, related: [] }).toEqual(before);
+			expect(related).toMatchObject([
+				{ status: "proposed", dueOn: "2027-03-09" },
+			]);
+		}
+	});
+
+	test("proposta que uma pessoa editou não é sobrescrita", async () => {
+		const { payload, first } = await received();
+		await deadlines.edit(ctx, first.id, {
+			version: first.version,
+			dueOn: "2027-03-15",
+		});
+		const items = await noticeChange(payload, "rectified", fiveDays);
+		expect(items.map((item) => item.dueOn)).toEqual([
+			"2027-03-09",
+			"2027-03-15",
+		]);
+	});
+
+	test("prazo que saiu do texto novo continua na lista, com aviso", async () => {
+		const { payload } = await received({
+			text: "Pagar em 15 dias úteis. Depois, indicar provas em 5 dias úteis.",
+		});
+		const items = await noticeChange(payload, "rectified", {
+			text: "Pagar em 15 dias úteis.",
+		});
+		expect(items).toHaveLength(2);
+		expect(items[0]).toMatchObject({ dueOn: "2027-03-09" });
+		expect(items[0]?.warnings[0]).toContain("não traz mais este prazo");
+	});
+
+	test("cancelada: nada some, os pendentes ganham aviso e os encerrados ficam iguais", async () => {
+		const proposed = await received();
+		const confirmed = await received();
+		await deadlines.confirm(ctx, confirmed.first.id, {
+			version: 1,
+			dueOn: confirmed.first.dueOn,
+		});
+		const dismissed = await received();
+		await deadlines.dismiss(ctx, dismissed.first.id, {
+			version: 1,
+			reason: "É da outra parte",
+		});
+		const closed = await deadlines.get(ctx, dismissed.first.id);
+		for (const { payload } of [proposed, confirmed, dismissed]) {
+			await noticeChange(payload, "cancelled", { reason: "Erro material" });
+		}
+		for (const [item, status] of [
+			[proposed, "proposed"],
+			[confirmed, "open"],
+		] as const) {
+			const after = await deadlines.get(ctx, item.first.id);
+			expect(after).toMatchObject({ status, dueOn: "2027-03-23" });
+			expect(after.warnings[0]).toContain(CANCELLED);
+			expect(after.warnings[0]).toContain("Erro material");
+			expect(after.history[0]?.action).toBe("notice_cancelled");
+		}
+		expect(await deadlines.get(ctx, dismissed.first.id)).toEqual(closed);
+	});
+
+	test("retificar não apaga o aviso de cancelamento; reativar apaga", async () => {
+		const { payload } = await received();
+		await noticeChange(payload, "cancelled");
+		const [rectified] = await noticeChange(payload, "rectified", fiveDays);
+		expect(rectified?.warnings).toContain(CANCELLED);
+		const [active] = await noticeChange(payload, "reactivated", fiveDays);
+		expect(active?.warnings).not.toContain(CANCELLED);
+		expect(active?.warnings.join(" ")).toContain("O tribunal reativou");
+	});
+
+	test("reativada depois de dispensada volta como proposta", async () => {
+		const { payload, first } = await received();
+		await noticeChange(payload, "cancelled");
+		await deadlines.dismiss(ctx, first.id, {
+			version: 2,
+			reason: "Publicação cancelada",
+		});
+		await noticeChange(payload, "reactivated");
+		const { items } = await deadlines.list(ctx, { status: ["proposed"] }, PAGE);
+		expect(items).toMatchObject([{ dueOn: "2027-03-23" }]);
+		expect((await deadlines.get(ctx, first.id)).status).toBe("dismissed");
+	});
+
+	test("evento repetido ou atrasado não muda nada", async () => {
+		const { payload, first } = await received();
+		const id = randomUUID();
+		const occurredAt = "2027-03-05T12:00:00.000Z";
+		const options = { id, occurredAt };
+		await Promise.all([
+			noticeChange(payload, "rectified", fiveDays, options),
+			noticeChange(payload, "rectified", fiveDays, options),
+		]);
+		const after = await deadlines.get(ctx, first.id);
+		expect(after).toMatchObject({ version: 2, dueOn: "2027-03-09" });
+		await noticeChange(
+			payload,
+			"rectified",
+			{ text: "Contestar em 30 dias úteis." },
+			{ occurredAt: "2027-03-04T12:00:00.000Z" },
+		);
+		expect(await deadlines.get(ctx, first.id)).toEqual(after);
+	});
+
+	test("cancelamento que chega antes da publicação cria a proposta já com aviso", async () => {
+		const payload = noticePayload();
+		await noticeChange(payload, "cancelled");
+		await deliver("propose-deadlines", payload);
+		const { items } = await deadlines.list(ctx, {}, PAGE);
+		expect(items).toHaveLength(1);
+		expect(items[0]?.warnings[0]).toContain(CANCELLED);
+	});
+});
+
+describe("processo que muda de caso", () => {
+	const register = (cnjNumber: string, caseId: string) =>
+		deliver("link-proceeding", {
+			proceedingId: randomUUID(),
+			caseId,
+			cnjNumber,
+			courtCode: "TJMG",
+		});
+
+	test("os prazos e as tarefas deles acompanham", async () => {
+		const cnjNumber = "50000000520278130024";
+		const oldCase = addCase({ cnjNumber });
+		const { first } = await received({ cnjNumber });
+		const task = await tasks.add(ctx, {
+			title: "Separar provas",
+			notes: null,
+			dueOn: null,
+			caseId: null,
+			deadlineId: first.id,
+		});
+		expect(task.caseId).toBe(oldCase);
+		known.delete(oldCase);
+		const newCase = addCase({ cnjNumber, sealed: true });
+		await register(cnjNumber, newCase);
+
+		expect(await deadlines.get(ctx, first.id)).toMatchObject({
+			caseId: newCase,
+			dueOn: first.dueOn,
+		});
+		expect((await tasks.list(ctx, {}, PAGE)).items[0]?.caseId).toBe(newCase);
+		expect((await deadlines.list(asAgent(ctx), {}, PAGE)).total).toBe(0);
+		expect((await ownEvents()).at(-1)).toMatchObject({
+			name: "deadlines.deadline_changed",
+			payload: { caseId: newCase, previousDueOn: first.dueOn },
+		});
+
+		// Evento antigo entregue de novo: vale o caso de agora.
+		await register(cnjNumber, oldCase);
+		expect((await deadlines.get(ctx, first.id)).caseId).toBe(newCase);
+	});
+
+	test("o prazo que uma pessoa ligou a outro caso fica onde está", async () => {
+		const cnjNumber = "50000000620278130024";
+		const { first } = await received({ cnjNumber });
+		const chosen = addCase();
+		await deadlines.edit(ctx, first.id, {
+			version: first.version,
+			caseId: chosen,
+		});
+		await register(cnjNumber, addCase({ cnjNumber }));
+		expect((await deadlines.get(ctx, first.id)).caseId).toBe(chosen);
+	});
+});
+
+test("alterar, dispensar e reabrir avisam os outros módulos", async () => {
+	const created = await deadlines.create(ctx, manual);
+	const noted = await deadlines.edit(ctx, created.id, {
+		version: created.version,
+		notes: "Só uma anotação",
+	});
+	const moved = await deadlines.edit(ctx, created.id, {
+		version: noted.version,
+		dueOn: "2030-05-08",
+	});
+	const dismissed = await deadlines.dismiss(ctx, created.id, {
+		version: moved.version,
+		reason: "Acordo homologado",
+	});
+	await deadlines.reopen(ctx, created.id, { version: dismissed.version });
+	const events = await ownEvents();
+	expect(events[0]?.name).toBe("deadlines.deadline_confirmed");
+	// A anotação não gera evento.
+	expect(events.slice(1)).toMatchObject([
+		{ payload: { status: "open", previousDueOn: "2030-05-10" } },
+		{ payload: { status: "dismissed", dueOn: "2030-05-08" } },
+		{ payload: { status: "open", previousDueOn: "2030-05-08" } },
+	]);
+	for (const event of events.slice(1)) {
+		expect(event.name).toBe("deadlines.deadline_changed");
+	}
+});
+
 describe("agente de IA", () => {
+	test("CPF e CNPJ não aparecem para o agente", async () => {
+		const cpf = "000.000.001-91";
+		const { first } = await received({
+			caseId: addCase(),
+			text: `Fulano, CPF ${cpf}, deve contestar em 15 (quinze) dias úteis.`,
+		});
+		await tasks.add(ctx, {
+			title: `Procurar CPF ${cpf}`,
+			notes: cpf,
+			dueOn: null,
+			caseId: null,
+			deadlineId: null,
+		});
+		await deadlines.edit(ctx, first.id, {
+			version: first.version,
+			title: `Contestação de ${cpf}`,
+			notes: cpf,
+		});
+		const agent = asAgent(ctx);
+		const seen = JSON.stringify([
+			await tool("get_deadline").run(agent, { id: first.id }),
+			await tool("list_deadlines").run(agent, {}),
+			await instance.api.listPending(agent, { until: "2099-01-01" }),
+			await deadlines.get(agent, first.id),
+			await tasks.list(agent, {}, PAGE),
+		]);
+		expect(seen).toContain("[CPF/CNPJ oculto]");
+		expect(seen).not.toContain(cpf);
+		expect((await deadlines.get(ctx, first.id)).excerpt).toContain(cpf);
+	});
+
 	test("cada ação crítica é recusada", async () => {
 		const agent = asAgent(ctx);
 		const proposed = (await received()).first;
@@ -711,6 +1058,19 @@ describe("feriados do escritório", () => {
 		const after = await deadlines.get(ctx, deadline.id);
 		expect(after.dueOn).toBe("2027-03-29");
 		expect(after.warnings.join(" ")).toContain("vence em 23/03/2027");
+	});
+
+	test("o contrato aceita cidade e recesso", async () => {
+		await closures.create(ctx, { ...closure, locality: "Contagem" });
+		const dueOn = async (extra: object) =>
+			(await instance.api.compute(ctx, { ...calculation, ...extra })).dueOn;
+		expect(await dueOn({})).toBe("2027-03-23");
+		expect(await dueOn({ locality: "contagem" })).toBe("2027-03-29");
+		const december = { availableOn: "2026-12-16", days: 5 };
+		// Publicação 17/12: conta 18, 21, 22, 23 e 24/12; ou 18/12 e de 21 a 26/01.
+		expect(await dueOn({ ...december, recess: "suspends" })).toBe("2027-01-26");
+		const running = await dueOn({ ...december, recess: "runs" });
+		expect(running < "2027-01-01").toBe(true);
 	});
 
 	test("quem não é dono nem administrador não cadastra", async () => {

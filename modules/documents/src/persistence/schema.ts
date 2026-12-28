@@ -213,6 +213,8 @@ export const files = documentsSchema.table(
 		uploadedByUserId: uuid("uploaded_by_user_id").notNull(),
 		deletedAt: instant("deleted_at"),
 		deletedByUserId: uuid("deleted_by_user_id"),
+		/** Os bytes já foram apagados do armazenamento. */
+		purgedAt: instant("purged_at"),
 		...timestamps(),
 	},
 	(table) => [

@@ -74,6 +74,16 @@ export const noticeChanged = defineEvent(
 	}),
 );
 
+/** Publicação ligada a um caso, trocada de caso ou desligada (`caseId` nulo). */
+export const noticeLinked = defineEvent(
+	"courts.notice_linked",
+	z.object({
+		noticeId: z.uuid(),
+		caseId: z.uuid().nullable(),
+		proceedingId: z.uuid().nullable(),
+	}),
+);
+
 export const syncFailing = defineEvent(
 	"courts.sync_failing",
 	z.object({

@@ -13,7 +13,7 @@ import {
 } from "@aws-sdk/client-s3";
 import type { ModuleDb } from "@rito/db";
 import type { TestDatabase } from "@rito/db/testing";
-import { type RequestContext, sleep } from "@rito/module-kit";
+import { type RequestContext, sleep, systemContext } from "@rito/module-kit";
 import {
 	asAgent,
 	createModuleTestApp,
@@ -61,7 +61,12 @@ beforeEach(async () => {
 afterEach(() => rm(directory, { recursive: true, force: true }));
 
 const build = (
-	options: { db?: ModuleDb; storage?: FileStorage; maxFileBytes?: number } = {},
+	options: {
+		db?: ModuleDb;
+		storage?: FileStorage | null;
+		maxFileBytes?: number;
+		now?: () => Date;
+	} = {},
 ) =>
 	createFileService({
 		db: database.forModule("documents"),
@@ -105,6 +110,73 @@ test("guarda, lista, baixa e exclui um arquivo, só dentro do escritório", asyn
 	await expect(service.download(ctx, file.id)).rejects.toMatchObject(notFound);
 	expect((await service.list(ctx, { page: 1, pageSize: 10 })).total).toBe(0);
 	expect(await stored()).toHaveLength(1);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+const purgeState = () =>
+	database.asOwner(
+		"select id, purged_at is not null as purged from documents.files where tenant_id = $1 order by created_at",
+		[ctx.tenantId],
+	);
+
+test("arquivo excluído há mais de 30 dias perde os bytes e fica marcado; o resto fica", async () => {
+	let now = new Date();
+	const service = build({ now: () => now });
+	const old = await service.upload(ctx, input("antigo.pdf", PDF));
+	const recent = await service.upload(ctx, input("recente.pdf", PDF));
+	const active = await service.upload(ctx, input("em-uso.pdf", PDF));
+	await service.remove(ctx, old.id);
+	now = new Date(now.getTime() + 29 * DAY);
+	await service.remove(ctx, recent.id);
+	const system = systemContext(ctx.tenantId, "purge-deleted-files");
+	await service.purgeDeleted(system);
+	expect(await stored()).toHaveLength(3);
+
+	now = new Date(now.getTime() + DAY);
+	await service.purgeDeleted(systemContext(crypto.randomUUID(), "outro"));
+	expect(await stored()).toHaveLength(3);
+	await service.purgeDeleted(system);
+	await service.purgeDeleted(system);
+	expect(await stored()).toHaveLength(2);
+	expect(await purgeState()).toEqual([
+		{ id: old.id, purged: true },
+		{ id: recent.id, purged: false },
+		{ id: active.id, purged: false },
+	]);
+	const { content } = await service.download(ctx, active.id);
+	expect(await buffer(content)).toEqual(PDF);
+	await expect(service.purgeDeleted(asAgent(ctx))).rejects.toMatchObject({
+		code: "human_required",
+	});
+});
+
+test("falha ao apagar um arquivo não impede os outros, aparece como erro e é tentada de novo", async () => {
+	let now = new Date();
+	const local = createLocalStorage(directory);
+	let failures = 1;
+	const service = build({
+		now: () => now,
+		storage: {
+			...local,
+			async delete(key) {
+				if (failures-- > 0) throw new Error("armazenamento fora");
+				await local.delete(key);
+			},
+		},
+	});
+	for (const name of ["a.pdf", "b.pdf"]) {
+		const file = await service.upload(ctx, input(name, PDF));
+		await service.remove(ctx, file.id);
+	}
+	now = new Date(now.getTime() + 31 * DAY);
+	const system = systemContext(ctx.tenantId, "purge-deleted-files");
+	await expect(service.purgeDeleted(system)).rejects.toThrow(/1 arquivo/);
+	expect(await stored()).toHaveLength(1);
+	await build({ now: () => now, storage: null }).purgeDeleted(system);
+	expect((await purgeState()).filter((row) => row.purged)).toHaveLength(1);
+	await service.purgeDeleted(system);
+	expect(await stored()).toHaveLength(0);
+	expect((await purgeState()).every((row) => row.purged)).toBe(true);
 });
 
 test("agente de IA não lista, envia, baixa nem exclui arquivo", async () => {
@@ -305,6 +377,9 @@ test("rotas: envio em formulário e download que nunca abre no navegador", async
 	});
 	expect(wrong.statusCode).toBe(400);
 	expect(await instance.health?.()).toEqual({ status: "ok" });
+	expect(instance.jobs).toMatchObject([
+		{ name: "purge-deleted-files", cron: expect.any(String) },
+	]);
 	await app.close();
 });
 

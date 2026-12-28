@@ -28,6 +28,7 @@ import {
 	deadlineVisibility,
 	isMaskedForAgent,
 	taskVisibility,
+	textFor,
 } from "./visibility.ts";
 
 type TaskRow = typeof tasks.$inferSelect;
@@ -65,16 +66,17 @@ export function createTaskService(input: {
 			ctx,
 			rows.map((row) => row.caseId),
 		);
+		const show = textFor(ctx);
 		return rows.map((row) => ({
 			id: row.id,
-			title: row.title,
-			notes: row.notes,
+			title: show(row.title),
+			notes: show(row.notes),
 			status: row.status,
 			dueOn: row.dueOn,
 			overdue:
 				row.status === "open" && row.dueOn !== null && row.dueOn < today(),
 			caseId: row.caseId,
-			caseTitle: row.caseId ? (titles.get(row.caseId) ?? null) : null,
+			caseTitle: row.caseId ? show(titles.get(row.caseId) ?? null) : null,
 			deadlineId: row.deadlineId,
 			createdByKind: row.createdByKind,
 			createdByUserId: row.createdByUserId,

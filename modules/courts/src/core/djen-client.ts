@@ -236,6 +236,7 @@ export function createDjenClient(input: { fetch: typeof fetch; clock: Clock }) {
 			throw new SourceError(
 				`O DJEN respondeu com erro (HTTP ${response.status}).`,
 				response.status >= 500,
+				{ httpStatus: response.status },
 			);
 		}
 		return readPage(body);

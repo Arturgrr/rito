@@ -64,6 +64,7 @@ const cases: CasesApi = {
 	listByClient: unused,
 	findProceedingByCnj: unused,
 	listMonitoredProceedings: unused,
+	markProceedingSealed: unused,
 	appendMovements: unused,
 };
 
@@ -92,6 +93,7 @@ let app: Awaited<ReturnType<typeof createModuleTestApp>>;
 let ctx: RequestContext;
 let clientId: string;
 let now: Date;
+const routes: string[] = [];
 
 beforeAll(async () => {
 	database = await createTestDatabase([
@@ -110,7 +112,15 @@ beforeAll(async () => {
 		now: () => now,
 	});
 	app = await createModuleTestApp(
-		{ api: service.installments.api, routes: financeRoutes(service) },
+		{
+			api: service.installments.api,
+			routes: async (instance, options) => {
+				instance.addHook("onRoute", ({ method, url }) => {
+					if (method !== "HEAD") routes.push(`${method} ${url}`);
+				});
+				await financeRoutes(service)(instance, options);
+			},
+		},
 		() => ctx,
 	);
 });
@@ -157,8 +167,10 @@ const pay = (
 	installmentId: string,
 	amountCents: number,
 	receivedOn = "2026-03-15",
+	idempotencyKey: string = randomUUID(),
 ) =>
 	call("POST", `/installments/${installmentId}/payments`, {
+		idempotencyKey,
 		amountCents,
 		receivedOn,
 		method: "pix",
@@ -250,10 +262,13 @@ test("pagamento parcial, quitação e estorno mantêm o saldo exato", async () =
 	expect(partial).toMatchObject({
 		status: 201,
 		body: {
-			paidCents: 40_000,
-			openCents: 60_001,
-			paidOn: null,
-			status: "open",
+			payment: { amountCents: 40_000, reversedAt: null },
+			installment: {
+				paidCents: 40_000,
+				openCents: 60_001,
+				paidOn: null,
+				status: "open",
+			},
 		},
 	});
 	const over = await pay(target, 60_002);
@@ -262,7 +277,7 @@ test("pagamento parcial, quitação e estorno mantêm o saldo exato", async () =
 
 	const settled = await pay(target, 60_001, "2026-03-02");
 	// Quitada no dia do último dinheiro que entrou, não no da última digitação.
-	expect(settled.body).toMatchObject({
+	expect(settled.body.installment).toMatchObject({
 		openCents: 0,
 		paidOn: "2026-03-10",
 		status: "paid",
@@ -579,7 +594,7 @@ test("despesa reembolsável precisa de cliente e o filtro separa", async () => {
 	);
 });
 
-test("contrato público: parcelas não pagas até a data, com o saldo que falta", async () => {
+test("contrato público: parcelas não pagas até a data, com o valor cheio e o já pago", async () => {
 	const { installments } = await agree({
 		kind: "installments",
 		amountCents: 90_000,
@@ -598,8 +613,9 @@ test("contrato público: parcelas não pagas até a data, com o saldo que falta"
 			id: installments[0].id,
 			clientId,
 			caseId: null,
-			description: "Ação de cobrança (1/3), saldo de R$ 300,00",
-			amountCents: 20_000,
+			description: "Ação de cobrança (1/3)",
+			amountCents: 30_000,
+			paidCents: 10_000,
 			dueOn: "2026-02-20",
 			paidOn: null,
 		},
@@ -674,6 +690,7 @@ test("agente e rotina automática não escrevem nada no financeiro", async () =>
 		(actor) => service.installments.cancel(actor, target, "x"),
 		(actor) =>
 			service.installments.registerPayment(actor, target, {
+				idempotencyKey: randomUUID(),
 				amountCents: 1,
 				receivedOn: "2026-03-15",
 				method: "pix",
@@ -725,7 +742,7 @@ test("o próprio banco recusa inserção de agente em qualquer tabela do finance
 	const t = ctx.tenantId;
 	for (const statement of [
 		sql`insert into finance.agreements (tenant_id, client_id, kind, description, amount_cents, first_due_on) values (${t}, ${clientId}, 'fixed', 'x', 1, '2026-01-01')`,
-		sql`insert into finance.payments (tenant_id, installment_id, amount_cents, received_on, method, created_by_user_id) values (${t}, ${installments[0].id}, 1, '2026-01-01', 'pix', ${clientId})`,
+		sql`insert into finance.payments (tenant_id, installment_id, idempotency_key, amount_cents, received_on, method, created_by_user_id) values (${t}, ${installments[0].id}, ${randomUUID()}, 1, '2026-01-01', 'pix', ${clientId})`,
 		sql`insert into finance.expenses (tenant_id, description, amount_cents, spent_on, reimbursable) values (${t}, 'x', 1, '2026-01-01', false)`,
 		sql`update finance.installments set due_on = '2030-01-01'`,
 	]) {
@@ -754,7 +771,7 @@ test("caso sigiloso não liberado some da lista e dos totais do agente", async (
 	expect(listed).toMatchObject({
 		until: "2026-04-14",
 		count: 2,
-		total: "R$ 1.254,56",
+		totalRemaining: "R$ 1.254,56",
 		truncated: false,
 		items: [
 			{
@@ -762,14 +779,14 @@ test("caso sigiloso não liberado some da lista e dos totais do agente", async (
 				case: "Caso comum",
 				dueOn: "2026-03-02",
 				overdue: true,
-				open: "R$ 20,00",
+				remaining: "R$ 20,00",
 			},
-			{ case: null, overdue: false, open: "R$ 1.234,56" },
+			{ case: null, overdue: false, remaining: "R$ 1.234,56" },
 		],
 	});
 	expect(
 		await tool("list_receivables").run(agent, { overdueOnly: true }),
-	).toMatchObject({ count: 1, total: "R$ 20,00" });
+	).toMatchObject({ count: 1, totalRemaining: "R$ 20,00" });
 	expect(await tool("get_finance_summary").run(agent, {})).toMatchObject({
 		month: "2026-03",
 		received: "R$ 0,00",
@@ -814,4 +831,173 @@ test("o módulo monta com contrato, rotas, rotina diária e ferramentas", async 
 	expect(
 		await instance.api.listReceivables(ctx, { until: "2099-01-01" }),
 	).toEqual([]);
+});
+
+test("reenviar o mesmo pagamento devolve o original e não recebe duas vezes", async () => {
+	const { installments } = await agree(fixed(10_000));
+	const target = installments[0].id;
+	const key = randomUUID();
+	const results = await Promise.all(
+		[1, 2, 3, 4].map(() => pay(target, 10_000, "2026-03-15", key)),
+	);
+	// Vale mesmo com a parcela já quitada pelo primeiro envio.
+	expect(results.map(({ status }) => status)).toEqual([201, 201, 201, 201]);
+	const ids = [...new Set(results.map(({ body }) => body.payment.id))];
+	expect(ids).toHaveLength(1);
+	expect((await call("GET", "/payments")).body.total).toBe(1);
+	const registered = (await database.pendingEvents("finance")).filter(
+		(event) =>
+			event.tenantId === ctx.tenantId &&
+			(event.payload as { action?: string }).action === "payment.registered",
+	);
+	expect(registered).toHaveLength(1);
+
+	await call("POST", `/payments/${ids[0]}/reverse`, { reason: "engano" });
+	const afterReversal = await pay(target, 10_000, "2026-03-15", key);
+	expect(afterReversal.body).toMatchObject({
+		payment: { id: ids[0], reversalReason: "engano" },
+		installment: { paidCents: 0 },
+	});
+});
+
+test("a mesma chave com outro valor ou outra parcela é recusada, e vale por escritório", async () => {
+	const { installments } = await agree({
+		kind: "installments",
+		amountCents: 20_000,
+		count: 2,
+		firstDueOn: "2026-03-20",
+	});
+	const key = randomUUID();
+	const raced = await Promise.all(
+		installments.map(({ id }: { id: string }) =>
+			pay(id, 1_000, "2026-03-15", key),
+		),
+	);
+	expect(raced.map(({ status }) => status).sort()).toEqual([201, 409]);
+	expect((await pay(installments[0].id, 2_000, "2026-03-15", key)).status).toBe(
+		409,
+	);
+	expect((await summary("2026-03")).receivedCents).toBe(1_000);
+
+	ctx = testContext();
+	const other = await agree(fixed(1_000));
+	const target = other.installments[0].id;
+	expect((await pay(target, 1_000, "2026-03-15", key)).status).toBe(201);
+	const withoutKey = await call("POST", `/installments/${target}/payments`, {
+		amountCents: 1,
+		receivedOn: "2026-03-15",
+		method: "pix",
+	});
+	expect(withoutKey.status).toBe(400);
+});
+
+test("só dono e administrador usam o financeiro, na tela e pelo agente", async () => {
+	const { id } = await agree(fixed(1_000));
+	const reason = { reason: "motivo" };
+	const payloads: Record<string, Record<string, unknown> | undefined> = {
+		"GET /summary": undefined,
+		"GET /agreements": undefined,
+		"POST /agreements": {
+			clientId,
+			description: "Contrato",
+			terms: fixed(100),
+		},
+		"GET /agreements/:id": undefined,
+		"PATCH /agreements/:id": { description: "Outro" },
+		"POST /agreements/:id/success-fee": {
+			baseCents: 100,
+			dueOn: "2026-03-20",
+		},
+		"POST /agreements/:id/close": { endsOn: "2026-03-20" },
+		"GET /installments": undefined,
+		"POST /installments/:id/due-date": { dueOn: "2026-03-21" },
+		"POST /installments/:id/cancel": reason,
+		"POST /installments/:id/payments": {
+			idempotencyKey: randomUUID(),
+			amountCents: 1,
+			receivedOn: "2026-03-15",
+			method: "pix",
+		},
+		"GET /payments": undefined,
+		"POST /payments/:id/reverse": reason,
+		"GET /expenses": undefined,
+		"POST /expenses": {
+			description: "Custas",
+			amountCents: 1,
+			spentOn: "2026-03-01",
+		},
+		"POST /expenses/:id/cancel": reason,
+	};
+	// Rota nova precisa entrar nesta lista.
+	expect(Object.keys(payloads).sort()).toEqual([...routes].sort());
+	const { tenantId } = ctx;
+	const as = (role: "admin" | "member") =>
+		testContext({
+			tenantId,
+			actor: { kind: "user", userId: randomUUID(), role },
+		});
+	ctx = as("member");
+	for (const [route, payload] of Object.entries(payloads)) {
+		const [method, url = ""] = route.split(" ");
+		const response = await call(
+			method as "GET" | "POST" | "PATCH",
+			url.replace(":id", id),
+			payload,
+		);
+		expect(response, route).toMatchObject({
+			status: 403,
+			body: { code: "forbidden" },
+		});
+	}
+	ctx = as("admin");
+	expect((await call("GET", "/summary")).status).toBe(200);
+	expect((await call("GET", `/agreements/${id}`)).status).toBe(200);
+
+	// O agente herda o papel da pessoa que o autorizou.
+	const agentOf = (role: "admin" | "member"): RequestContext => ({
+		...ctx,
+		actor: { kind: "agent", userId: randomUUID(), role, clientId: "c" },
+	});
+	for (const { name } of financeTools(service)) {
+		await expect(tool(name).run(agentOf("member"), {})).rejects.toMatchObject({
+			code: "forbidden",
+		});
+		await tool(name).run(agentOf("admin"), {});
+	}
+	await expect(
+		service.installments.api.listReceivables(as("member"), {
+			until: "2026-12-31",
+		}),
+	).rejects.toMatchObject({ code: "forbidden" });
+});
+
+test("agente vê o que falta receber e nunca o CPF digitado na descrição", async () => {
+	clientId = addClient("Fulana 529.982.247-25");
+	const { installments } = await agree(fixed(50_000), {
+		description: "Honorários CPF 52998224725",
+	});
+	await pay(installments[0].id, 12_345);
+	const agent = asAgent(ctx);
+	expect(await tool("list_receivables").run(agent, {})).toMatchObject({
+		totalRemaining: "R$ 376,55",
+		items: [
+			{
+				client: "Fulana [CPF/CNPJ oculto]",
+				description: "Honorários CPF [CPF/CNPJ oculto]",
+				amount: "R$ 500,00",
+				alreadyPaid: "R$ 123,45",
+				remaining: "R$ 376,55",
+			},
+		],
+	});
+	const describedTo = async (reader: RequestContext) =>
+		(
+			await service.installments.api.listReceivables(reader, {
+				until: "2026-12-31",
+			})
+		).map(({ description }) => description);
+	expect(await describedTo(agent)).toEqual([
+		"Honorários CPF [CPF/CNPJ oculto]",
+	]);
+	expect(await describedTo(ctx)).toEqual(["Honorários CPF 52998224725"]);
 });

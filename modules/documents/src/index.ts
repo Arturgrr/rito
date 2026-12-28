@@ -81,6 +81,13 @@ export const documentsModule = {
 			api: documents.api,
 			routes: documentsRoutes({ documents, templates, files }),
 			agentTools: documentTools(documents, templates),
+			jobs: [
+				{
+					name: "purge-deleted-files",
+					cron: "15 3 * * *",
+					run: (ctx) => files.purgeDeleted(ctx),
+				},
+			],
 			async health() {
 				if (!storage) {
 					return {

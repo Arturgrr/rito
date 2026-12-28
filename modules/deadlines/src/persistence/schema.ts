@@ -9,6 +9,7 @@ import {
 import type { CivilDate } from "@rito/module-kit";
 import { sql } from "drizzle-orm";
 import {
+	boolean,
 	check,
 	date,
 	foreignKey,
@@ -65,9 +66,13 @@ export const deadlines = schema.table(
 		/** Trecho da publicação ou explicação do agente que justifica o prazo. Texto não confiável. */
 		excerpt: text("excerpt"),
 		caseId: uuid("case_id"),
+		/** Uma pessoa escolheu o caso: mudança no processo não troca mais. */
+		caseSetByPerson: boolean("case_set_by_person").notNull().default(false),
 		/** Número do processo da publicação, para ligar ao caso quando ele for cadastrado depois. */
 		cnjNumber: text("cnj_number"),
 		noticeId: uuid("notice_id"),
+		/** Última mudança da publicação já aplicada, para ignorar evento atrasado. */
+		noticeChangedAt: instant("notice_changed_at"),
 		/** Publicação original, quando esta veio de uma republicação. Liga as duas propostas. */
 		republicationOf: uuid("republication_of"),
 		...actorColumns(),
@@ -117,6 +122,9 @@ export const deadlineHistory = schema.table(
 				"reopened",
 				"case_linked",
 				"closure_removed",
+				"notice_rectified",
+				"notice_cancelled",
+				"notice_reactivated",
 			],
 		}).notNull(),
 		actorKind: text("actor_kind", {

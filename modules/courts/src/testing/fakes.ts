@@ -111,6 +111,8 @@ export function fakeCourts(clock: { now(): Date }) {
 	const state = {
 		items: [] as unknown[],
 		calls: [] as RecordedCall[],
+		/** Máximo que o servidor aceita por página, peça quanto pedir. */
+		pageLimit: 100,
 		/** Devolva uma resposta para trocar a normal. */
 		intercept: (_call: RecordedCall, _index: number): Response | null => null,
 		datajud: (): Response => jsonResponse(datajudResponse([])),
@@ -145,7 +147,7 @@ export function fakeCourts(clock: { now(): Date }) {
 					advogado.uf_oab === query.get("ufOab"),
 			);
 		});
-		const size = Number(query.get("itensPorPagina"));
+		const size = Math.min(Number(query.get("itensPorPagina")), state.pageLimit);
 		const page = Number(query.get("pagina"));
 		const items = found.slice((page - 1) * size, page * size);
 		return jsonResponse({
@@ -187,7 +189,11 @@ export function createOffice(
 	const oabs: OabRegistration[] = [];
 	const allCases: CaseSummary[] = [];
 	const movements: Movement[] = [];
-	const broken = { cases: false, deadlines: false };
+	const broken = { cases: false, deadlines: false, sealing: false };
+	/** Processos fechados por pedido do tribunal, na ordem dos pedidos. */
+	const sealedByCourt: string[] = [];
+	/** Casos sigilosos que uma pessoa liberou para agentes. */
+	const released = new Set<string>();
 
 	const visibleCases = (caller: RequestContext) => {
 		if (broken.cases) throw new Error("cases fora do ar");
@@ -195,6 +201,7 @@ export function createOffice(
 		return allCases.filter(
 			(row) =>
 				caller.actor.kind !== "agent" ||
+				released.has(row.id) ||
 				!row.proceedings.some((proceeding) => proceeding.sealed),
 		);
 	};
@@ -221,6 +228,16 @@ export function createOffice(
 			proceedingsOf(caller).find((row) => row.cnjNumber === cnj) ?? null,
 		listMonitoredProceedings: async (caller) =>
 			proceedingsOf(caller).filter((row) => row.monitored),
+		async markProceedingSealed(caller, id) {
+			if (broken.sealing) throw new Error("fechamento fora do ar");
+			if (caller.actor.kind !== "system") throw new Error("só rotina fecha");
+			const proceeding = proceedingsOf(caller).find((row) => row.id === id);
+			if (!proceeding)
+				throw new AppError("not_found", "Processo não encontrado.");
+			proceeding.sealed = true;
+			released.delete(proceeding.caseId);
+			sealedByCourt.push(id);
+		},
 		async appendMovements(_caller, input) {
 			const known = new Set(movements.map((row) => row.externalId));
 			const fresh = input.movements.filter((row) => !known.has(row.externalId));
@@ -262,6 +279,8 @@ export function createOffice(
 		instance,
 		movements,
 		broken,
+		sealedByCourt,
+		released,
 		oabs,
 		cases: allCases,
 		addOab(number = "12345", lawyerName = "Maria de Teste") {
@@ -306,6 +325,26 @@ export function createOffice(
 			for (const queued of jobs.jobs.splice(0)) {
 				await runJob(queued.job, queued.payload);
 			}
+		},
+		/** Entrega o aviso de processo cadastrado ou que mudou de caso. */
+		async announceProceeding(caseId: string, proceeding: ProceedingSummary) {
+			const name = "cases.proceeding_registered";
+			const subscription = instance.subscriptions?.find(
+				({ event }) => event.name === name,
+			);
+			await subscription?.handle(system, {
+				id: randomUUID(),
+				name,
+				tenantId: ctx.tenantId,
+				occurredAt: clock.now().toISOString(),
+				actor: ctx.actor,
+				payload: {
+					proceedingId: proceeding.id,
+					caseId,
+					cnjNumber: proceeding.cnjNumber,
+					courtCode: proceeding.courtCode,
+				},
+			});
 		},
 		tool(name: string) {
 			const tool = instance.agentTools?.find((row) => row.name === name);

@@ -1,4 +1,4 @@
-import type { ModuleDb } from "@rito/db";
+import { DatabaseError, type ModuleDb } from "@rito/db";
 import {
 	AppError,
 	assertHuman,
@@ -8,7 +8,6 @@ import {
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { type DocumentKind, templates } from "../persistence/schema.ts";
 import { normalizeContent } from "./content.ts";
-import { DatabaseError, withPrivateErrors } from "./private-errors.ts";
 
 export interface TemplateInput {
 	name: string;
@@ -28,7 +27,7 @@ export type TemplateService = ReturnType<typeof createTemplateService>;
 export function createTemplateService(input: { db: ModuleDb }) {
 	const run: ModuleDb["run"] = async (ctx, work) => {
 		try {
-			return await withPrivateErrors(input.db)(ctx, work);
+			return await input.db.run(ctx, work);
 		} catch (error) {
 			if (
 				error instanceof DatabaseError &&

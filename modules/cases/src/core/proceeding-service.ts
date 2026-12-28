@@ -5,7 +5,7 @@ import {
 	movementsAdded,
 	proceedingRegistered,
 } from "@rito/contracts";
-import type { ModuleDb, UnitOfWork } from "@rito/db";
+import type { ModuleDb, Transaction, UnitOfWork } from "@rito/db";
 import {
 	AppError,
 	assertHuman,
@@ -20,6 +20,7 @@ import {
 	type CaseRow,
 	loadProceedings,
 	lockCase,
+	lockProceeding,
 	type ProceedingRow,
 	requireCase,
 	requireProceeding,
@@ -42,7 +43,10 @@ const INSERT_BATCH = 1000;
 export function createProceedingService(run: ModuleDb["run"]) {
 	const api: Pick<
 		CasesApi,
-		"findProceedingByCnj" | "listMonitoredProceedings" | "appendMovements"
+		| "findProceedingByCnj"
+		| "listMonitoredProceedings"
+		| "markProceedingSealed"
+		| "appendMovements"
 	> = {
 		async findProceedingByCnj(ctx, cnj) {
 			const [row] = await run(ctx, ({ tx }) =>
@@ -56,6 +60,26 @@ export function createProceedingService(run: ModuleDb["run"]) {
 				loadProceedings(tx, ctx, eq(proceedings.monitored, true)),
 			);
 			return rows.map(toProceedingSummary);
+		},
+		/** Já em segredo, não faz nada: a consulta diária não pode desfazer a liberação dada por uma pessoa. */
+		async markProceedingSealed(ctx, proceedingId) {
+			assertNotAgent(ctx, "proceeding.seal");
+			await run(ctx, async ({ tx, audit }) => {
+				const current = await lockProceeding(tx, proceedingId);
+				if (current.sealed) return;
+				await tx
+					.update(proceedings)
+					.set({ sealed: true })
+					.where(eq(proceedings.id, proceedingId));
+				await cancelRelease(tx, await lockCase(tx, current.caseId));
+				await audit({
+					action: "proceeding.sealed",
+					entityType: "proceeding",
+					entityId: proceedingId,
+					summary:
+						"Processo marcado como segredo de justiça por indicação do tribunal.",
+				});
+			});
 		},
 		async appendMovements(ctx, input) {
 			assertNotAgent(ctx, "movement.append");
@@ -74,13 +98,8 @@ export function createProceedingService(run: ModuleDb["run"]) {
 			assertHuman(ctx, "proceeding.register");
 			const { number, courtCode } = parseCnjNumber(data.cnjNumber);
 			return run(ctx, async ({ tx, publish, audit }) => {
-				const current = await lockCase(tx, caseId);
-				if (current.status === "closed") {
-					throw new AppError(
-						"conflict",
-						"Este caso está encerrado. Reabra o caso para cadastrar o processo.",
-					);
-				}
+				const parent = await lockCase(tx, caseId);
+				assertAcceptsProceeding(parent);
 				const [row] = await tx
 					.insert(proceedings)
 					.values({
@@ -105,14 +124,7 @@ export function createProceedingService(run: ModuleDb["run"]) {
 						existing,
 					);
 				}
-				await tx
-					.update(cases)
-					.set({
-						// Processo distribuído: deixou de ser só uma consulta.
-						status: current.status === "prospect" ? "active" : current.status,
-						...(row.sealed ? sealedAgain(current) : {}),
-					})
-					.where(eq(cases.id, caseId));
+				await receiveProceeding(tx, parent, row);
 				await publish(proceedingRegistered, {
 					proceedingId: row.id,
 					caseId,
@@ -136,10 +148,7 @@ export function createProceedingService(run: ModuleDb["run"]) {
 		) {
 			assertHuman(ctx, "proceeding.update");
 			return run(ctx, async ({ tx, audit }) => {
-				const { caseId } = await requireProceeding(tx, ctx, id);
-				const parent = await lockCase(tx, caseId);
-				// Lê de novo depois da trava: o valor de antes dela pode estar velho.
-				const before = await requireProceeding(tx, ctx, id);
+				const before = await lockProceeding(tx, id);
 				const [row] = await tx
 					.update(proceedings)
 					.set(patch)
@@ -147,10 +156,7 @@ export function createProceedingService(run: ModuleDb["run"]) {
 					.returning();
 				if (!row) throw notFound("Processo");
 				if (row.sealed && !before.sealed) {
-					await tx
-						.update(cases)
-						.set(sealedAgain(parent))
-						.where(eq(cases.id, caseId));
+					await cancelRelease(tx, await lockCase(tx, row.caseId));
 				}
 				const facts = [
 					row.sealed !== before.sealed &&
@@ -169,6 +175,69 @@ export function createProceedingService(run: ModuleDb["run"]) {
 					summary: `Processo alterado${facts.length > 0 ? `: ${facts.join(", ")}` : ""}.`,
 				});
 				return toProceedingDetail(row);
+			});
+		},
+
+		/** Conserta processo cadastrado no caso errado. Os andamentos vão junto; as anotações ficam. */
+		async move(ctx: RequestContext, id: string, caseId: string) {
+			assertHuman(ctx, "proceeding.move");
+			return run(ctx, async ({ tx, publish, audit }) => {
+				const before = await lockProceeding(tx, id);
+				if (before.caseId === caseId) {
+					throw new AppError("conflict", "Este processo já está neste caso.");
+				}
+				// Sempre na mesma ordem, para duas mudanças cruzadas não travarem uma à outra.
+				const locked = new Map<string, CaseRow>();
+				for (const each of [before.caseId, caseId].sort()) {
+					locked.set(each, await lockCase(tx, each));
+				}
+				const from = locked.get(before.caseId);
+				const to = locked.get(caseId);
+				if (!from || !to) throw notFound("Caso");
+				assertAcceptsProceeding(to);
+				const [row] = await tx
+					.update(proceedings)
+					.set({ caseId })
+					.where(eq(proceedings.id, id))
+					.returning();
+				if (!row) throw notFound("Processo");
+				await receiveProceeding(tx, to, row);
+				await keepHiddenWithout(tx, from, row);
+				await publish(proceedingRegistered, {
+					proceedingId: id,
+					caseId,
+					cnjNumber: row.cnjNumber,
+					courtCode: row.courtCode,
+				});
+				await audit({
+					action: "proceeding.moved",
+					entityType: "proceeding",
+					entityId: id,
+					summary: `Processo movido do caso ${before.caseId} para o caso ${caseId}.`,
+				});
+				return toProceedingDetail(row);
+			});
+		},
+
+		/** Só para cadastro errado: com andamento gravado, o histórico não pode sumir. */
+		async remove(ctx: RequestContext, id: string) {
+			assertHuman(ctx, "proceeding.delete");
+			await run(ctx, async ({ tx, audit }) => {
+				const row = await lockProceeding(tx, id, "update");
+				if ((await tx.$count(movements, eq(movements.proceedingId, id))) > 0) {
+					throw new AppError(
+						"conflict",
+						"Este processo já tem andamentos e não pode ser removido. Desligue o monitoramento ou mova para o caso certo.",
+					);
+				}
+				await tx.delete(proceedings).where(eq(proceedings.id, id));
+				await keepHiddenWithout(tx, await lockCase(tx, row.caseId), row);
+				await audit({
+					action: "proceeding.deleted",
+					entityType: "proceeding",
+					entityId: id,
+					summary: `Processo do ${row.courtCode} removido: cadastro errado, sem andamentos.`,
+				});
 			});
 		},
 
@@ -242,11 +311,52 @@ export function createProceedingService(run: ModuleDb["run"]) {
 
 export type ProceedingService = ReturnType<typeof createProceedingService>;
 
+function assertAcceptsProceeding(parent: CaseRow) {
+	if (parent.status !== "closed") return;
+	throw new AppError(
+		"conflict",
+		"Este caso está encerrado. Reabra o caso para incluir o processo.",
+	);
+}
+
+async function receiveProceeding(
+	tx: Transaction,
+	parent: CaseRow,
+	proceeding: ProceedingRow,
+) {
+	if (parent.status === "prospect") {
+		// Processo distribuído: deixou de ser só uma consulta.
+		await tx
+			.update(cases)
+			.set({ status: "active" })
+			.where(eq(cases.id, parent.id));
+	}
+	if (proceeding.sealed) await cancelRelease(tx, parent);
+}
+
 /** Liberação dada antes não vale para um segredo novo: a pessoa precisa liberar de novo. */
-function sealedAgain(current: CaseRow): Pick<CaseRow, "agentAccess"> {
-	return {
-		agentAccess: current.agentAccess === "blocked" ? "blocked" : "default",
-	};
+async function cancelRelease(tx: Transaction, parent: CaseRow) {
+	if (parent.agentAccess !== "released") return;
+	await tx
+		.update(cases)
+		.set({ agentAccess: "default" })
+		.where(eq(cases.id, parent.id));
+}
+
+/**
+ * O caso que perdeu um processo em segredo continua escondido: as anotações dele podem falar do segredo.
+ * Para mostrar aos agentes, a pessoa libera.
+ */
+async function keepHiddenWithout(
+	tx: Transaction,
+	parent: CaseRow,
+	proceeding: ProceedingRow,
+) {
+	if (!proceeding.sealed || parent.agentAccess !== "default") return;
+	await tx
+		.update(cases)
+		.set({ agentAccess: "blocked" })
+		.where(eq(cases.id, parent.id));
 }
 
 async function appendMovements(
@@ -255,12 +365,7 @@ async function appendMovements(
 	input: Parameters<CasesApi["appendMovements"]>[1],
 ): Promise<{ added: number }> {
 	// Uma gravação por processo de cada vez: dois lotes iguais em ordem diferente travariam um ao outro.
-	const [proceeding] = await tx
-		.select()
-		.from(proceedings)
-		.where(eq(proceedings.id, input.proceedingId))
-		.for("no key update");
-	if (!proceeding) throw notFound("Processo");
+	const proceeding = await lockProceeding(tx, input.proceedingId);
 
 	const added: { title: string; occurredAt: Date }[] = [];
 	for (let i = 0; i < input.movements.length; i += INSERT_BATCH) {

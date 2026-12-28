@@ -1,8 +1,9 @@
+import { courtCode } from "@rito/contracts";
 import { expect, test } from "vitest";
 import { courtFromCnj, datajudIndex, toCourtCode } from "./court-codes.ts";
 import { readDatajudDate } from "./datajud-client.ts";
 import { oabQueries } from "./oab.ts";
-import { maskDocuments, toPlainText } from "./plain-text.ts";
+import { toPlainText } from "./plain-text.ts";
 import { retryAfterMs } from "./request-spacer.ts";
 
 test("texto do tribunal vira texto puro sem perder conteúdo", () => {
@@ -15,16 +16,6 @@ test("texto do tribunal vira texto puro sem perder conteúdo", () => {
 	expect(toPlainText("&Agrave; &atilde; &yuml; &iexcl;")).toBe("À ã ÿ ¡");
 });
 
-test("CPF e CNPJ somem, número de processo não", () => {
-	expect(
-		maskDocuments(
-			"111.222.333-44 11122233344 11.222.333/0001-44 0000001-00.2026.8.13.0001 00000010020268130001",
-		),
-	).toBe(
-		"[CPF oculto] [CPF oculto] [CNPJ oculto] 0000001-00.2026.8.13.0001 00000010020268130001",
-	);
-});
-
 test("tribunal reconhecido pela sigla ou pelo número do processo", () => {
 	expect(toCourtCode("tjmg", null)).toBe("TJMG");
 	expect(toCourtCode("TRE-MG", null)).toBe("TREMG");
@@ -35,6 +26,33 @@ test("tribunal reconhecido pela sigla ou pelo número do processo", () => {
 	expect(datajudIndex("TRT3")).toBe("trt3");
 	expect(datajudIndex("TREMG")).toBe("tre-mg");
 	expect(datajudIndex("STF")).toBeNull();
+});
+
+test("siglas ficam no mesmo formato do módulo de casos", () => {
+	const cases = [
+		["TRE-MG", "TREMG"],
+		["TRE-DF", "TREDF"],
+		["TRE-DFT", "TREDF"],
+		["TJDFT", "TJDFT"],
+		["TJDF", "TJDFT"],
+		["TRT-03", "TRT3"],
+		["TRT10", "TRT10"],
+		["trf 6", "TRF6"],
+	] as const;
+	for (const [sent, expected] of cases) {
+		expect(toCourtCode(sent, null)).toBe(expected);
+		expect(courtCode.safeParse(expected).success).toBe(true);
+	}
+	const ofCnj = (segmentAndCourt: string) =>
+		courtFromCnj(`0000001002026${segmentAndCourt}0001`);
+	expect(ofCnj("607")).toBe("TREDF");
+	expect(ofCnj("807")).toBe("TJDFT");
+	expect(ofCnj("913")).toBe("TJMMG");
+	expect(ofCnj("590")).toBe("CSJT");
+	// Nome de sistema não é tribunal: vale o número do processo.
+	expect(toCourtCode("SEEU", "00000010020268130001")).toBe("TJMG");
+	expect(datajudIndex("TREDF")).toBe("tre-dft");
+	expect(datajudIndex("TJDFT")).toBe("tjdft");
 });
 
 test("variações de OAB", () => {

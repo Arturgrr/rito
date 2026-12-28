@@ -315,6 +315,43 @@ export function casesRoutes(service: CaseService): FastifyPluginAsyncZod {
 				proceedings.update(ctxOf(request), request.params.id, request.body),
 		);
 
+		app.post(
+			"/proceedings/:id/move",
+			{
+				schema: {
+					operationId: "moveProceeding",
+					summary:
+						"Passa para outro caso um processo cadastrado no caso errado",
+					params: idParams,
+					body: z.object({ caseId: z.uuid() }),
+					response: { 200: proceedingDetail, ...errorResponses },
+				},
+			},
+			(request) =>
+				proceedings.move(
+					ctxOf(request),
+					request.params.id,
+					request.body.caseId,
+				),
+		);
+
+		app.delete(
+			"/proceedings/:id",
+			{
+				schema: {
+					operationId: "removeProceeding",
+					summary:
+						"Remove um processo cadastrado errado, se não tiver andamentos",
+					params: idParams,
+					response: { 204: z.null(), ...errorResponses },
+				},
+			},
+			async (request, reply) => {
+				await proceedings.remove(ctxOf(request), request.params.id);
+				return reply.status(204).send(null);
+			},
+		);
+
 		app.get(
 			"/proceedings/:id/movements",
 			{

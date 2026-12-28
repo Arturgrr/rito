@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import { courtTools } from "./agent-tools.ts";
 import type { Clock } from "./core/clock.ts";
+import { createCourtSecrecy } from "./core/court-secrecy.ts";
 import { createDatajudClient } from "./core/datajud-client.ts";
 import { createDatajudSync } from "./core/datajud-sync.ts";
 import { createDjenClient } from "./core/djen-client.ts";
@@ -56,7 +57,8 @@ export function defineCourtsModule(external: {
 			const { clock } = external;
 			const apiKey = env.DATAJUD_API_KEY;
 			const base = { db, clock, logger, datajudEnabled: apiKey !== undefined };
-			const store = createNoticeStore({ ...base, ...deps });
+			const secrecy = createCourtSecrecy({ ...base, cases: deps.cases });
+			const store = createNoticeStore({ ...base, ...deps, secrecy });
 			const cursors = createSyncCursors({ ...base, ...deps, store });
 			const djen = createDjenClient(external);
 			const djenSync = createDjenSync({
@@ -74,13 +76,15 @@ export function defineCourtsModule(external: {
 						client: datajud,
 						cases: deps.cases,
 						cursors,
+						secrecy,
 					})
 				: null;
-			const monitor = createMonitor({ ...base, cursors, jobs });
+			const monitor = createMonitor({ ...base, cursors, secrecy, jobs });
 			const notices = createNoticeService({
 				...base,
 				cases: deps.cases,
 				store,
+				secrecy,
 			});
 			const scheduleSoon = (ctx: RequestContext) =>
 				jobs.enqueue(ctx, jobNames.schedule, {}, { singletonKey: "event" });
@@ -136,14 +140,20 @@ export function defineCourtsModule(external: {
 						proceedingRegistered,
 						"link-and-sync-proceeding",
 						async (ctx, event) => {
-							const { proceedingId, caseId, cnjNumber } = event.payload;
+							// O evento pode chegar atrasado ou fora de ordem: vale o caso em que o processo está agora.
+							const proceeding = await deps.cases.findProceedingByCnj(
+								ctx,
+								event.payload.cnjNumber,
+							);
 							await db.runOnce(
 								ctx,
 								event,
 								"link-and-sync-proceeding",
-								({ tx }) =>
-									store.linkByCnj(tx, { id: proceedingId, caseId, cnjNumber }),
+								async ({ tx }) => {
+									if (proceeding) await store.linkByCnj(tx, proceeding);
+								},
 							);
+							await secrecy.reportPending(ctx);
 							await scheduleSoon(ctx);
 						},
 					),

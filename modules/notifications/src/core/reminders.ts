@@ -1,15 +1,17 @@
 import type { AgendaApi, DeadlinesApi, IdentityApi } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
 import { addDays, type RequestContext, today } from "@rito/module-kit";
-import { and, eq, inArray, isNull, lte } from "drizzle-orm";
+import { and, eq, inArray, lte } from "drizzle-orm";
 import { notifications } from "../persistence/schema.ts";
 import {
 	type Alert,
+	isUnsettled,
 	type OutsideChannels,
 	raiseAlerts,
 	settleAlerts,
 } from "./alerts.ts";
-import { deadlineStates, isUpcoming } from "./current-state.ts";
+import { isUpcoming } from "./current-state.ts";
+import { refreshDeadlineAlerts } from "./deadline-alerts.ts";
 import {
 	appointmentReminder,
 	appointmentStage,
@@ -46,9 +48,9 @@ export function createReminders(input: {
 			const on = today(now());
 			const until = addDays(on, LOOK_AHEAD_DAYS);
 			const pending = await deps.deadlines.listPending(ctx, { until });
-			const current = deadlineStates(pending);
+			const current = new Map(pending.map((item) => [item.id, item]));
 			await db.run(ctx, async ({ tx }) => {
-				// Dispensar ou remarcar não gera evento: o aviso antigo sai da lista por aqui.
+				// Reserva para o caso de o evento de mudança do prazo atrasar ou falhar.
 				const shown = await tx
 					.select({
 						id: notifications.id,
@@ -59,14 +61,18 @@ export function createReminders(input: {
 					.where(
 						and(
 							eq(notifications.subjectType, "deadline"),
-							isNull(notifications.readAt),
+							isUnsettled,
 							lte(notifications.subjectState, until),
 						),
 					);
 				const stale = shown.filter(
-					(item) => current.get(item.deadlineId) !== item.dueOn,
+					(item) => current.get(item.deadlineId)?.dueOn !== item.dueOn,
 				);
 				if (stale.length === 0) return;
+				for (const id of new Set(stale.map((item) => item.deadlineId))) {
+					const deadline = current.get(id);
+					if (deadline) await refreshDeadlineAlerts(tx, deadline);
+				}
 				await settleAlerts(
 					tx,
 					inArray(

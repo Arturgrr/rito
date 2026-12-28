@@ -43,6 +43,7 @@ const cases: CasesApi = {
 	listByClient: unused,
 	findProceedingByCnj: unused,
 	listMonitoredProceedings: unused,
+	markProceedingSealed: unused,
 	appendMovements: unused,
 };
 function addCase(title: string, options: { sealed?: boolean } = {}) {
@@ -597,4 +598,32 @@ test("a ferramenta de listar usa os próximos 30 dias e limita o período", asyn
 			to: "2030-12-31",
 		}),
 	).rejects.toThrow(/92 dias/);
+});
+
+test("CPF digitado em título, local, nota ou caso sai oculto para o agente", async () => {
+	const cpf = "529.982.247-25";
+	const { id } = await create({
+		title: `Reunião ${cpf}`,
+		location: `Casa de ${cpf}`,
+		notes: `CPF ${cpf}, processo 5001234-56.2026.8.13.0024`,
+		caseId: addCase(`Caso ${cpf}`),
+	});
+	const agent = asAgent(ctx);
+	const range = { from: "2030-03-12", to: "2030-03-12" };
+	const listed = await tool("list_appointments").run(agent, range);
+	const proposal = await tool("propose_appointment").run(agent, {
+		title: "Outra",
+		kind: "meeting",
+		date: "2030-03-12",
+		startTime: "14:00",
+	});
+	expect(proposal).toMatchObject({ conflicts: [{ id }] });
+	const summaries = await instance.api.listBetween(agent, range);
+	expect(summaries).toHaveLength(2);
+	for (const output of [listed, proposal, summaries]) {
+		expect(JSON.stringify(output)).not.toContain(cpf);
+	}
+	// O número do processo continua legível.
+	expect(JSON.stringify(listed)).toContain("5001234-56.2026.8.13.0024");
+	expect((await service.get(ctx, id)).title).toBe(`Reunião ${cpf}`);
 });

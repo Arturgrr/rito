@@ -1,6 +1,7 @@
 import {
 	type CasesApi,
 	type DeadlinesApi,
+	noticeChanged,
 	noticeReceived,
 	type ProceedingSummary,
 } from "@rito/contracts";
@@ -12,7 +13,7 @@ import {
 	type RequestContext,
 	weekday,
 } from "@rito/module-kit";
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import {
 	type noticeAction,
 	noticeCommunications,
@@ -21,6 +22,7 @@ import {
 	type PreviousContent,
 } from "../persistence/schema.ts";
 import type { Clock } from "./clock.ts";
+import type { CourtSecrecy } from "./court-secrecy.ts";
 import type { CourtCommunication } from "./djen-client.ts";
 
 export type NoticeRow = typeof notices.$inferSelect;
@@ -31,6 +33,8 @@ export interface PreparedCommunication {
 	publishedOn: CivilDate;
 	dateWarnings: string[];
 	proceeding: Pick<ProceedingSummary, "id" | "caseId"> | null;
+	/** O segredo que esta comunicação indica já fechou o processo no módulo de casos. */
+	sealReported: boolean;
 }
 
 export type NoticeStore = ReturnType<typeof createNoticeStore>;
@@ -39,10 +43,11 @@ export function createNoticeStore(input: {
 	db: ModuleDb;
 	cases: CasesApi;
 	deadlines: DeadlinesApi;
+	secrecy: CourtSecrecy;
 	clock: Clock;
 	logger: Logger;
 }) {
-	const { db, cases, deadlines, clock, logger } = input;
+	const { db, cases, deadlines, secrecy, clock, logger } = input;
 
 	/**
 	 * Data de publicação. Se o módulo de prazos falhar, a publicação não pode se perder: usa a data mais
@@ -86,7 +91,10 @@ export function createNoticeStore(input: {
 	}
 
 	return {
-		/** Consulta os outros módulos ANTES da transação de gravação. */
+		/**
+		 * Consulta os outros módulos ANTES da transação de gravação. O processo em segredo é fechado já aqui,
+		 * para a publicação nunca ficar visível a agente entre a gravação e o fechamento.
+		 */
 		async prepare(
 			ctx: RequestContext,
 			items: readonly CourtCommunication[],
@@ -96,6 +104,7 @@ export function createNoticeStore(input: {
 				Awaited<ReturnType<typeof publicationDate>>
 			>();
 			const proceedings = new Map<string, ProceedingSummary | null>();
+			const sealed = new Map<string, boolean>();
 			const prepared: PreparedCommunication[] = [];
 			for (const item of items) {
 				const { courtCode, availableOn, cnjNumber } = item;
@@ -107,10 +116,20 @@ export function createNoticeStore(input: {
 				if (cnjNumber && !proceedings.has(cnjNumber)) {
 					proceedings.set(cnjNumber, await findProceeding(ctx, cnjNumber));
 				}
+				const proceeding = cnjNumber
+					? (proceedings.get(cnjNumber) ?? null)
+					: null;
+				if (item.secret && proceeding && !sealed.has(proceeding.id)) {
+					sealed.set(proceeding.id, await secrecy.tryClose(ctx, proceeding));
+				}
 				prepared.push({
 					item,
 					...date,
-					proceeding: cnjNumber ? (proceedings.get(cnjNumber) ?? null) : null,
+					proceeding,
+					sealReported:
+						item.secret &&
+						proceeding !== null &&
+						sealed.get(proceeding.id) === true,
 				});
 			}
 			return prepared;
@@ -161,27 +180,60 @@ export function createNoticeStore(input: {
 		): Promise<number> {
 			if (prepared.length === 0) return 0;
 			await lockNotices(uow.tx, ctx);
+			// Lidas depois da trava: outra consulta pode ter gravado enquanto esta preparava.
+			const rows = await uow.tx
+				.select()
+				.from(noticeCommunications)
+				.where(
+					and(
+						eq(noticeCommunications.source, origin),
+						inArray(
+							noticeCommunications.externalId,
+							prepared.map(({ item }) => item.externalId),
+						),
+					),
+				);
+			const known = new Map(rows.map((row) => [row.externalId, row]));
 			let added = 0;
 			for (const entry of prepared) {
-				const outcome = await saveOne(ctx, uow, origin, entry, clock.now());
+				const outcome = await saveOne(
+					ctx,
+					uow,
+					origin,
+					entry,
+					known.get(entry.item.externalId),
+					clock.now(),
+				);
 				if (outcome === "added") added += 1;
 			}
 			return added;
 		},
 
-		/** Liga publicações que chegaram antes do cadastro do processo. */
+		/**
+		 * Liga as publicações ao processo, inclusive quando ele muda de caso. Vínculo escolhido por pessoa
+		 * fica, a não ser que seja com este mesmo processo: aí segue o caso dele.
+		 */
 		async linkByCnj(
 			tx: Transaction,
 			proceeding: { id: string; caseId: string; cnjNumber: string },
 		): Promise<void> {
 			await tx
 				.update(notices)
-				.set({ proceedingId: proceeding.id, caseId: proceeding.caseId })
+				.set({
+					proceedingId: proceeding.id,
+					caseId: proceeding.caseId,
+					sealReportedAt: sql`case when ${notices.proceedingId} = ${proceeding.id} then ${notices.sealReportedAt} end`,
+				})
 				.where(
 					and(
-						eq(notices.cnjNumber, proceeding.cnjNumber),
-						isNull(notices.proceedingId),
-						isNull(notices.linkedBy),
+						or(
+							and(
+								eq(notices.cnjNumber, proceeding.cnjNumber),
+								isNull(notices.linkedBy),
+							),
+							eq(notices.proceedingId, proceeding.id),
+						),
+						sql`(${notices.proceedingId}, ${notices.caseId}) is distinct from (${proceeding.id}::uuid, ${proceeding.caseId}::uuid)`,
 					),
 				);
 		},
@@ -200,19 +252,11 @@ async function saveOne(
 	uow: UnitOfWork,
 	origin: Origin,
 	entry: PreparedCommunication,
+	known: typeof noticeCommunications.$inferSelect | undefined,
 	now: Date,
 ): Promise<"added" | "merged" | "changed" | "unchanged"> {
 	const { tx } = uow;
 	const { item } = entry;
-	const [known] = await tx
-		.select()
-		.from(noticeCommunications)
-		.where(
-			and(
-				eq(noticeCommunications.source, origin),
-				eq(noticeCommunications.externalId, item.externalId),
-			),
-		);
 	if (known) {
 		if (known.rawHash === item.rawHash && known.cancelled === item.cancelled) {
 			return "unchanged";
@@ -222,6 +266,13 @@ async function saveOne(
 	const copyOf = await findCopy(tx, item);
 	if (copyOf) {
 		await insertCommunication(ctx, tx, origin, item, copyOf);
+		if (item.secret) {
+			// Só esta cópia trouxe o segredo; vale para a publicação inteira.
+			await tx
+				.update(notices)
+				.set({ secret: true, sealReportedAt: null })
+				.where(and(eq(notices.id, copyOf), eq(notices.secret, false)));
+		}
 		return "merged";
 	}
 	const noticeId = await insertNotice(ctx, uow, origin, entry, now);
@@ -323,34 +374,30 @@ async function insertNotice(
 			status: entry.item.cancelled ? "cancelled" : "active",
 			proceedingId: entry.proceeding?.id ?? null,
 			caseId: entry.proceeding?.caseId ?? null,
+			sealReportedAt: entry.sealReported ? now : null,
+			announcedAt: entry.item.cancelled ? null : now,
 			republicationOf: await findRepublished(uow.tx, entry.item),
 		})
 		.returning();
 	if (!row) throw new Error("notice insert returned nothing");
-	if (row.status === "active") await announce(uow, row, now);
+	// A que chega já cancelada só é anunciada se o tribunal a reativar.
+	if (row.announcedAt) await uow.publish(noticeReceived, eventData(row));
 	return row.id;
 }
 
-/** Uma vez por publicação. A que chega já cancelada só é anunciada se o tribunal a reativar. */
-async function announce(uow: UnitOfWork, row: NoticeRow, now: Date) {
-	await uow.tx
-		.update(notices)
-		.set({ announcedAt: now })
-		.where(eq(notices.id, row.id));
-	await uow.publish(noticeReceived, {
-		noticeId: row.id,
-		courtCode: row.courtCode,
-		cnjNumber: row.cnjNumber,
-		proceedingId: row.proceedingId,
-		caseId: row.caseId,
-		availableOn: row.availableOn,
-		publishedOn: row.publishedOn,
-		kind: row.kind,
-		court: row.court,
-		text: row.text,
-		republicationOf: row.republicationOf,
-	});
-}
+const eventData = (row: NoticeRow) => ({
+	noticeId: row.id,
+	courtCode: row.courtCode,
+	cnjNumber: row.cnjNumber,
+	proceedingId: row.proceedingId,
+	caseId: row.caseId,
+	availableOn: row.availableOn,
+	publishedOn: row.publishedOn,
+	kind: row.kind,
+	court: row.court,
+	text: row.text,
+	republicationOf: row.republicationOf,
+});
 
 const communicationColumns = (item: CourtCommunication) => ({
 	certificateHash: item.certificateHash,
@@ -404,7 +451,13 @@ async function changeCommunication(
 			.update(noticeCommunications)
 			.set({ ...communicationColumns(item), noticeId })
 			.where(eq(noticeCommunications.id, known.id));
-		await refreshStatus(ctx, uow, known.noticeId, null, now);
+		await settle(
+			ctx,
+			uow,
+			known.noticeId,
+			{ rectified: false, reason: null },
+			now,
+		);
 		return "added";
 	}
 	await tx
@@ -412,7 +465,13 @@ async function changeCommunication(
 		.set(communicationColumns(item))
 		.where(eq(noticeCommunications.id, known.id));
 	if (rectified) await rectify(ctx, tx, known.noticeId, entry);
-	await refreshStatus(ctx, uow, known.noticeId, item.cancelReason, now);
+	await settle(
+		ctx,
+		uow,
+		known.noticeId,
+		{ rectified, reason: item.cancelReason },
+		now,
+	);
 	return "changed";
 }
 
@@ -434,6 +493,8 @@ async function rectify(
 		.update(notices)
 		.set({
 			...contentColumns(entry),
+			// O segredo pode ser novidade desta versão: `reportPending` confere.
+			sealReportedAt: null,
 			...(keepLink
 				? {}
 				: {
@@ -451,12 +512,15 @@ async function rectify(
 	});
 }
 
-/** Só fica cancelada quando todas as cópias foram canceladas. */
-async function refreshStatus(
+/**
+ * Acerta a situação depois de uma mudança e avisa os outros módulos. Só fica cancelada quando todas as cópias
+ * foram canceladas. Retificada e cancelada de uma vez sai num aviso só, o da situação, já com os dados novos.
+ */
+async function settle(
 	ctx: RequestContext,
 	uow: UnitOfWork,
 	noticeId: string,
-	reason: string | null,
+	change: { rectified: boolean; reason: string | null },
 	now: Date,
 ) {
 	const { tx } = uow;
@@ -471,22 +535,30 @@ async function refreshStatus(
 		)
 		.limit(1);
 	const status = active.length > 0 ? "active" : "cancelled";
-	const [changed] = await tx
+	const [moved] = await tx
 		.update(notices)
 		.set({ status })
-		.where(and(eq(notices.id, noticeId), sql`${notices.status} <> ${status}`))
-		.returning();
-	if (!changed) return;
-	await recordCourtChange(
-		ctx,
-		tx,
-		noticeId,
-		status === "active" ? "reactivated" : "cancelled",
-		reason,
-		null,
-	);
-	if (status === "active" && !changed.announcedAt) {
-		await announce(uow, changed, now);
+		.where(and(eq(notices.id, noticeId), ne(notices.status, status)))
+		.returning({ id: notices.id });
+	if (!moved && !change.rectified) return;
+	const action = status === "active" ? "reactivated" : "cancelled";
+	if (moved) {
+		await recordCourtChange(ctx, tx, noticeId, action, change.reason, null);
+	}
+	const [row] = await tx.select().from(notices).where(eq(notices.id, noticeId));
+	if (!row) throw new Error("communication without notice");
+	if (row.announcedAt) {
+		await uow.publish(noticeChanged, {
+			...eventData(row),
+			change: moved ? action : "rectified",
+			reason: moved ? change.reason : null,
+		});
+	} else if (row.status === "active") {
+		await tx
+			.update(notices)
+			.set({ announcedAt: now })
+			.where(eq(notices.id, noticeId));
+		await uow.publish(noticeReceived, eventData(row));
 	}
 }
 

@@ -5,11 +5,12 @@ import {
 	clientArchived,
 	clientCreated,
 } from "@rito/contracts";
-import type { ModuleDb, Transaction } from "@rito/db";
+import { DatabaseError, type ModuleDb, type Transaction } from "@rito/db";
 import {
 	AppError,
 	assertHuman,
 	assertNotAgent,
+	hideTaxIds,
 	notFound,
 	type RequestContext,
 } from "@rito/module-kit";
@@ -28,11 +29,9 @@ import {
 import { clientContacts, clients } from "../persistence/schema.ts";
 import {
 	compactDocument,
-	hideDocumentsIn,
 	isValidDocument,
 	maskDocument,
 } from "./brazilian-documents.ts";
-import { duplicateDocument, withPrivateErrors } from "./private-errors.ts";
 
 type ClientRow = typeof clients.$inferSelect;
 type ContactRow = typeof clientContacts.$inferSelect;
@@ -93,7 +92,11 @@ const QUALIFICATION_FIELDS = {
 >;
 
 export function createClientService(input: { db: ModuleDb }) {
-	const run = withPrivateErrors(input.db);
+	const { run } = input.db;
+	const runWithDocument: ModuleDb["run"] = (ctx, work) =>
+		run(ctx, work).catch((error: unknown) => {
+			throw duplicateOr(error);
+		});
 
 	const api: ClientsApi = {
 		async getByIds(ctx, ids) {
@@ -192,7 +195,7 @@ export function createClientService(input: { db: ModuleDb }) {
 		async create(ctx: RequestContext, data: ClientInput) {
 			assertHuman(ctx, "client.create");
 			const document = parseDocument(data.kind, data.document);
-			return run(ctx, async ({ tx, publish, audit }) => {
+			return runWithDocument(ctx, async ({ tx, publish, audit }) => {
 				await assertDocumentIsFree(tx, document);
 				const [row] = await tx
 					.insert(clients)
@@ -217,7 +220,7 @@ export function createClientService(input: { db: ModuleDb }) {
 
 		async update(ctx: RequestContext, id: string, patch: Partial<ClientInput>) {
 			assertHuman(ctx, "client.update");
-			return run(ctx, async ({ tx, audit }) => {
+			return runWithDocument(ctx, async ({ tx, audit }) => {
 				const current = await requireRow(tx, id, { lock: true });
 				const kind = patch.kind ?? current.kind;
 				const next = {
@@ -429,6 +432,22 @@ async function assertDocumentIsFree(
 	if (existing) throw duplicateDocument(existing);
 }
 
+function duplicateDocument(existing?: { id: string }): AppError {
+	return new AppError(
+		"conflict",
+		"Já existe um cliente com este CPF ou CNPJ. Procure também nos arquivados.",
+		existing && { clientId: existing.id },
+	);
+}
+
+/** Dois cadastros ao mesmo tempo passam pela conferência; quem perde esbarra na restrição do banco. */
+function duplicateOr(error: unknown): unknown {
+	return error instanceof DatabaseError &&
+		error.constraint === "clients_tenant_document_uq"
+		? duplicateDocument()
+		: error;
+}
+
 function parseDocument(
 	kind: ClientSummary["kind"],
 	value: string | null | undefined,
@@ -480,13 +499,14 @@ const normalize = (text: string) =>
 		.replace(/\s+/g, " ")
 		.trim();
 
-const searchable = (name: string) => normalize(hideDocumentsIn(name));
+/** O nome empresarial do MEI costuma trazer o CPF do dono, e a busca não pode revelar isso a um agente. */
+const searchable = (name: string) => normalize(hideTaxIds(name));
 
 function toSummary(ctx: RequestContext, row: ClientRow): ClientSummary {
 	return {
 		id: row.id,
 		kind: row.kind,
-		name: ctx.actor.kind === "agent" ? hideDocumentsIn(row.name) : row.name,
+		name: ctx.actor.kind === "agent" ? hideTaxIds(row.name) : row.name,
 		maskedDocument: row.document && maskDocument(row.document),
 		archived: row.archivedAt !== null,
 	};

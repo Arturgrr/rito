@@ -1,7 +1,15 @@
 import type { Member } from "@rito/contracts";
 import type { Transaction, UnitOfWork } from "@rito/db";
 import type { RequestContext } from "@rito/module-kit";
-import { and, eq, inArray, isNull, type SQL } from "drizzle-orm";
+import {
+	and,
+	eq,
+	inArray,
+	isNotNull,
+	notLike,
+	type SQL,
+	sql,
+} from "drizzle-orm";
 import {
 	type AlertCategory,
 	deliveries,
@@ -105,15 +113,24 @@ export async function raiseAlerts(
 	return true;
 }
 
-/** O assunto se resolveu: tira da lista de não lidos e desiste do que ainda não saiu. */
+const SETTLED = "%:settled:%";
+export const isUnsettled = notLike(notifications.dedupeKey, SETTLED);
+
+/**
+ * O assunto se resolveu ou mudou: tira da lista de não lidos e desiste do que ainda não saiu. Também libera
+ * a chave: prazo dispensado e reaberto no mesmo dia precisa avisar de novo.
+ */
 export async function settleAlerts(
 	tx: Transaction,
 	which: SQL | undefined,
 ): Promise<void> {
 	const settled = await tx
 		.update(notifications)
-		.set({ readAt: new Date() })
-		.where(and(isNull(notifications.readAt), which))
+		.set({
+			readAt: sql`coalesce(${notifications.readAt}, now())`,
+			dedupeKey: sql`${notifications.dedupeKey} || ':settled:' || ${notifications.id}`,
+		})
+		.where(and(isUnsettled, which))
 		.returning({ id: notifications.id });
 	if (settled.length === 0) return;
 	await tx
@@ -126,6 +143,8 @@ export async function settleAlerts(
 					settled.map(({ id }) => id),
 				),
 				inArray(deliveries.status, ["pending", "failed"]),
+				// Falha definitiva continua visível como falha.
+				isNotNull(deliveries.nextAttemptAt),
 			),
 		);
 }

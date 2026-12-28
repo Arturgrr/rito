@@ -97,23 +97,30 @@ export function calculate(
 	}
 	const mode: RecessMode =
 		input.recess ?? (counting === "business_days" ? "suspends" : "runs");
-	const calendar = createCalendar(
-		input.courtCode,
-		mode,
-		closures,
-		input.locality,
-	);
-
-	const publication = informed
-		? { publishedOn: informed, skipped: [] }
-		: findPublication(calendar, from);
-	const { publishedOn } = publication;
-	const count = (total: number) =>
-		counting === "business_days"
-			? countBusinessDays(calendar, publishedOn, total)
-			: countCalendarDays(calendar, publishedOn, total);
-	const counted = count(doubled ? days * 2 : days);
-	const skipped = [...publication.skipped, ...counted.skipped];
+	const countIn = (recess: RecessMode, total: number) => {
+		const calendar = createCalendar(
+			input.courtCode,
+			recess,
+			closures,
+			input.locality,
+		);
+		const publication = informed
+			? { publishedOn: informed, skipped: [] }
+			: findPublication(calendar, from);
+		const count =
+			counting === "business_days" ? countBusinessDays : countCalendarDays;
+		const counted = count(calendar, publication.publishedOn, total);
+		return {
+			calendar,
+			publishedOn: publication.publishedOn,
+			startsOn: counted.startsOn,
+			dueOn: counted.dueOn,
+			skipped: [...publication.skipped, ...counted.skipped],
+		};
+	};
+	const total = doubled ? days * 2 : days;
+	const counted = countIn(mode, total);
+	const { calendar, publishedOn, skipped } = counted;
 
 	const warnings: string[] = [];
 	if (!availableOn) {
@@ -126,11 +133,24 @@ export function calculate(
 	}
 	if (doubled) {
 		warnings.push(
-			`Prazo contado em dobro. Sem a dobra, vence em ${formatDate(count(days).dueOn)}. A dobra não vale em Juizado Especial nem quando a lei já dá prazo próprio ao órgão (CPC, arts. 180, 183 e 186).`,
+			`Prazo contado em dobro. Sem a dobra, vence em ${formatDate(countIn(mode, days).dueOn)}. A dobra não vale em Juizado Especial nem quando a lei já dá prazo próprio ao órgão (CPC, arts. 180, 183 e 186).`,
+		);
+	}
+	if (some(publishedOn, counted.dueOn, inYearEndSuspension)) {
+		const other = countIn(mode === "runs" ? "suspends" : "runs", total);
+		const [running, suspended] =
+			mode === "runs" ? [counted, other] : [other, counted];
+		const missing = missingYears(calendar.court, from, suspended.dueOn);
+		warnings.push(
+			`Este prazo passa pelo recesso (20/12 a 20/01). Sem parar no recesso, vence em ${formatDate(running.dueOn)}; é o caso de réu preso, Lei Maria da Penha, medida urgente ou prazo que não é processual. Parando no recesso, vence em ${formatDate(suspended.dueOn)}. Usei ${formatDate(counted.dueOn)}. Confira qual vale.${
+				missing.length > 0
+					? ` Falta o calendário oficial de ${missing.join(" e ")} para confirmar essas datas.`
+					: ""
+			}`,
 		);
 	}
 	warnings.push(
-		...recessWarnings(input, mode, publishedOn, counted.dueOn),
+		...vacationWarnings(input.courtCode, publishedOn, counted.dueOn),
 		...calendarWarnings(calendar, from, counted.dueOn, skipped),
 	);
 	return {
@@ -279,21 +299,11 @@ function countCalendarDays(
 
 // --- Avisos -----------------------------------------------------------------------------------
 
-function recessWarnings(
-	input: CalculationInput,
-	mode: RecessMode,
+function vacationWarnings(
+	court: string,
 	publishedOn: CivilDate,
 	dueOn: CivilDate,
 ): string[] {
-	const warnings: string[] = [];
-	if (some(publishedOn, dueOn, inYearEndSuspension)) {
-		warnings.push(
-			mode === "suspends"
-				? "A conta parou de 20/12 a 20/01. Se for réu preso, Lei Maria da Penha ou medida urgente, o prazo não para e vence antes: refaça a conta sem a suspensão."
-				: "A conta não parou de 20/12 a 20/01, nem adiou o vencimento por causa do recesso. Se o prazo for processual e comum, ele se suspende nesse período e vence depois.",
-		);
-	}
-	const { courtCode: court } = input;
 	const ministersVacation = (date: CivilDate) => {
 		const monthDay = date.slice(5);
 		return (
@@ -305,11 +315,11 @@ function recessWarnings(
 		["STF", "STJ", "TST"].includes(court) &&
 		some(publishedOn, dueOn, ministersVacation)
 	) {
-		warnings.push(
+		return [
 			`O ${court} pode suspender prazos nas férias dos ministros (janeiro e julho). Esta conta não considerou isso, então a data pode estar mais cedo.`,
-		);
+		];
 	}
-	return warnings;
+	return [];
 }
 
 function calendarWarnings(

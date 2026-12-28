@@ -79,6 +79,55 @@ test("CPF, CNPJ e RG do texto ficam ocultos e voltam quando o agente devolve o t
 	).toThrow(/não existe/);
 });
 
+test("telefone e e-mail do texto ficam ocultos do agente e voltam iguais", () => {
+	for (const value of [
+		"(31) 99999-8888",
+		"(31)3333-4444",
+		"+55 (31) 99999-8888",
+		"+55 31 99999-8888",
+		"+5531999998888",
+		"31 99999-8888",
+		"99999-8888",
+		"31999998888",
+		"maria.exemplo+casa@mail.example.com",
+		"maria\\_exemplo@example.com",
+	]) {
+		const source = `Contato: ${value}, conforme fls. 10.`;
+		const { content, hidden } = hidePersonalData(source);
+		expect(content).toBe("Contato: {{oculto.1}}, conforme fls. 10.");
+		expect(hidden).toEqual([value]);
+		expect(restorePersonalData(content, source)).toBe(source);
+	}
+	const source =
+		"Tel.: 3333-4444, telefone 31 3333 4444, RG 1234567, e-mail a@example.com, CPF 111.444.777-35.";
+	const { content, hidden } = hidePersonalData(source);
+	expect(content.replaceAll(/\{\{oculto\.\d\}\}/g, "#")).toBe(
+		"Tel.: #, telefone #, RG #, e-mail #, CPF #.",
+	);
+	expect(hidden).toHaveLength(5);
+	expect(restorePersonalData(content, source)).toBe(source);
+});
+
+test("processo, data, dinheiro, lei, OAB, CEP e campo não são confundidos com dado pessoal", () => {
+	const source = [
+		"Processo 0000001-23.2024.8.13.0024 e 00000012320248130024",
+		"autos 5099999-88.2024.8.13.0024, fls. 1234-1240, biênio 2024-2025",
+		"em 28/12/2026, 28.12.2026 e 2026-12-28, às 14:00",
+		"R$ 1.234.567,89, R$ 99999,88 e R$ 912345678,00",
+		"Lei 13.105/2015, art. 1.022, Súmula 297, OAB/MG 123.456, CEP 30130-000",
+		"{{cliente.email}} {{cliente.telefone}} @ {{cliente.nome}}",
+	].join("\n");
+	expect(hidePersonalData(source)).toEqual({ content: source, hidden: [] });
+});
+
+test("texto hostil não trava a busca por dado pessoal", () => {
+	const started = performance.now();
+	for (const piece of ["a.", "a@a.", "9 ", "(31) 9", "RG ", "tel "]) {
+		hidePersonalData(piece.repeat(200_000 / piece.length));
+	}
+	expect(performance.now() - started).toBeLessThan(2_000);
+});
+
 test(".docx é um ZIP válido, em A4, com o texto e o aviso do que falta", async () => {
 	const data = await renderDocx({
 		title: "Petição",

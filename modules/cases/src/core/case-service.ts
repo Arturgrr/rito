@@ -11,6 +11,7 @@ import {
 	AppError,
 	assertHuman,
 	assertNotAgent,
+	hideTaxIds,
 	type Logger,
 	type RequestContext,
 } from "@rito/module-kit";
@@ -44,9 +45,8 @@ import {
 	toProceedingDetail,
 } from "./case-store.ts";
 import { onlyDigits } from "./cnj.ts";
-import { withPrivateErrors } from "./private-errors.ts";
 import { createProceedingService } from "./proceeding-service.ts";
-import { hideDocumentsIn, normalize, textFor } from "./text.ts";
+import { normalize, textFor } from "./text.ts";
 
 type NoteRow = typeof notes.$inferSelect;
 
@@ -80,7 +80,7 @@ export function createCaseService(input: {
 	logger: Logger;
 }) {
 	const { clients, logger } = input;
-	const run = withPrivateErrors(input.db);
+	const { run } = input.db;
 	const proceedingService = createProceedingService(run);
 
 	/** Se o módulo de clientes falhar, o caso continua abrindo, só que sem os nomes. */
@@ -538,7 +538,7 @@ async function linkClients(
 }
 
 const searchable = (title: string, opposingParty: string | null | undefined) =>
-	normalize(hideDocumentsIn(`${title} ${opposingParty ?? ""}`));
+	normalize(hideTaxIds(`${title} ${opposingParty ?? ""}`));
 
 function invalidClients(message: string): AppError {
 	return new AppError("invalid_input", message, {

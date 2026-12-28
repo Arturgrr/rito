@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { Logo } from "@/components/logo.tsx";
 import { NavLink } from "./nav-link.tsx";
 import { DAILY, OFFICE, SETTINGS } from "./navigation.ts";
+import { NotificationBell } from "./notification-bell.tsx";
 import { UserMenu } from "./user-menu.tsx";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -23,7 +24,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 					<Link to="/hoje" aria-label="Rito, ir para Hoje">
 						<Logo className="[&_svg]:size-8" />
 					</Link>
-					<UserMenu compact />
+					<div className="flex items-center">
+						<NotificationBell />
+						<UserMenu compact />
+					</div>
 				</header>
 				<main
 					id="conteudo"
@@ -41,13 +45,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Sidebar() {
 	return (
 		<div className="bg-card sticky top-0 hidden h-dvh flex-col border-r lg:flex">
-			<Link
-				to="/hoje"
-				aria-label="Rito, ir para Hoje"
-				className="m-4 mb-2 rounded-lg p-1"
-			>
-				<Logo />
-			</Link>
+			<div className="m-4 mb-2 flex items-center justify-between">
+				<Link
+					to="/hoje"
+					aria-label="Rito, ir para Hoje"
+					className="rounded-lg p-1"
+				>
+					<Logo />
+				</Link>
+				<NotificationBell />
+			</div>
 			<nav
 				aria-label="Principal"
 				className="flex flex-1 flex-col gap-1 overflow-y-auto p-3"

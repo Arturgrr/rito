@@ -97,6 +97,8 @@ test("CPF e CNPJ somem do texto livre, número de processo fica", () => {
 	expect(hide("CNPJ 12.345.678/0001-95")).toBe("CNPJ *");
 	expect(hide("CNPJ 12.ABC.345/01DE-35")).toBe("CNPJ *");
 	expect(hide("CNPJ 12345678000195")).toBe("CNPJ *");
+	expect(hide("CPF 123.456.789 – 09")).toBe("CPF *");
+	expect(hide("CNPJ 12.345.678 / 0001 - 95")).toBe("CNPJ *");
 	const cnj = "Processo 5001234-56.2026.8.13.0024 ou 50012345620268130024";
 	expect(hide(cnj)).toBe(cnj);
 	expect(hide("R$ 1.234.567,89 em 27/12/2026")).toBe(

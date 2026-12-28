@@ -44,15 +44,3 @@ export function maskDocument(document: string): string {
 		? `***.${document.slice(3, 6)}.${document.slice(6, 9)}-**`
 		: `**.${document.slice(2, 5)}.${document.slice(5, 8)}/****-**`;
 }
-
-const CNPJ_IN_TEXT =
-	/(?<![\dA-Z]|\d[.\-/])(?:[\dA-Z]{2}\.?[\dA-Z]{3}\.?[\dA-Z]{3}\/[\dA-Z]{4}-?\d{2}|\d{14})(?!\d)/gi;
-const CPF_IN_TEXT =
-	/(?<!\d|\d[.\-/])\d{3}[.\s]?\d{3}[.\s]?\d{3}[-./\s]?\d{2}(?!\d|[.\-/]\d)/g;
-
-/** O nome empresarial do MEI costuma trazer o CPF do dono, então nome também passa por aqui. */
-export function hideDocumentsIn(text: string): string {
-	return text
-		.replace(CNPJ_IN_TEXT, "[CNPJ oculto]")
-		.replace(CPF_IN_TEXT, "[CPF oculto]");
-}

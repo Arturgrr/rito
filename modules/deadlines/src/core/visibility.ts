@@ -1,6 +1,6 @@
 import type { CaseSummary, CasesApi } from "@rito/contracts";
 import type { UnitOfWork } from "@rito/db";
-import type { Logger, RequestContext } from "@rito/module-kit";
+import { hideTaxIds, type Logger, type RequestContext } from "@rito/module-kit";
 import {
 	and,
 	inArray,
@@ -71,6 +71,12 @@ export function isMaskedForAgent(
 	return (
 		ctx.actor.kind === "agent" && row.caseId === null && row.noticeId !== null
 	);
+}
+
+/** Texto livre como quem pediu pode ver: para o agente, sem CPF nem CNPJ. */
+export function textFor(ctx: RequestContext) {
+	return <Value extends string | null>(text: Value): Value | string =>
+		text !== null && ctx.actor.kind === "agent" ? hideTaxIds(text) : text;
 }
 
 /** Títulos para a tela. Se o módulo de casos falhar, o prazo aparece mesmo assim, sem o título. */

@@ -1,0 +1,1 @@
+ALTER TABLE "courts"."notices" ADD COLUMN "seal_reported_at" timestamp with time zone;

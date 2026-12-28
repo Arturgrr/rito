@@ -42,7 +42,7 @@ export function financeTools(service: FinanceService): AgentTool[] {
 		defineAgentTool({
 			name: "list_receivables",
 			title: "Honorários a receber",
-			description: `Lista parcelas de honorários em aberto, da mais antiga para a mais nova, com cliente, vencimento e saldo (até 50; o total soma todas). Sem \`until\`, vai até 30 dias à frente; as vencidas sempre entram. Só consulta: não registra pagamento nem envia cobrança. ${SCOPE}`,
+			description: `Lista parcelas de honorários em aberto, da mais antiga para a mais nova, com cliente, vencimento, valor cheio (amount), já pago (alreadyPaid) e o que falta receber (remaining). Mostra até 50; totalRemaining soma o que falta em todas. Sem \`until\`, vai até 30 dias à frente; as vencidas sempre entram. Só consulta: não registra pagamento nem envia cobrança. ${SCOPE}`,
 			effect: "read",
 			input: z.object({
 				until: civilDate
@@ -59,7 +59,9 @@ export function financeTools(service: FinanceService): AgentTool[] {
 				return {
 					until,
 					count: rows.length,
-					total: formatCents(rows.reduce((sum, row) => sum + row.openCents, 0)),
+					totalRemaining: formatCents(
+						rows.reduce((sum, row) => sum + row.openCents, 0),
+					),
 					truncated: rows.length > LIST_LIMIT,
 					items: rows.slice(0, LIST_LIMIT).map((row) => ({
 						client: row.clientName,
@@ -67,10 +69,9 @@ export function financeTools(service: FinanceService): AgentTool[] {
 						description: row.description,
 						dueOn: row.dueOn,
 						overdue: row.status === "overdue",
-						open: formatCents(row.openCents),
-						...(row.paidCents > 0
-							? { alreadyPaid: formatCents(row.paidCents) }
-							: {}),
+						amount: formatCents(row.amountCents),
+						alreadyPaid: formatCents(row.paidCents),
+						remaining: formatCents(row.openCents),
 					})),
 				};
 			},

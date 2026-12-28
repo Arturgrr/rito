@@ -87,12 +87,3 @@ export function normalized(text: string): string {
 		.replace(/\s+/g, " ")
 		.trim();
 }
-
-const CPF = /(?<!\d)\d{3}[. ]?\d{3}[. ]?\d{3}[- ]?\d{2}(?!\d)/g;
-const CNPJ =
-	/(?<![\dA-Z])(?:[\dA-Z]{2}\.[\dA-Z]{3}\.[\dA-Z]{3}\/[\dA-Z]{4}-\d{2}|\d{14})(?!\d)/g;
-
-/** Agente de IA nunca recebe CPF ou CNPJ inteiro. */
-export function maskDocuments(text: string): string {
-	return text.replace(CNPJ, "[CNPJ oculto]").replace(CPF, "[CPF oculto]");
-}

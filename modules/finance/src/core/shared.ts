@@ -2,7 +2,9 @@ import type { CasesApi, ClientsApi } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
 import {
 	AppError,
+	assertRole,
 	type CivilDate,
+	hideTaxIds,
 	type Logger,
 	type RequestContext,
 	today,
@@ -23,6 +25,16 @@ export interface FinanceInput {
 export interface Links {
 	clientId: string | null;
 	caseId: string | null;
+}
+
+/** Dinheiro do escritório é assunto de dono e administrador, também para o agente que os representa. */
+export function assertFinanceAccess(ctx: RequestContext): void {
+	assertRole(ctx, ["owner", "admin"]);
+}
+
+/** Texto livre pode ter CPF ou CNPJ digitado; para agente de IA ele sai oculto. */
+export function textFor(ctx: RequestContext, text: string): string {
+	return ctx.actor.kind === "agent" ? hideTaxIds(text) : text;
 }
 
 export type Shared = ReturnType<typeof createShared>;
@@ -92,7 +104,10 @@ export function createShared({
 			) => {
 				if (ids.length === 0) return new Map<string, string>();
 				try {
-					return new Map(await load(ids));
+					const names = await load(ids);
+					return new Map(
+						names.map(([id, name]) => [id, textFor(ctx, name)] as const),
+					);
 				} catch (error) {
 					logger.warn({ err: error }, "finance: names unavailable");
 					return new Map<string, string>();
