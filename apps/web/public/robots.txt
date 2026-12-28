@@ -1,3 +1,3 @@
-# https://www.robotstxt.org/robotstxt.html
+# Sistema interno do escritório: nada aqui é para buscador.
 User-agent: *
-Disallow:
+Disallow: /

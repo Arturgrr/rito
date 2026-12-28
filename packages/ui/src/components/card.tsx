@@ -1,17 +1,12 @@
 import { cn } from "@rito/ui/lib/utils";
 import type * as React from "react";
 
-function Card({
-	className,
-	size = "default",
-	...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+function Card({ className, ...props }: React.ComponentProps<"section">) {
 	return (
-		<div
+		<section
 			data-slot="card"
-			data-size={size}
 			className={cn(
-				"group/card bg-card text-card-foreground ring-foreground/10 flex flex-col gap-(--card-spacing) overflow-hidden rounded-none py-(--card-spacing) text-xs/relaxed ring-1 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-none *:[img:last-child]:rounded-none",
+				"bg-card text-card-foreground flex flex-col gap-5 rounded-xl border p-5 sm:p-6",
 				className,
 			)}
 			{...props}
@@ -24,7 +19,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="card-header"
 			className={cn(
-				"group/card-header @container/card-header grid auto-rows-min items-start gap-1 rounded-none px-(--card-spacing) has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)",
+				"flex flex-wrap items-start justify-between gap-x-4 gap-y-3",
 				className,
 			)}
 			{...props}
@@ -32,49 +27,26 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
+/** Título do cartão, com uma frase opcional embaixo. Use dentro de `CardHeader`. */
+function CardTitle({
+	className,
+	description,
+	children,
+	...props
+}: React.ComponentProps<"h2"> & { description?: React.ReactNode }) {
 	return (
-		<div
-			data-slot="card-title"
-			className={cn(
-				"cn-font-heading text-sm font-medium group-data-[size=sm]/card:text-sm",
-				className,
+		<div className="min-w-0 flex-1 basis-60">
+			<h2
+				data-slot="card-title"
+				className={cn("text-xl leading-snug font-semibold", className)}
+				{...props}
+			>
+				{children}
+			</h2>
+			{description && (
+				<p className="text-muted-foreground mt-1">{description}</p>
 			)}
-			{...props}
-		/>
-	);
-}
-
-function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
-	return (
-		<div
-			data-slot="card-description"
-			className={cn("text-muted-foreground text-xs/relaxed", className)}
-			{...props}
-		/>
-	);
-}
-
-function CardAction({ className, ...props }: React.ComponentProps<"div">) {
-	return (
-		<div
-			data-slot="card-action"
-			className={cn(
-				"col-start-2 row-span-2 row-start-1 self-start justify-self-end",
-				className,
-			)}
-			{...props}
-		/>
-	);
-}
-
-function CardContent({ className, ...props }: React.ComponentProps<"div">) {
-	return (
-		<div
-			data-slot="card-content"
-			className={cn("px-(--card-spacing)", className)}
-			{...props}
-		/>
+		</div>
 	);
 }
 
@@ -82,21 +54,10 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="card-footer"
-			className={cn(
-				"flex items-center rounded-none border-t p-(--card-spacing)",
-				className,
-			)}
+			className={cn("flex flex-wrap items-center gap-3", className)}
 			{...props}
 		/>
 	);
 }
 
-export {
-	Card,
-	CardAction,
-	CardContent,
-	CardDescription,
-	CardFooter,
-	CardHeader,
-	CardTitle,
-};
+export { Card, CardFooter, CardHeader, CardTitle };

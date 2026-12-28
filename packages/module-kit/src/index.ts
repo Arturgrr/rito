@@ -6,4 +6,5 @@ export * from "./events.ts";
 export * from "./http.ts";
 export * from "./http-app.ts";
 export * from "./module.ts";
+export * from "./personal-data.ts";
 export * from "./resilience.ts";

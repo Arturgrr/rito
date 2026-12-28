@@ -1,0 +1,1621 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a8dbdcb8-8a99-499d-966a-7658e84220b1",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_schema",
+      "statementTarget": [
+        "schema",
+        "cases"
+      ],
+      "writes": [
+        "s|sch|cases",
+        "n|sch|cases",
+        "e|sch|cases"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "cases",
+        "case_clients"
+      ],
+      "writes": [
+        "s|tbl|cases.case_clients",
+        "n|tbl|cases.case_clients",
+        "e|tbl|cases.case_clients",
+        "n|rel|cases.case_clients",
+        "n|type|cases.case_clients",
+        "n|rel|cases.case_clients_pkey",
+        "n|rel|cases.case_clients_uq"
+      ],
+      "reads": [
+        "n|sch|cases"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "cases",
+        "cases"
+      ],
+      "writes": [
+        "s|tbl|cases.cases",
+        "n|tbl|cases.cases",
+        "e|tbl|cases.cases",
+        "n|rel|cases.cases",
+        "n|type|cases.cases",
+        "n|rel|cases.cases_pkey",
+        "n|rel|cases.cases_tenant_id_uq"
+      ],
+      "reads": [
+        "n|sch|cases"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "cases",
+        "inbox"
+      ],
+      "writes": [
+        "s|tbl|cases.inbox",
+        "n|tbl|cases.inbox",
+        "e|tbl|cases.inbox",
+        "n|rel|cases.inbox",
+        "n|type|cases.inbox",
+        "n|rel|cases.inbox_pkey"
+      ],
+      "reads": [
+        "n|sch|cases"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "cases",
+        "movements"
+      ],
+      "writes": [
+        "s|tbl|cases.movements",
+        "n|tbl|cases.movements",
+        "e|tbl|cases.movements",
+        "n|rel|cases.movements",
+        "n|type|cases.movements",
+        "n|rel|cases.movements_pkey",
+        "n|rel|cases.movements_origin_uq"
+      ],
+      "reads": [
+        "n|sch|cases"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "cases",
+        "notes"
+      ],
+      "writes": [
+        "s|tbl|cases.notes",
+        "n|tbl|cases.notes",
+        "e|tbl|cases.notes",
+        "n|rel|cases.notes",
+        "n|type|cases.notes",
+        "n|rel|cases.notes_pkey"
+      ],
+      "reads": [
+        "n|sch|cases"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "cases",
+        "outbox"
+      ],
+      "writes": [
+        "s|tbl|cases.outbox",
+        "n|tbl|cases.outbox",
+        "e|tbl|cases.outbox",
+        "n|rel|cases.outbox",
+        "n|type|cases.outbox",
+        "n|rel|cases.outbox_pkey"
+      ],
+      "reads": [
+        "n|sch|cases"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "cases",
+        "proceedings"
+      ],
+      "writes": [
+        "s|tbl|cases.proceedings",
+        "n|tbl|cases.proceedings",
+        "e|tbl|cases.proceedings",
+        "n|rel|cases.proceedings",
+        "n|type|cases.proceedings",
+        "n|rel|cases.proceedings_pkey",
+        "n|rel|cases.proceedings_tenant_id_uq",
+        "n|rel|cases.proceedings_tenant_cnj_uq"
+      ],
+      "reads": [
+        "n|sch|cases"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "cases",
+        "case_clients",
+        "case_clients_client_idx"
+      ],
+      "writes": [
+        "s|idx|cases.case_clients_client_idx",
+        "n|idx|cases.case_clients_client_idx",
+        "e|idx|cases.case_clients_client_idx",
+        "n|rel|cases.case_clients_client_idx"
+      ],
+      "reads": [
+        "n|tbl|cases.case_clients",
+        "n|sch|cases",
+        "n|col|cases.case_clients.tenant_id",
+        "n|col|cases.case_clients.client_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "cases",
+        "cases",
+        "cases_tenant_updated_idx"
+      ],
+      "writes": [
+        "s|idx|cases.cases_tenant_updated_idx",
+        "n|idx|cases.cases_tenant_updated_idx",
+        "e|idx|cases.cases_tenant_updated_idx",
+        "n|rel|cases.cases_tenant_updated_idx"
+      ],
+      "reads": [
+        "n|tbl|cases.cases",
+        "n|sch|cases",
+        "n|col|cases.cases.tenant_id",
+        "n|col|cases.cases.updated_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "cases",
+        "movements",
+        "movements_recent_idx"
+      ],
+      "writes": [
+        "s|idx|cases.movements_recent_idx",
+        "n|idx|cases.movements_recent_idx",
+        "e|idx|cases.movements_recent_idx",
+        "n|rel|cases.movements_recent_idx"
+      ],
+      "reads": [
+        "n|tbl|cases.movements",
+        "n|sch|cases",
+        "n|col|cases.movements.tenant_id",
+        "n|col|cases.movements.proceeding_id",
+        "n|col|cases.movements.occurred_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "cases",
+        "notes",
+        "notes_case_idx"
+      ],
+      "writes": [
+        "s|idx|cases.notes_case_idx",
+        "n|idx|cases.notes_case_idx",
+        "e|idx|cases.notes_case_idx",
+        "n|rel|cases.notes_case_idx"
+      ],
+      "reads": [
+        "n|tbl|cases.notes",
+        "n|sch|cases",
+        "n|col|cases.notes.tenant_id",
+        "n|col|cases.notes.case_id",
+        "n|col|cases.notes.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "cases",
+        "outbox",
+        "outbox_pending_idx"
+      ],
+      "writes": [
+        "s|idx|cases.outbox_pending_idx",
+        "n|idx|cases.outbox_pending_idx",
+        "e|idx|cases.outbox_pending_idx",
+        "n|rel|cases.outbox_pending_idx"
+      ],
+      "reads": [
+        "n|tbl|cases.outbox",
+        "n|sch|cases",
+        "n|col|cases.outbox.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "cases",
+        "proceedings",
+        "proceedings_case_idx"
+      ],
+      "writes": [
+        "s|idx|cases.proceedings_case_idx",
+        "n|idx|cases.proceedings_case_idx",
+        "e|idx|cases.proceedings_case_idx",
+        "n|rel|cases.proceedings_case_idx"
+      ],
+      "reads": [
+        "n|tbl|cases.proceedings",
+        "n|sch|cases",
+        "n|col|cases.proceedings.tenant_id",
+        "n|col|cases.proceedings.case_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "cases",
+        "case_clients"
+      ],
+      "writes": [
+        "s|fk|cases.case_clients.case_clients_case_fk",
+        "n|fk|cases.case_clients.case_clients_case_fk",
+        "e|fk|cases.case_clients.case_clients_case_fk",
+        "n|con|cases.case_clients.case_clients_case_fk"
+      ],
+      "reads": [
+        "n|tbl|cases.case_clients",
+        "n|sch|cases",
+        "n|tbl|cases.cases",
+        "n|sch|cases",
+        "n|col|cases.case_clients.tenant_id",
+        "n|col|cases.case_clients.case_id",
+        "n|col|cases.cases.tenant_id",
+        "n|col|cases.cases.id",
+        "e|uniqueness|cases.cases.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "cases",
+        "movements"
+      ],
+      "writes": [
+        "s|fk|cases.movements.movements_proceeding_fk",
+        "n|fk|cases.movements.movements_proceeding_fk",
+        "e|fk|cases.movements.movements_proceeding_fk",
+        "n|con|cases.movements.movements_proceeding_fk"
+      ],
+      "reads": [
+        "n|tbl|cases.movements",
+        "n|sch|cases",
+        "n|tbl|cases.proceedings",
+        "n|sch|cases",
+        "n|col|cases.movements.tenant_id",
+        "n|col|cases.movements.proceeding_id",
+        "n|col|cases.proceedings.tenant_id",
+        "n|col|cases.proceedings.id",
+        "e|uniqueness|cases.proceedings.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "cases",
+        "notes"
+      ],
+      "writes": [
+        "s|fk|cases.notes.notes_case_fk",
+        "n|fk|cases.notes.notes_case_fk",
+        "e|fk|cases.notes.notes_case_fk",
+        "n|con|cases.notes.notes_case_fk"
+      ],
+      "reads": [
+        "n|tbl|cases.notes",
+        "n|sch|cases",
+        "n|tbl|cases.cases",
+        "n|sch|cases",
+        "n|col|cases.notes.tenant_id",
+        "n|col|cases.notes.case_id",
+        "n|col|cases.cases.tenant_id",
+        "n|col|cases.cases.id",
+        "e|uniqueness|cases.cases.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "cases",
+        "proceedings"
+      ],
+      "writes": [
+        "s|fk|cases.proceedings.proceedings_case_fk",
+        "n|fk|cases.proceedings.proceedings_case_fk",
+        "e|fk|cases.proceedings.proceedings_case_fk",
+        "n|con|cases.proceedings.proceedings_case_fk"
+      ],
+      "reads": [
+        "n|tbl|cases.proceedings",
+        "n|sch|cases",
+        "n|tbl|cases.cases",
+        "n|sch|cases",
+        "n|col|cases.proceedings.tenant_id",
+        "n|col|cases.proceedings.case_id",
+        "n|col|cases.cases.tenant_id",
+        "n|col|cases.cases.id",
+        "e|uniqueness|cases.cases.id.tenant_id"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "name": "cases",
+      "entityType": "schemas"
+    },
+    {
+      "schema": "cases",
+      "name": "case_clients",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "cases",
+      "name": "cases",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "cases",
+      "name": "inbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "cases",
+      "name": "movements",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "cases",
+      "name": "notes",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "cases",
+      "name": "outbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "cases",
+      "name": "proceedings",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "client_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "search_text",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "area",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "opposing_party",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "description",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "urgency_notes",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "agent_access",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'default'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "closed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "inbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "inbox",
+      "name": "event_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "inbox",
+      "name": "handler",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "inbox",
+      "name": "processed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "proceeding_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "external_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "occurred_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "code",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "detail",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "author_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "author_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "agent_client_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "body",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "outbox",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "outbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "outbox",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "outbox",
+      "name": "payload",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "outbox",
+      "name": "actor",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "outbox",
+      "name": "occurred_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "outbox",
+      "name": "dispatched_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "cnj_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "instance",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "proceeding_class",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "court_unit",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "sealed",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "monitored",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "true",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "case_clients_client_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "client_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "cases_tenant_updated_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "updated_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "movements_recent_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "proceeding_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "occurred_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "notes_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "created_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "cases",
+      "table": "outbox",
+      "name": "outbox_pending_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"dispatched_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "proceedings_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "case_clients_case_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "case_id"
+      ],
+      "schemaTo": "cases",
+      "tableTo": "cases",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "movements_proceeding_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "proceeding_id"
+      ],
+      "schemaTo": "cases",
+      "tableTo": "proceedings",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "notes_case_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "case_id"
+      ],
+      "schemaTo": "cases",
+      "tableTo": "cases",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "proceedings_case_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "case_id"
+      ],
+      "schemaTo": "cases",
+      "tableTo": "cases",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "cases",
+      "table": "inbox",
+      "name": "inbox_pkey",
+      "columns": [
+        "event_id",
+        "handler"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "case_clients_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "cases_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "movements_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "cases",
+      "table": "notes",
+      "name": "notes_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "cases",
+      "table": "outbox",
+      "name": "outbox_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "proceedings_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "cases",
+      "table": "case_clients",
+      "name": "case_clients_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "case_id",
+        "client_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "cases",
+      "table": "cases",
+      "name": "cases_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "cases",
+      "table": "movements",
+      "name": "movements_origin_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "proceeding_id",
+        "source",
+        "external_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "proceedings_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "cases",
+      "table": "proceedings",
+      "name": "proceedings_tenant_cnj_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "cnj_number"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    }
+  ]
+}

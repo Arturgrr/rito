@@ -73,6 +73,14 @@ export interface CasesApi {
 		cnj: string,
 	): Promise<ProceedingSummary | null>;
 	listMonitoredProceedings(ctx: RequestContext): Promise<ProceedingSummary[]>;
+	/**
+	 * O tribunal indicou segredo de justiça. Só fecha o acesso, nunca abre: esconde o caso dos agentes e
+	 * cancela liberação anterior. Idempotente. Liberar de novo é decisão de uma pessoa.
+	 */
+	markProceedingSealed(
+		ctx: RequestContext,
+		proceedingId: string,
+	): Promise<void>;
 	/** Idempotente por `externalId` + origem. Devolve quantos eram novos. */
 	appendMovements(
 		ctx: RequestContext,

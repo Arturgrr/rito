@@ -1,0 +1,2707 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c2bf6eb6-0008-4970-94ee-546a004dead2",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_schema",
+      "statementTarget": [
+        "schema",
+        "courts"
+      ],
+      "writes": [
+        "s|sch|courts",
+        "n|sch|courts",
+        "e|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "datajud_snapshots"
+      ],
+      "writes": [
+        "s|tbl|courts.datajud_snapshots",
+        "n|tbl|courts.datajud_snapshots",
+        "e|tbl|courts.datajud_snapshots",
+        "n|rel|courts.datajud_snapshots",
+        "n|type|courts.datajud_snapshots",
+        "n|rel|courts.datajud_snapshots_pkey",
+        "n|rel|courts.datajud_snapshots_proceeding_uq"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "inbox"
+      ],
+      "writes": [
+        "s|tbl|courts.inbox",
+        "n|tbl|courts.inbox",
+        "e|tbl|courts.inbox",
+        "n|rel|courts.inbox",
+        "n|type|courts.inbox",
+        "n|rel|courts.inbox_pkey"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "notice_communications"
+      ],
+      "writes": [
+        "s|tbl|courts.notice_communications",
+        "n|tbl|courts.notice_communications",
+        "e|tbl|courts.notice_communications",
+        "n|rel|courts.notice_communications",
+        "n|type|courts.notice_communications",
+        "n|rel|courts.notice_communications_pkey",
+        "n|rel|courts.notice_communications_external_uq"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "notice_history"
+      ],
+      "writes": [
+        "s|tbl|courts.notice_history",
+        "n|tbl|courts.notice_history",
+        "e|tbl|courts.notice_history",
+        "n|rel|courts.notice_history",
+        "n|type|courts.notice_history",
+        "n|rel|courts.notice_history_pkey"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "notices"
+      ],
+      "writes": [
+        "s|tbl|courts.notices",
+        "n|tbl|courts.notices",
+        "e|tbl|courts.notices",
+        "n|rel|courts.notices",
+        "n|type|courts.notices",
+        "n|rel|courts.notices_pkey",
+        "n|rel|courts.notices_tenant_id_uq"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "outbox"
+      ],
+      "writes": [
+        "s|tbl|courts.outbox",
+        "n|tbl|courts.outbox",
+        "e|tbl|courts.outbox",
+        "n|rel|courts.outbox",
+        "n|type|courts.outbox",
+        "n|rel|courts.outbox_pkey"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "source_alerts"
+      ],
+      "writes": [
+        "s|tbl|courts.source_alerts",
+        "n|tbl|courts.source_alerts",
+        "e|tbl|courts.source_alerts",
+        "n|rel|courts.source_alerts",
+        "n|type|courts.source_alerts",
+        "n|rel|courts.source_alerts_pkey",
+        "n|rel|courts.source_alerts_source_uq"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "sync_cursors"
+      ],
+      "writes": [
+        "s|tbl|courts.sync_cursors",
+        "n|tbl|courts.sync_cursors",
+        "e|tbl|courts.sync_cursors",
+        "n|rel|courts.sync_cursors",
+        "n|type|courts.sync_cursors",
+        "n|rel|courts.sync_cursors_pkey",
+        "n|rel|courts.sync_cursors_tenant_id_uq",
+        "n|rel|courts.sync_cursors_target_uq"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "sync_problems"
+      ],
+      "writes": [
+        "s|tbl|courts.sync_problems",
+        "n|tbl|courts.sync_problems",
+        "e|tbl|courts.sync_problems",
+        "n|rel|courts.sync_problems",
+        "n|type|courts.sync_problems",
+        "n|rel|courts.sync_problems_pkey",
+        "n|rel|courts.sync_problems_key_uq"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "courts",
+        "sync_runs"
+      ],
+      "writes": [
+        "s|tbl|courts.sync_runs",
+        "n|tbl|courts.sync_runs",
+        "e|tbl|courts.sync_runs",
+        "n|rel|courts.sync_runs",
+        "n|type|courts.sync_runs",
+        "n|rel|courts.sync_runs_pkey"
+      ],
+      "reads": [
+        "n|sch|courts"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "courts",
+        "notice_communications",
+        "notice_communications_notice_idx"
+      ],
+      "writes": [
+        "s|idx|courts.notice_communications_notice_idx",
+        "n|idx|courts.notice_communications_notice_idx",
+        "e|idx|courts.notice_communications_notice_idx",
+        "n|rel|courts.notice_communications_notice_idx"
+      ],
+      "reads": [
+        "n|tbl|courts.notice_communications",
+        "n|sch|courts",
+        "n|col|courts.notice_communications.tenant_id",
+        "n|col|courts.notice_communications.notice_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "courts",
+        "notice_history",
+        "notice_history_notice_idx"
+      ],
+      "writes": [
+        "s|idx|courts.notice_history_notice_idx",
+        "n|idx|courts.notice_history_notice_idx",
+        "e|idx|courts.notice_history_notice_idx",
+        "n|rel|courts.notice_history_notice_idx"
+      ],
+      "reads": [
+        "n|tbl|courts.notice_history",
+        "n|sch|courts",
+        "n|col|courts.notice_history.tenant_id",
+        "n|col|courts.notice_history.notice_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "courts",
+        "notices",
+        "notices_available_idx"
+      ],
+      "writes": [
+        "s|idx|courts.notices_available_idx",
+        "n|idx|courts.notices_available_idx",
+        "e|idx|courts.notices_available_idx",
+        "n|rel|courts.notices_available_idx"
+      ],
+      "reads": [
+        "n|tbl|courts.notices",
+        "n|sch|courts",
+        "n|col|courts.notices.tenant_id",
+        "n|col|courts.notices.available_on",
+        "n|col|courts.notices.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "courts",
+        "notices",
+        "notices_unhandled_idx"
+      ],
+      "writes": [
+        "s|idx|courts.notices_unhandled_idx",
+        "n|idx|courts.notices_unhandled_idx",
+        "e|idx|courts.notices_unhandled_idx",
+        "n|rel|courts.notices_unhandled_idx"
+      ],
+      "reads": [
+        "n|tbl|courts.notices",
+        "n|sch|courts",
+        "n|col|courts.notices.tenant_id",
+        "n|col|courts.notices.available_on"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "courts",
+        "notices",
+        "notices_cnj_idx"
+      ],
+      "writes": [
+        "s|idx|courts.notices_cnj_idx",
+        "n|idx|courts.notices_cnj_idx",
+        "e|idx|courts.notices_cnj_idx",
+        "n|rel|courts.notices_cnj_idx"
+      ],
+      "reads": [
+        "n|tbl|courts.notices",
+        "n|sch|courts",
+        "n|col|courts.notices.tenant_id",
+        "n|col|courts.notices.cnj_number"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "courts",
+        "notices",
+        "notices_case_idx"
+      ],
+      "writes": [
+        "s|idx|courts.notices_case_idx",
+        "n|idx|courts.notices_case_idx",
+        "e|idx|courts.notices_case_idx",
+        "n|rel|courts.notices_case_idx"
+      ],
+      "reads": [
+        "n|tbl|courts.notices",
+        "n|sch|courts",
+        "n|col|courts.notices.tenant_id",
+        "n|col|courts.notices.case_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "courts",
+        "outbox",
+        "outbox_pending_idx"
+      ],
+      "writes": [
+        "s|idx|courts.outbox_pending_idx",
+        "n|idx|courts.outbox_pending_idx",
+        "e|idx|courts.outbox_pending_idx",
+        "n|rel|courts.outbox_pending_idx"
+      ],
+      "reads": [
+        "n|tbl|courts.outbox",
+        "n|sch|courts",
+        "n|col|courts.outbox.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "courts",
+        "sync_runs",
+        "sync_runs_cursor_idx"
+      ],
+      "writes": [
+        "s|idx|courts.sync_runs_cursor_idx",
+        "n|idx|courts.sync_runs_cursor_idx",
+        "e|idx|courts.sync_runs_cursor_idx",
+        "n|rel|courts.sync_runs_cursor_idx"
+      ],
+      "reads": [
+        "n|tbl|courts.sync_runs",
+        "n|sch|courts",
+        "n|col|courts.sync_runs.tenant_id",
+        "n|col|courts.sync_runs.cursor_id",
+        "n|col|courts.sync_runs.started_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "courts",
+        "notice_communications"
+      ],
+      "writes": [
+        "s|fk|courts.notice_communications.notice_communications_notice_fk",
+        "n|fk|courts.notice_communications.notice_communications_notice_fk",
+        "e|fk|courts.notice_communications.notice_communications_notice_fk",
+        "n|con|courts.notice_communications.notice_communications_notice_fk"
+      ],
+      "reads": [
+        "n|tbl|courts.notice_communications",
+        "n|sch|courts",
+        "n|tbl|courts.notices",
+        "n|sch|courts",
+        "n|col|courts.notice_communications.tenant_id",
+        "n|col|courts.notice_communications.notice_id",
+        "n|col|courts.notices.tenant_id",
+        "n|col|courts.notices.id",
+        "e|uniqueness|courts.notices.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "courts",
+        "notice_history"
+      ],
+      "writes": [
+        "s|fk|courts.notice_history.notice_history_notice_fk",
+        "n|fk|courts.notice_history.notice_history_notice_fk",
+        "e|fk|courts.notice_history.notice_history_notice_fk",
+        "n|con|courts.notice_history.notice_history_notice_fk"
+      ],
+      "reads": [
+        "n|tbl|courts.notice_history",
+        "n|sch|courts",
+        "n|tbl|courts.notices",
+        "n|sch|courts",
+        "n|col|courts.notice_history.tenant_id",
+        "n|col|courts.notice_history.notice_id",
+        "n|col|courts.notices.tenant_id",
+        "n|col|courts.notices.id",
+        "e|uniqueness|courts.notices.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "courts",
+        "notices"
+      ],
+      "writes": [
+        "s|fk|courts.notices.notices_republication_of_fk",
+        "n|fk|courts.notices.notices_republication_of_fk",
+        "e|fk|courts.notices.notices_republication_of_fk",
+        "n|con|courts.notices.notices_republication_of_fk"
+      ],
+      "reads": [
+        "n|tbl|courts.notices",
+        "n|sch|courts",
+        "n|tbl|courts.notices",
+        "n|sch|courts",
+        "n|col|courts.notices.tenant_id",
+        "n|col|courts.notices.republication_of",
+        "n|col|courts.notices.tenant_id",
+        "n|col|courts.notices.id",
+        "e|uniqueness|courts.notices.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "courts",
+        "sync_runs"
+      ],
+      "writes": [
+        "s|fk|courts.sync_runs.sync_runs_cursor_fk",
+        "n|fk|courts.sync_runs.sync_runs_cursor_fk",
+        "e|fk|courts.sync_runs.sync_runs_cursor_fk",
+        "n|con|courts.sync_runs.sync_runs_cursor_fk"
+      ],
+      "reads": [
+        "n|tbl|courts.sync_runs",
+        "n|sch|courts",
+        "n|tbl|courts.sync_cursors",
+        "n|sch|courts",
+        "n|col|courts.sync_runs.tenant_id",
+        "n|col|courts.sync_runs.cursor_id",
+        "n|col|courts.sync_cursors.tenant_id",
+        "n|col|courts.sync_cursors.id",
+        "e|uniqueness|courts.sync_cursors.id.tenant_id"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "name": "courts",
+      "entityType": "schemas"
+    },
+    {
+      "schema": "courts",
+      "name": "datajud_snapshots",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "name": "inbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "name": "notice_communications",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "name": "notice_history",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "name": "notices",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "name": "outbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "name": "source_alerts",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "name": "sync_cursors",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "name": "sync_problems",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "name": "sync_runs",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "proceeding_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "cnj_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "found",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "class_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "court",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "secrecy_level",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "source_updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "movement_count",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "latest_movement_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "checked_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "inbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "inbox",
+      "name": "event_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "inbox",
+      "name": "handler",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "inbox",
+      "name": "processed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "notice_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "external_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "certificate_hash",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "number",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "link",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "recipients",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "lawyers",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "raw_hash",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "cancelled",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "cancelled_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "cancel_reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "notice_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "action",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "note",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "previous",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "origin",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'active'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "cnj_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "raw_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "proceeding_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "linked_by",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "available_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "published_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "date_warnings",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 1,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "document_type",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "class_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "medium",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "court",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "text",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "link",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "content_hash",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "secret",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "republication_of",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "version",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "1",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "announced_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "handled_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "handled_by",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "handled_note",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "outbox",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "outbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "outbox",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "outbox",
+      "name": "payload",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "outbox",
+      "name": "actor",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "outbox",
+      "name": "occurred_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "outbox",
+      "name": "dispatched_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "since",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "target_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "target_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "lawyer_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "proceeding_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "active",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "active_since",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "covered_through",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "last_attempt_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "last_success_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "failing_since",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "failures",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "last_error",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "next_attempt_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "lease_until",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "external_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "raw",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "found_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "resolved_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "resolved_by",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "cursor_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "started_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "finished_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "outcome",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "added",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "error",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "notice_communications_notice_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "notice_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "notice_history_notice_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "notice_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "notices_available_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "available_on",
+          "isExpression": false,
+          "asc": false,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": false,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "notices_unhandled_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "available_on",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"handled_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "notices_cnj_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "cnj_number",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "notices_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "courts",
+      "table": "outbox",
+      "name": "outbox_pending_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"dispatched_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "sync_runs_cursor_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "cursor_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "started_at",
+          "isExpression": false,
+          "asc": false,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "notice_communications_notice_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "notice_id"
+      ],
+      "schemaTo": "courts",
+      "tableTo": "notices",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "notice_history_notice_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "notice_id"
+      ],
+      "schemaTo": "courts",
+      "tableTo": "notices",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "notices_republication_of_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "republication_of"
+      ],
+      "schemaTo": "courts",
+      "tableTo": "notices",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "sync_runs_cursor_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "cursor_id"
+      ],
+      "schemaTo": "courts",
+      "tableTo": "sync_cursors",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "courts",
+      "table": "inbox",
+      "name": "inbox_pkey",
+      "columns": [
+        "event_id",
+        "handler"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "datajud_snapshots_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "notice_communications_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_history",
+      "name": "notice_history_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "notices_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "outbox",
+      "name": "outbox_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "source_alerts_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "sync_cursors_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "sync_problems_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_runs",
+      "name": "sync_runs_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "courts",
+      "table": "datajud_snapshots",
+      "name": "datajud_snapshots_proceeding_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "proceeding_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "courts",
+      "table": "notice_communications",
+      "name": "notice_communications_external_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "source",
+        "external_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "courts",
+      "table": "notices",
+      "name": "notices_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "courts",
+      "table": "source_alerts",
+      "name": "source_alerts_source_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "source"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "sync_cursors_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_cursors",
+      "name": "sync_cursors_target_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "source",
+        "target_kind",
+        "target_key"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "courts",
+      "table": "sync_problems",
+      "name": "sync_problems_key_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "source",
+        "external_key"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    }
+  ]
+}

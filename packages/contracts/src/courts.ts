@@ -38,27 +38,42 @@ export interface CourtsApi {
 	syncStatus(ctx: RequestContext): Promise<SyncStatus[]>;
 }
 
+const noticeEvent = z.object({
+	noticeId: z.uuid(),
+	courtCode,
+	cnjNumber: cnjNumber.nullable(),
+	proceedingId: z.uuid().nullable(),
+	caseId: z.uuid().nullable(),
+	availableOn: civilDate,
+	publishedOn: civilDate,
+	/** Tipo informado pelo tribunal, por exemplo "Intimação". */
+	kind: z.string(),
+	/** Órgão julgador. */
+	court: z.string().nullable(),
+	/** Texto sem HTML, para o módulo de prazos procurar o prazo. */
+	text: z.string(),
+	/** Repete outra publicação do mesmo ato. Pode reabrir o prazo, então nunca é descartada. */
+	republicationOf: z.uuid().nullable(),
+});
+
 /** Publicação nova no DJEN. Sai uma vez por comunicação, mesmo que a advogada tenha várias OABs. */
 export const noticeReceived = defineEvent(
 	"courts.notice_received",
-	z.object({
-		noticeId: z.uuid(),
-		courtCode,
-		cnjNumber: cnjNumber.nullable(),
-		proceedingId: z.uuid().nullable(),
-		caseId: z.uuid().nullable(),
-		availableOn: civilDate,
-		publishedOn: civilDate,
-		/** Tipo informado pelo tribunal, por exemplo "Intimação". */
-		kind: z.string(),
-		/** Órgão julgador. */
-		court: z.string().nullable(),
-		/** Texto sem HTML, para o módulo de prazos procurar o prazo. */
-		text: z.string(),
-		/** Repete outra publicação do mesmo ato. Pode reabrir o prazo, então nunca é descartada. */
-		republicationOf: z.uuid().nullable(),
+	noticeEvent,
+);
+
+/**
+ * O tribunal alterou ou cancelou uma publicação já anunciada. Os dados são os novos. Prazo já decidido por
+ * uma pessoa não muda sozinho: ela é avisada e decide.
+ */
+export const noticeChanged = defineEvent(
+	"courts.notice_changed",
+	noticeEvent.extend({
+		change: z.enum(["rectified", "cancelled", "reactivated"]),
+		reason: z.string().nullable(),
 	}),
 );
+
 export const syncFailing = defineEvent(
 	"courts.sync_failing",
 	z.object({

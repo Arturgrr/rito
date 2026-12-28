@@ -1,0 +1,233 @@
+import { describe, expect, test } from "vitest";
+import { parseNotice } from "./notice-parser.ts";
+import { proposalsFor } from "./notice-proposals.ts";
+
+const terms = (text: string) =>
+	parseNotice(text).findings.map((finding) => [
+		finding.kind,
+		finding.amount,
+		finding.counting,
+	]);
+
+describe("acha o prazo no texto", () => {
+	test.each([
+		["Prazo de 15 (quinze) dias.", ["days", 15, null]],
+		["no prazo de quinze dias úteis", ["days", 15, "business_days"]],
+		["no prazo de 05 (cinco) dias corridos", ["days", 5, "calendar_days"]],
+		[
+			"em 10 dias contínuos, sob pena de preclusão",
+			["days", 10, "calendar_days"],
+		],
+		["prazo comum de vinte e cinco dias", ["days", 25, null]],
+		["prazo de cento e vinte (120) dias", ["days", 120, null]],
+		["PRAZO: 8 DIAS", ["days", 8, null]],
+		["prazo de 15(quinze)dias,em dias úteis", ["days", 15, "business_days"]],
+		["no prazo do art. 335 do CPC, de 15 dias", ["days", 15, null]],
+		["Cumpra-se em 48 horas.", ["hours", 48, null]],
+		["prazo de quarenta e oito (48) horas", ["hours", 48, null]],
+		["no prazo de 24h", ["hours", 24, null]],
+		["manifeste-se no quinquídio legal", ["days", 5, null]],
+		["recorrer no decêndio", ["days", 10, null]],
+		["no prazo legal, apresentar contrarrazões", ["unclear", 0, null]],
+		["no prazo de 2 (dois) meses", ["unclear", 0, null]],
+		["pagar até o dia 15/03/2027", ["date", 0, null]],
+	])("%s", (text, expected) => {
+		expect(terms(text)).toEqual([expected]);
+	});
+
+	test("HTML, entidades, quebras e espaços estranhos não atrapalham", () => {
+		const text =
+			"<p>Intime-se&nbsp;para, no <b>prazo</b>\n\tde 15&#160;(<i>quinze</i>)\u00a0 dias &uacute;teis,<br/>apresentar contesta&ccedil;&atilde;o.</p>";
+		const [finding] = parseNotice(text).findings;
+		expect(finding).toMatchObject({
+			amount: 15,
+			counting: "business_days",
+			act: "Contestação",
+		});
+		expect(finding?.excerpt).toBe(
+			"Intime-se para, no prazo de 15 ( quinze ) dias úteis, apresentar contestação.",
+		);
+	});
+
+	test("mais de um prazo no mesmo texto", () => {
+		expect(
+			terms(
+				"Ao autor para réplica em 15 dias. Após, às partes para especificar provas no prazo de 5 dias.",
+			),
+		).toEqual([
+			["days", 15, null],
+			["days", 5, null],
+		]);
+	});
+
+	test("número diferente do extenso: usa o menor e avisa", () => {
+		const [finding] = parseNotice("no prazo de 15 (dez) dias").findings;
+		expect(finding?.amount).toBe(10);
+		expect(finding?.warnings.join(" ")).toContain("não batem");
+	});
+
+	test("faixa de dias: usa o menor e avisa", () => {
+		const [finding] = parseNotice(
+			"prazo de 5 (cinco) a 10 (dez) dias",
+		).findings;
+		expect(finding?.amount).toBe(5);
+		expect(finding?.warnings.join(" ")).toContain("mais de um número");
+	});
+
+	test("dobro, sucessivo e outro início viram aviso, sem mudar a conta", () => {
+		const [finding] = parseNotice(
+			"no prazo sucessivo de 10 dias, em dobro, contados da juntada do laudo",
+		).findings;
+		expect(finding?.amount).toBe(10);
+		const text = finding?.warnings.join(" ");
+		expect(text).toContain("NÃO foi dobrada");
+		expect(text).toContain("sucessivo");
+		expect(text).toContain("outro início");
+	});
+});
+
+describe("não confunde outros números com prazo", () => {
+	test.each([
+		"Condeno ao pagamento de 10 dias-multa.",
+		"pena de 30 dias de detenção",
+		"Audiência às 14 horas na sala 3.",
+		"Processo 5001234-56.2026.8.13.0024, art. 5 da lei.",
+	])("%s", (text) => {
+		expect(terms(text)).toEqual([]);
+	});
+
+	test("período sem cara de prazo aparece no aviso, não some", () => {
+		const parsed = parseNotice("O autor trabalhou há 90 dias na empresa.");
+		expect(parsed.findings).toEqual([]);
+		expect(parsed.warnings.join(" ")).toContain("90 dias");
+	});
+});
+
+test("texto hostil não trava a leitura", () => {
+	const started = Date.now();
+	parseNotice("<".repeat(100_000));
+	parseNotice(`prazo ${"de ".repeat(60_000)}`);
+	parseNotice(`${"vinte e ".repeat(25_000)}dias`);
+	parseNotice(`15 (${" ".repeat(150_000)}`);
+	parseNotice("<style>".repeat(28_000));
+	parseNotice("&#1;".repeat(50_000));
+	expect(Date.now() - started).toBeLessThan(3000);
+});
+
+describe("propostas", () => {
+	const notice = (text: string, more = {}) => ({
+		courtCode: "TJMG",
+		availableOn: "2027-03-01",
+		publishedOn: "2027-03-02",
+		kind: "Intimação",
+		court: "1ª Vara Cível",
+		text,
+		republicationOf: null,
+		...more,
+	});
+	const propose = (text: string, more = {}, criminalCase = false) =>
+		proposalsFor(notice(text, more), { criminalCase, closures: [] });
+
+	test("cível: dias úteis, com aviso de que o texto não diz", () => {
+		// 3, 4, 5 / 8 a 12 / 15 a 19 / 22 e 23
+		const [proposal] = propose("no prazo de 15 dias, apresentar contestação");
+		expect(proposal).toMatchObject({
+			title: "Contestação: 15 dias úteis",
+			dueOn: "2027-03-23",
+		});
+		expect(proposal?.warnings.join(" ")).toContain("Contei em dias úteis");
+	});
+
+	test("matéria penal: dias corridos, com a outra data no aviso", () => {
+		// Corridos: 3 a 17/03. Úteis: 23/03.
+		for (const proposal of [
+			propose("no prazo de 15 dias", { court: "2ª Vara Criminal" })[0],
+			propose("no prazo de 15 dias", {}, true)[0],
+			propose("medida da Lei Maria da Penha. Prazo de 15 dias.")[0],
+		]) {
+			expect(proposal?.dueOn).toBe("2027-03-17");
+			expect(proposal?.warnings.join(" ")).toContain("23/03/2027");
+		}
+	});
+
+	test("sem prazo no texto: cria item para analisar, com data curta", () => {
+		const [proposal, ...others] = propose("Vista às partes da decisão.");
+		expect(others).toEqual([]);
+		expect(proposal).toMatchObject({
+			title: "Analisar publicação (Intimação)",
+			dueOn: "2027-03-03",
+			calculation: null,
+		});
+		expect(propose("")).toHaveLength(1);
+	});
+
+	test.each([
+		"Defiro a suspensão do processo pelo prazo de 180 dias. Intimem-se.",
+		"Defiro a suspensão pelo prazo de 10 dias. Intimem-se.",
+		"Alvará válido pelo prazo de 90 dias.",
+		"Pagar até o dia 15/12/2027.",
+	])("prazo longo ou duvidoso não esconde a publicação: %s", (text) => {
+		const proposals = propose(text);
+		expect(proposals).toHaveLength(2);
+		expect(proposals[1]).toMatchObject({
+			title: "Analisar publicação (Intimação)",
+			dueOn: "2027-03-03",
+		});
+	});
+
+	test("sem dizer o tipo de dia, mostra também a data em dias corridos", () => {
+		// 3/03 + 29 = 1/04 (quinta); a Semana Santa acabou em 26/03
+		const [proposal] = propose("pagamento do acordo em 30 dias");
+		expect(proposal?.warnings.join(" ")).toContain("vence em 01/04/2027");
+	});
+
+	test("a data provisória não espera o fim do recesso", () => {
+		const [proposal] = propose("Ciência.", {
+			availableOn: "2026-12-21",
+			publishedOn: "2027-01-07",
+		});
+		expect(proposal?.dueOn).toBe("2026-12-23");
+	});
+
+	test.each([
+		// [horas, disponível, vencimento]
+		// Publicação terça 02/03: quarta, quinta
+		[24, "2027-03-01", "2027-03-03"],
+		[48, "2027-03-01", "2027-03-04"],
+		// Publicação sexta 05/03: 48 h acabam no domingo; o primeiro dia útil é segunda
+		[48, "2027-03-04", "2027-03-08"],
+		// Publicação quinta 04/03: 72 h acabam no domingo; o último dia útil antes é sexta
+		[72, "2027-03-03", "2027-03-05"],
+		[2, "2027-03-01", "2027-03-03"],
+	])("%i horas, disponível em %s", (hours, availableOn, dueOn) => {
+		const [proposal] = propose(`no prazo de ${hours} horas`, {
+			availableOn,
+			// Longe, para valer a publicação calculada pelo Rito.
+			publishedOn: "2027-12-31",
+		});
+		expect(proposal?.dueOn).toBe(dueOn);
+		expect(proposal?.warnings.join(" ")).toContain("minuto a minuto");
+	});
+
+	test("republicação avisa que o prazo anterior continua como está", () => {
+		const [proposal] = propose("no prazo de 5 dias", {
+			republicationOf: "0197f3f0-0000-7000-8000-000000000001",
+		});
+		expect(proposal?.warnings.join(" ")).toContain("Republicação");
+	});
+
+	test("data antiga no texto não vira prazo vencido", () => {
+		const [proposal] = propose("contrato válido até 10/01/2020");
+		expect(proposal?.title).toContain("Analisar publicação");
+		expect(proposal?.warnings.join(" ")).toContain("10/01/2020");
+	});
+
+	test("publicação informada antes da calculada: usa a mais cedo", () => {
+		// 4/12 (sexta): o Rito calcula 9/12 no TJMG; a fonte disse 7/12. Conta 9, 10, 11, 14 e 15.
+		const [proposal] = propose("no prazo de 5 dias úteis", {
+			availableOn: "2026-12-04",
+			publishedOn: "2026-12-07",
+		});
+		expect(proposal?.dueOn).toBe("2026-12-15");
+	});
+});

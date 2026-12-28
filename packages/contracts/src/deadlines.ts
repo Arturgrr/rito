@@ -50,6 +50,10 @@ export interface DeadlinesApi {
 			counting: z.output<typeof countingRule>;
 			/** Dobra o prazo (Fazenda, Ministério Público, Defensoria). */
 			doubled?: boolean;
+			/** Se o recesso de 20/12 a 20/01 suspende. Sem informar, vale a regra do tipo de contagem. */
+			recess?: "suspends" | "runs";
+			/** Cidade, para considerar feriado municipal cadastrado pelo escritório. */
+			locality?: string;
 		},
 	): Promise<DeadlineComputation>;
 	/** `proposed` e `open` com vencimento até `until`, incluindo os vencidos. */
@@ -73,6 +77,11 @@ export const deadlineProposed = defineEvent(
 export const deadlineConfirmed = defineEvent(
 	"deadlines.deadline_confirmed",
 	deadlineEvent,
+);
+/** Data, título ou caso alterado, prazo dispensado ou reaberto. Quem guarda cópia precisa atualizar. */
+export const deadlineChanged = defineEvent(
+	"deadlines.deadline_changed",
+	deadlineEvent.extend({ status: deadlineStatus, previousDueOn: civilDate }),
 );
 export const deadlineCompleted = defineEvent(
 	"deadlines.deadline_completed",

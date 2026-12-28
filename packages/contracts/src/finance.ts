@@ -7,6 +7,8 @@ export interface InstallmentSummary {
 	caseId: string | null;
 	description: string;
 	amountCents: number;
+	/** Já recebido. O que falta é `amountCents - paidCents`. */
+	paidCents: number;
 	dueOn: CivilDate;
 	paidOn: CivilDate | null;
 }

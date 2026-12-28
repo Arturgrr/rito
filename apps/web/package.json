@@ -6,7 +6,8 @@
 		"build": "vite build",
 		"dev": "vite dev",
 		"check-types": "tsc --noEmit",
-		"test": "vitest run --passWithNoTests"
+		"test": "vitest run",
+		"start": "node .output/server/index.mjs"
 	},
 	"dependencies": {
 		"@rito/api-client": "workspace:*",
@@ -25,11 +26,11 @@
 		"react-dom": "catalog:",
 		"sonner": "catalog:",
 		"tailwindcss": "catalog:",
+		"uqr": "^0.1.2",
 		"zod": "catalog:"
 	},
 	"devDependencies": {
 		"@rito/config": "workspace:*",
-		"@tanstack/react-router-devtools": "^1.167.7",
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/react": "^16.3.3",
 		"@types/node": "catalog:",
@@ -39,8 +40,7 @@
 		"jsdom": "^31.3.0",
 		"typescript": "catalog:",
 		"vite": "^8.4.6",
-		"vitest": "catalog:",
-		"web-vitals": "^6.2.3"
+		"vitest": "catalog:"
 	},
 	"version": "0.0.0"
 }

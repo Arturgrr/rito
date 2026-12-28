@@ -10,6 +10,7 @@ import {
 	daysBetween,
 	defineAgentTool,
 	errorResponses,
+	hideTaxIds,
 	systemContext,
 	today,
 	weekday,
@@ -87,4 +88,18 @@ test("erros da API têm formato único e erro interno não vaza detalhe", async 
 	expect(broken.statusCode).toBe(500);
 	expect(broken.body).not.toContain("123");
 	expect((await app.inject("/nada")).json().code).toBe("not_found");
+});
+
+test("CPF e CNPJ somem do texto livre, número de processo fica", () => {
+	const hide = (text: string) => hideTaxIds(text, "*");
+	expect(hide("CPF 123.456.789-09, réu")).toBe("CPF *, réu");
+	expect(hide("CPF nº 12345678909.")).toBe("CPF nº *.");
+	expect(hide("CNPJ 12.345.678/0001-95")).toBe("CNPJ *");
+	expect(hide("CNPJ 12.ABC.345/01DE-35")).toBe("CNPJ *");
+	expect(hide("CNPJ 12345678000195")).toBe("CNPJ *");
+	const cnj = "Processo 5001234-56.2026.8.13.0024 ou 50012345620268130024";
+	expect(hide(cnj)).toBe(cnj);
+	expect(hide("R$ 1.234.567,89 em 27/12/2026")).toBe(
+		"R$ 1.234.567,89 em 27/12/2026",
+	);
 });

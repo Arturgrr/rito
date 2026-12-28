@@ -6,16 +6,14 @@
 	"exports": {
 		"./globals.css": "./src/styles/globals.css",
 		"./lib/*": "./src/lib/*.ts",
-		"./components/*": "./src/components/*.tsx",
-		"./hooks/*": "./src/hooks/*.ts",
-		"./postcss.config": "./postcss.config.mjs"
+		"./components/*": "./src/components/*.tsx"
 	},
 	"scripts": {
-		"check-types": "tsc --noEmit"
+		"check-types": "tsc --noEmit",
+		"test": "vitest run"
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.10.0",
-		"@shadcn/react": "^0.3.1",
 		"class-variance-authority": "^0.7.1",
 		"cn": "^0.5.2",
 		"lucide-react": "catalog:",
@@ -28,10 +26,13 @@
 	},
 	"devDependencies": {
 		"@rito/config": "workspace:*",
-		"@tailwindcss/postcss": "^4.3.5",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/react": "^16.3.3",
 		"@types/react": "catalog:",
 		"@types/react-dom": "catalog:",
+		"jsdom": "^31.3.0",
 		"tailwindcss": "catalog:",
-		"typescript": "catalog:"
+		"typescript": "catalog:",
+		"vitest": "catalog:"
 	}
 }

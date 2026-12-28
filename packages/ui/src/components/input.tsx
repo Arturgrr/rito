@@ -2,18 +2,22 @@ import { Input as InputPrimitive } from "@base-ui/react/input";
 import { cn } from "@rito/ui/lib/utils";
 import type * as React from "react";
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+/** Aparência comum dos campos. Quem compõe um campo novo (seleção, data) usa a mesma. */
+const controlClass =
+	"w-full min-w-0 rounded-lg border border-input bg-card text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-60 data-disabled:cursor-not-allowed data-disabled:opacity-60 aria-invalid:border-destructive data-invalid:border-destructive aria-invalid:ring-destructive/30";
+
+function Input({
+	className,
+	...props
+}: Omit<InputPrimitive.Props, "className"> & { className?: string }) {
 	return (
 		<InputPrimitive
-			type={type}
 			data-slot="input"
-			className={cn(
-				"border-input file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 disabled:bg-input/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 h-8 w-full min-w-0 rounded-none border bg-transparent px-2.5 py-1 text-xs transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-xs file:font-medium focus-visible:ring-1 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-1 md:text-xs",
-				className,
-			)}
+			className={cn(controlClass, "h-11 px-3", className)}
 			{...props}
 		/>
 	);
 }
 
-export { Input };
+export { controlClass, Input };
+export type InputProps = React.ComponentProps<typeof Input>;

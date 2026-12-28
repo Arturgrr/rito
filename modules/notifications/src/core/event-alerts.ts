@@ -1,0 +1,323 @@
+import {
+	type AgendaApi,
+	agentDraftCreated,
+	appointmentCancelled,
+	appointmentScheduled,
+	type CourtsApi,
+	type DeadlinesApi,
+	deadlineCompleted,
+	deadlineConfirmed,
+	deadlineProposed,
+	type IdentityApi,
+	noticeReceived,
+	syncFailing,
+	syncRecovered,
+} from "@rito/contracts";
+import type { ModuleDb, Transaction } from "@rito/db";
+import {
+	type EventEnvelope,
+	type Logger,
+	type RequestContext,
+	type Subscription,
+	subscribe,
+} from "@rito/module-kit";
+import { and, like, ne } from "drizzle-orm";
+import { notifications } from "../persistence/schema.ts";
+import {
+	type Alert,
+	aboutSubject,
+	type OutsideChannels,
+	raiseAlerts,
+	settleAlerts,
+} from "./alerts.ts";
+import { appointmentsAround, isUpcoming, startOf } from "./current-state.ts";
+import { paths } from "./links.ts";
+import {
+	appointmentText,
+	SOURCE_NAMES,
+	syncProblemText,
+	whenText,
+} from "./messages.ts";
+import { dateText, endOfDay } from "./text.ts";
+
+export interface EventAlertDeps {
+	identity: IdentityApi;
+	deadlines: DeadlinesApi;
+	agenda: AgendaApi;
+	courts: CourtsApi;
+}
+
+/**
+ * Cada evento tem sua fila, então podem chegar fora de ordem ("cumprido" antes de "proposto"). Por isso
+ * quem cria aviso confere antes a situação atual, e quem encerra não depende de o aviso já existir.
+ */
+export function eventAlerts(input: {
+	db: ModuleDb;
+	deps: EventAlertDeps;
+	available: OutsideChannels;
+	/** Pede o envio. Se falhar, a rotina periódica envia do mesmo jeito. */
+	requestDelivery: (ctx: RequestContext) => Promise<void>;
+	logger: Logger;
+	now: () => Date;
+}): readonly Subscription[] {
+	const { db, deps, available, requestDelivery, logger, now } = input;
+
+	async function notify(
+		ctx: RequestContext,
+		event: EventEnvelope,
+		handler: string,
+		alert: Alert | null,
+		settle?: (tx: Transaction) => Promise<void>,
+	) {
+		const everyone = alert ? await deps.identity.listMembers(ctx) : [];
+		if (alert && everyone.length === 0) {
+			throw new Error("Escritório sem pessoas para avisar.");
+		}
+		// Quem mexeu na própria agenda já sabe. Prazo e publicação avisam todo mundo, sem exceção.
+		const author =
+			alert?.category === "appointment" && event.actor.kind === "user"
+				? event.actor.userId
+				: null;
+		const members = everyone.filter(({ userId }) => userId !== author);
+		let queued = false;
+		await db.runOnce(ctx, event, handler, async (uow) => {
+			await settle?.(uow.tx);
+			if (alert) {
+				queued = await raiseAlerts(uow, ctx, members, [alert], {
+					available,
+					now: now(),
+				});
+			}
+		});
+		if (queued) await requestDelivery(ctx);
+	}
+
+	return [
+		subscribe(noticeReceived, "alert-notice-received", (ctx, event) => {
+			const { noticeId, courtCode, cnjNumber, kind, court, publishedOn } =
+				event.payload;
+			const again = event.payload.republicationOf ? " (republicação)" : "";
+			return notify(ctx, event, "alert-notice-received", {
+				category: "notice",
+				dedupeKey: `notice:${noticeId}`,
+				title: `Nova publicação do ${courtCode}${again}`,
+				body: [
+					kind,
+					court,
+					cnjNumber && `Processo ${formatCnj(cnjNumber)}`,
+					`Publicada em ${dateText(publishedOn)}`,
+				]
+					.filter(Boolean)
+					.join("\n"),
+				outsideText: `Nova publicação do ${courtCode}${again}, com data de ${dateText(publishedOn)}.`,
+				path: paths.notice(noticeId),
+				subject: { type: "notice", id: noticeId },
+			});
+		}),
+
+		subscribe(
+			deadlineProposed,
+			"alert-deadline-proposed",
+			async (ctx, event) => {
+				const { deadlineId, title, dueOn } = event.payload;
+				const pending = await deps.deadlines.listPending(ctx, { until: dueOn });
+				const waiting = pending.some(
+					(item) =>
+						item.id === deadlineId &&
+						item.dueOn === dueOn &&
+						item.status === "proposed",
+				);
+				const text = `Prazo proposto para ${dateText(dueOn)} espera sua conferência`;
+				await notify(
+					ctx,
+					event,
+					"alert-deadline-proposed",
+					waiting
+						? {
+								category: "deadline",
+								dedupeKey: `deadline:${deadlineId}:${dueOn}:proposed`,
+								title: text,
+								body: title,
+								outsideText: `${text}.`,
+								path: paths.deadline(deadlineId),
+								subject: { type: "deadline", id: deadlineId, state: dueOn },
+								needsRecheck: true,
+								expiresAt: endOfDay(dueOn),
+							}
+						: null,
+				);
+			},
+		),
+
+		subscribe(deadlineConfirmed, "settle-deadline-confirmed", (ctx, event) =>
+			notify(ctx, event, "settle-deadline-confirmed", null, (tx) =>
+				settleAlerts(
+					tx,
+					and(
+						aboutSubject({ type: "deadline", id: event.payload.deadlineId }),
+						like(notifications.dedupeKey, "%:proposed"),
+					),
+				),
+			),
+		),
+
+		subscribe(deadlineCompleted, "settle-deadline-completed", (ctx, event) =>
+			notify(ctx, event, "settle-deadline-completed", null, (tx) =>
+				settleAlerts(
+					tx,
+					aboutSubject({ type: "deadline", id: event.payload.deadlineId }),
+				),
+			),
+		),
+
+		subscribe(
+			appointmentScheduled,
+			"alert-appointment-scheduled",
+			async (ctx, event) => {
+				const { appointmentId: id, title } = event.payload;
+				const state = startOf(event.payload);
+				const current = (
+					await appointmentsAround(deps.agenda, ctx, [state])
+				).find((item) => item.id === id && startOf(item) === state);
+				const upcoming = current && isUpcoming(current) ? current : null;
+				await notify(
+					ctx,
+					event,
+					"alert-appointment-scheduled",
+					upcoming && new Date(state) > now()
+						? {
+								category: "appointment",
+								dedupeKey: `appointment:${id}:${state}:scheduled`,
+								title: `Na agenda: ${appointmentText(upcoming)}`,
+								body: title,
+								outsideText: `Na agenda: ${appointmentText(upcoming)}.`,
+								path: paths.appointment(id),
+								subject: { type: "appointment", id, state },
+								needsRecheck: true,
+								expiresAt: new Date(state),
+							}
+						: null,
+					// Remarcado: os avisos do horário anterior não valem mais.
+					upcoming
+						? (tx) =>
+								settleAlerts(
+									tx,
+									and(
+										aboutSubject({ type: "appointment", id }),
+										ne(notifications.subjectState, state),
+									),
+								)
+						: undefined,
+				);
+			},
+		),
+
+		subscribe(
+			appointmentCancelled,
+			"alert-appointment-cancelled",
+			(ctx, event) => {
+				const { appointmentId: id, title } = event.payload;
+				const startsAt = new Date(event.payload.startsAt);
+				const text = `Compromisso de ${whenText(startsAt)} foi cancelado`;
+				return notify(
+					ctx,
+					event,
+					"alert-appointment-cancelled",
+					startsAt > now()
+						? {
+								category: "appointment",
+								dedupeKey: `appointment:${id}:${startsAt.toISOString()}:cancelled`,
+								title: text,
+								body: title,
+								outsideText: `${text}.`,
+								path: paths.appointment(id),
+								subject: {
+									type: "appointment",
+									id,
+									state: startsAt.toISOString(),
+								},
+								expiresAt: startsAt,
+							}
+						: null,
+					(tx) => settleAlerts(tx, aboutSubject({ type: "appointment", id })),
+				);
+			},
+		),
+
+		subscribe(syncFailing, "alert-sync-failing", async (ctx, event) => {
+			const { source, since, detail } = event.payload;
+			const current = await currentSync(ctx, source);
+			const text =
+				(current && syncProblemText(current)) ??
+				`Não consegui consultar o ${SOURCE_NAMES[source]} desde ${whenText(new Date(since))}. Pode haver novidade que o Rito ainda não viu: confira no site.`;
+			await notify(
+				ctx,
+				event,
+				"alert-sync-failing",
+				current?.status === "ok"
+					? null
+					: {
+							category: "court_sync",
+							dedupeKey: `sync:${source}:failing:${event.id}`,
+							title: `Falha ao consultar o ${SOURCE_NAMES[source]}`,
+							body: `${text}\n${detail}`,
+							outsideText: text,
+							path: paths.courtSync,
+							subject: { type: "court_source", id: source },
+						},
+			);
+		}),
+
+		subscribe(syncRecovered, "alert-sync-recovered", (ctx, event) => {
+			const { source } = event.payload;
+			const text = `A consulta ao ${SOURCE_NAMES[source]} voltou a funcionar`;
+			return notify(
+				ctx,
+				event,
+				"alert-sync-recovered",
+				{
+					category: "court_sync",
+					dedupeKey: `sync:${source}:recovered:${event.id}`,
+					title: text,
+					body: null,
+					outsideText: `${text}.`,
+					path: paths.courtSync,
+					subject: { type: "court_source", id: source },
+				},
+				(tx) =>
+					settleAlerts(tx, aboutSubject({ type: "court_source", id: source })),
+			);
+		}),
+
+		subscribe(agentDraftCreated, "alert-agent-draft-created", (ctx, event) => {
+			const { documentId, title } = event.payload;
+			return notify(ctx, event, "alert-agent-draft-created", {
+				category: "document",
+				dedupeKey: `document:${documentId}:agent_draft`,
+				title: "Rascunho escrito por agente de IA espera revisão",
+				body: title,
+				outsideText: "Um rascunho escrito por agente de IA espera sua revisão.",
+				path: paths.document(documentId),
+				subject: { type: "document", id: documentId },
+			});
+		}),
+	];
+
+	/** `null` se não deu para saber: na dúvida, o aviso de falha sai. */
+	async function currentSync(ctx: RequestContext, source: string) {
+		try {
+			const statuses = await deps.courts.syncStatus(ctx);
+			return statuses.find((item) => item.source === source) ?? null;
+		} catch (error) {
+			logger.warn({ err: error }, "could not read court sync status");
+			return null;
+		}
+	}
+}
+
+function formatCnj(digits: string): string {
+	return digits.replace(
+		/^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/,
+		"$1-$2.$3.$4.$5.$6",
+	);
+}

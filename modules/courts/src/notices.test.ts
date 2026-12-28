@@ -1,0 +1,265 @@
+import { asAgent, createModuleTestApp } from "@rito/module-kit/testing";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import {
+	CNJ,
+	createOffice,
+	createWorld,
+	djenItem,
+	type Office,
+	OTHER_CNJ,
+	TODAY,
+} from "./testing/fakes.ts";
+
+let database: Awaited<ReturnType<typeof createWorld>>["database"];
+let office: Office;
+let app: Awaited<ReturnType<typeof createModuleTestApp>>;
+let caller: () => Office["ctx"];
+beforeAll(async () => {
+	({ database } = await createWorld());
+});
+beforeEach(async () => {
+	office = createOffice(database);
+	caller = () => office.ctx;
+	app = await createModuleTestApp(office.instance, () => caller());
+});
+afterAll(() => database?.close());
+
+const manual = {
+	courtCode: "TRT3",
+	cnjNumber: OTHER_CNJ,
+	availableOn: "2026-06-12",
+	kind: "Intimação",
+	text: "Audiência designada. Parte com CPF 111.222.333-44.",
+};
+async function register(body: Record<string, unknown> = {}) {
+	const response = await app.inject({
+		method: "POST",
+		url: "/notices",
+		payload: { ...manual, ...body },
+	});
+	expect(response.statusCode).toBe(201);
+	return response.json();
+}
+const post = (url: string, payload: Record<string, unknown> = {}) =>
+	app.inject({ method: "POST", url, payload });
+const listTool = async (input: Record<string, unknown> = {}) =>
+	(await office.tool("list_court_notices").run(asAgent(office.ctx), input)) as {
+		notices: { id: string; excerpt: string }[];
+		more: boolean;
+		freshness: { reliable: boolean; warning: string | null };
+	};
+
+test("publicação cadastrada à mão segue o caminho normal e não se repete", async () => {
+	const created = await register();
+	expect(created).toMatchObject({
+		origin: "manual",
+		publishedOn: "2026-06-15",
+		handled: false,
+	});
+	expect(await office.events("courts.notice_received")).toHaveLength(1);
+	expect((await post("/notices", manual)).statusCode).toBe(409);
+	expect(
+		(await post("/notices", { ...manual, availableOn: "2026-06-16" }))
+			.statusCode,
+	).toBe(400);
+});
+
+test("marcar e desmarcar como tratada, com nota e histórico", async () => {
+	const { id, version } = await register();
+	const handled = await post(`/notices/${id}/handle`, {
+		version,
+		note: "Prazo lançado",
+	});
+	expect(handled.statusCode).toBe(204);
+	expect((await post(`/notices/${id}/handle`, { version })).statusCode).toBe(
+		409,
+	);
+	expect((await app.inject(`/notices/${id}`)).json()).toMatchObject({
+		handled: true,
+		handledNote: "Prazo lançado",
+		handledBy: office.ctx.actor.kind === "user" ? office.ctx.actor.userId : "",
+	});
+	expect(await office.instance.api.listUnhandledNotices(office.ctx, 5)).toEqual(
+		[],
+	);
+	expect((await post(`/notices/${id}/unhandle`)).statusCode).toBe(204);
+	const detail = (await app.inject(`/notices/${id}`)).json();
+	expect(detail.handled).toBe(false);
+	expect(detail.history.map((row: { action: string }) => row.action)).toEqual([
+		"handled",
+		"unhandled",
+	]);
+});
+
+test("não dá para marcar como tratada uma versão que o tribunal já mudou", async () => {
+	const { id, version } = await register();
+	await database.asOwner(
+		"update courts.notices set version = version + 1 where id = $1",
+		[id],
+	);
+	const response = await post(`/notices/${id}/handle`, { version });
+	expect(response.statusCode).toBe(409);
+	expect(response.json().message).toContain("Leia de novo");
+});
+
+test("filtros da lista", async () => {
+	const trt = await register();
+	const tj = await register({
+		courtCode: "TJMG",
+		cnjNumber: CNJ,
+		availableOn: TODAY,
+		text: "Sentença com 100% de procedência.",
+	});
+	await post(`/notices/${tj.id}/handle`, { version: tj.version });
+	const ids = async (query: string) =>
+		(await app.inject(`/notices?${query}`))
+			.json()
+			.items.map((row: { id: string }) => row.id);
+	expect(await ids("")).toEqual([tj.id, trt.id]);
+	expect(await ids("handled=false")).toEqual([trt.id]);
+	expect(await ids("handled=true")).toEqual([tj.id]);
+	expect(await ids("courtCode=TRT3")).toEqual([trt.id]);
+	expect(await ids(`from=${TODAY}`)).toEqual([tj.id]);
+	expect(await ids("to=2026-06-12")).toEqual([trt.id]);
+	expect(await ids("text=AUDI%C3%8ANCIA")).toEqual([trt.id]);
+	expect(await ids("text=0000001-00.2026")).toEqual([tj.id]);
+	// "%" é letra comum, não curinga.
+	expect(await ids("text=0%25")).toEqual([tj.id]);
+	const paged = (await app.inject("/notices?pageSize=1&page=2")).json();
+	expect(paged).toMatchObject({ total: 2, items: [{ id: trt.id }] });
+});
+
+test("vínculo escolhido por pessoa vale mais que o automático", async () => {
+	const notice = await register();
+	const other = office.addCase();
+	const link = (payload: Record<string, unknown>) =>
+		app.inject({ method: "PUT", url: `/notices/${notice.id}/link`, payload });
+	expect(
+		(await link({ caseId: null, proceedingId: other.proceedings[0].id }))
+			.statusCode,
+	).toBe(400);
+	expect((await link({ caseId: crypto.randomUUID() })).statusCode).toBe(404);
+	expect((await link({ caseId: other.id })).statusCode).toBe(204);
+	office.addCase({ cnjNumber: OTHER_CNJ, courtCode: "TRT3" });
+	await office.runJob("schedule-sync");
+	expect((await app.inject(`/notices/${notice.id}`)).json().caseId).toBe(
+		other.id,
+	);
+});
+
+test("agente e rotina automática não fazem nenhuma ação crítica", async () => {
+	const { id, version } = await register();
+	const requests = [
+		["POST", "/notices", manual],
+		["POST", `/notices/${id}/handle`, { version }],
+		["POST", `/notices/${id}/unhandle`, {}],
+		["PUT", `/notices/${id}/link`, { caseId: null }],
+		["POST", "/sync", {}],
+		["POST", `/sync/problems/${id}/resolve`, {}],
+	] as const;
+	const system = {
+		...office.ctx,
+		actor: { kind: "system" as const, job: "teste" },
+	};
+	for (const ctx of [asAgent(office.ctx), system]) {
+		caller = () => ctx;
+		for (const [method, url, payload] of requests) {
+			const response = await app.inject({ method, url, payload });
+			expect([url, response.json().code]).toEqual([url, "human_required"]);
+		}
+	}
+	const effects = office.instance.agentTools?.map(({ effect }) => effect);
+	expect(effects).toEqual(["read", "read", "read"]);
+});
+
+test("sincronizar agora só põe na fila", async () => {
+	expect((await post("/sync")).statusCode).toBe(202);
+	expect(office.jobs.jobs).toEqual([
+		expect.objectContaining({
+			job: "schedule-sync",
+			payload: { force: true },
+			singletonKey: "manual",
+		}),
+	]);
+	expect(office.courts.calls).toHaveLength(0);
+});
+
+test("agente não vê publicação de caso sigiloso nem marcada como segredo", async () => {
+	const open = office.addCase();
+	office.addCase({ cnjNumber: OTHER_CNJ, courtCode: "TRT3", sealed: true });
+	const visible = djenItem();
+	const sealed = djenItem({ numero_processo: OTHER_CNJ });
+	const secret = djenItem({
+		numero_processo: "00000030020268130003",
+		texto: "<td>AUTOR</td><td>: Segredo de Justi&ccedil;a</td>",
+	});
+	const hiddenParty = djenItem({
+		numero_processo: "00000050020268130005",
+		destinatarios: [{ comunicacao_id: 1, nome: "SIGILO", polo: "A" }],
+	});
+	const unlinked = djenItem({ numero_processo: "00000040020268130004" });
+	office.addOab();
+	office.courts.items = [visible, sealed, secret, hiddenParty, unlinked];
+	await office.sync();
+
+	const rows = await office.rows("notices");
+	const idOf = (cnj: string) =>
+		String(rows.find((row) => row.cnj_number === cnj)?.id);
+	const { notices, more } = await listTool({ limit: 20 });
+	expect(notices.map(({ id }) => id).sort()).toEqual(
+		[idOf(CNJ), idOf("00000040020268130004")].sort(),
+	);
+	expect(more).toBe(false);
+	expect(
+		await office.instance.api.listUnhandledNotices(asAgent(office.ctx), 20),
+	).toHaveLength(2);
+	expect(
+		await office.instance.api.listUnhandledNotices(office.ctx, 20),
+	).toHaveLength(5);
+	const read = (id: string) =>
+		office.tool("get_court_notice").run(asAgent(office.ctx), { id });
+	await expect(read(idOf(CNJ))).resolves.toMatchObject({ caseId: open.id });
+	await expect(read(idOf(OTHER_CNJ))).rejects.toThrow("não encontrado");
+	await expect(read(idOf("00000030020268130003"))).rejects.toThrow(
+		"não encontrado",
+	);
+
+	// Mesmo que a publicação ainda não tenha sido vinculada ao caso oculto.
+	await database.asOwner(
+		"update courts.notices set case_id = null, proceeding_id = null where tenant_id = $1",
+		[office.ctx.tenantId],
+	);
+	await expect(read(idOf(OTHER_CNJ))).rejects.toThrow("não encontrado");
+	// Na dúvida, nada aparece.
+	office.broken.cases = true;
+	await expect(read(idOf(CNJ))).rejects.toThrow();
+});
+
+test("agente recebe texto em partes, sem CPF, e aviso quando a consulta não está em dia", async () => {
+	const text = `CPF 111.222.333-44 e CNPJ 11.222.333/0001-44. ${"palavra ".repeat(3_000)}fim`;
+	const { id } = await register({ text });
+	const list = await listTool();
+	expect(list.notices[0]?.excerpt).toContain("[CPF oculto]");
+	expect(list.freshness).toMatchObject({
+		reliable: false,
+		warning: expect.stringContaining("não afirme que não há novidade"),
+	});
+	let offset: number | null = 0;
+	let whole = "";
+	while (offset !== null) {
+		const part = (await office
+			.tool("get_court_notice")
+			.run(asAgent(office.ctx), { id, offset })) as {
+			text: string;
+			nextOffset: number | null;
+		};
+		expect(part.text.length).toBeLessThanOrEqual(12_000);
+		whole += part.text;
+		offset = part.nextOffset;
+	}
+	expect(whole).not.toMatch(/111\.222|0001-44/);
+	expect(whole.endsWith("fim")).toBe(true);
+	expect((await app.inject(`/notices/${id}`)).json().text).toContain(
+		"111.222.333-44",
+	);
+});

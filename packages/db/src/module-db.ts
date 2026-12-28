@@ -4,7 +4,7 @@ import {
 	type EventDefinition,
 	type RequestContext,
 } from "@rito/module-kit";
-import { sql } from "drizzle-orm";
+import { DrizzleQueryError, sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pgSchema } from "drizzle-orm/pg-core";
 import type { Pool } from "pg";
@@ -45,36 +45,72 @@ export interface ModuleDb {
 	): Promise<boolean>;
 }
 
+/** Consulta recusada pelo PostgreSQL. Traz só código e restrição, nunca os valores gravados. */
+export class DatabaseError extends Error {
+	override name = "DatabaseError";
+	readonly code: string | undefined;
+	readonly constraint: string | undefined;
+
+	constructor(cause: unknown) {
+		const code = textOf(cause, "code");
+		const constraint = textOf(cause, "constraint");
+		super(
+			`Consulta recusada pelo banco (${code ?? "sem código"}, ${constraint ?? "sem restrição"}).`,
+		);
+		this.code = code;
+		this.constraint = constraint;
+	}
+}
+
+function textOf(cause: unknown, key: string): string | undefined {
+	if (typeof cause !== "object" || cause === null) return undefined;
+	const value: unknown = Reflect.get(cause, key);
+	return typeof value === "string" ? value : undefined;
+}
+
+/** O erro do Drizzle leva CPF, endereço e teor de documento na mensagem, e ela vai para o log. */
+async function withoutValues<T>(work: () => Promise<T>): Promise<T> {
+	try {
+		return await work();
+	} catch (error) {
+		if (error instanceof DrizzleQueryError)
+			throw new DatabaseError(error.cause);
+		throw error;
+	}
+}
+
 export function createModuleDb(pool: Pool, module: string): ModuleDb {
 	const db = drizzle({ client: pool });
 	const role = moduleRole(module);
 	const { outbox, inbox } = messagingTables(pgSchema(module));
 
 	const run: ModuleDb["run"] = (ctx, work) =>
-		db.transaction(async (tx) => {
-			await tx.execute(sql`select
+		withoutValues(() =>
+			db.transaction(async (tx) => {
+				await tx.execute(sql`select
 				set_config('role', ${role}, true),
 				set_config('app.tenant_id', ${ctx.tenantId}, true),
 				set_config('app.actor_kind', ${ctx.actor.kind}, true)`);
-			const publish: UnitOfWork["publish"] = async (event, payload) => {
-				await tx.insert(outbox).values({
-					tenantId: ctx.tenantId,
-					name: event.name,
-					payload: event.schema.parse(payload),
-					actor: ctx.actor,
+				const publish: UnitOfWork["publish"] = async (event, payload) => {
+					await tx.insert(outbox).values({
+						tenantId: ctx.tenantId,
+						name: event.name,
+						payload: event.schema.parse(payload),
+						actor: ctx.actor,
+					});
+				};
+				return work({
+					tx,
+					publish,
+					audit: (entry) =>
+						publish(auditEntryRecorded, {
+							module,
+							requestId: ctx.requestId,
+							...entry,
+						}),
 				});
-			};
-			return work({
-				tx,
-				publish,
-				audit: (entry) =>
-					publish(auditEntryRecorded, {
-						module,
-						requestId: ctx.requestId,
-						...entry,
-					}),
-			});
-		});
+			}),
+		);
 
 	return {
 		run,

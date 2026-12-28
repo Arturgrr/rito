@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { pgSchema, text } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
+import { DatabaseError } from "./module-db.ts";
 import { drainOutbox } from "./outbox.ts";
 import { createTestDatabase, type TestDatabase } from "./testing.ts";
 
@@ -131,4 +132,14 @@ test("a migração recusa tabela sem tenant_id e chave que ignora o escritório"
 			{ ...fixture("loose-fk"), database: { name: "sample" } },
 		]),
 	).rejects.toThrow(/precisa incluir tenant_id/);
+});
+
+test("erro do banco não carrega os valores gravados", async () => {
+	const db = database.forModule("sample");
+	const ctx = testContext();
+	const error = await db
+		.run(ctx, ({ tx }) => tx.execute(insertThing("não-uuid", "123.456.789-09")))
+		.catch((reason: unknown) => reason);
+	expect(error).toBeInstanceOf(DatabaseError);
+	expect(JSON.stringify(error) + String(error)).not.toContain("123.456");
 });

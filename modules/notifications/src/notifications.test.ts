@@ -1,0 +1,905 @@
+import { fileURLToPath } from "node:url";
+import {
+	type AppointmentSummary,
+	agentDraftCreated,
+	appointmentCancelled,
+	appointmentScheduled,
+	type DeadlineSummary,
+	deadlineCompleted,
+	deadlineConfirmed,
+	deadlineProposed,
+	type Member,
+	type NoticeSummary,
+	noticeReceived,
+	type SyncStatus,
+	syncFailing,
+	syncRecovered,
+} from "@rito/contracts";
+import { createTestDatabase, type TestDatabase } from "@rito/db/testing";
+import type { Mail } from "@rito/mailer";
+import {
+	type Actor,
+	type EventDefinition,
+	type RequestContext,
+	systemContext,
+} from "@rito/module-kit";
+import {
+	asAgent,
+	createModuleTestApp,
+	recordingJobQueue,
+	silentLogger,
+	testContext,
+} from "@rito/module-kit/testing";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { generateVAPIDKeys } from "web-push";
+import {
+	createNotifications,
+	type NotificationsDeps,
+} from "./core/notifications.ts";
+import {
+	isPushEndpoint,
+	type PushMessage,
+	type PushTarget,
+} from "./core/push.ts";
+import { notificationsRoutes } from "./http/routes.ts";
+import { notificationsModule } from "./index.ts";
+
+const SECRET_TITLE = "Contestação de João Sigiloso <script>";
+const DEVICE = {
+	endpoint: "https://fcm.googleapis.com/fcm/send/aparelho-1",
+	p256dh: generateVAPIDKeys().publicKey,
+	auth: "b".repeat(22),
+};
+
+let database: TestDatabase;
+beforeAll(async () => {
+	database = await createTestDatabase([
+		{
+			database: notificationsModule.database,
+			migrationsFolder: fileURLToPath(
+				new URL("../migrations", import.meta.url),
+			),
+		},
+	]);
+});
+afterAll(() => database?.close());
+
+/** Um escritório com contratos falsos que o teste altera à vontade, e relógio controlado. */
+function createOffice(at = "2026-12-28T10:00:00Z") {
+	const user = testContext();
+	const userId = user.actor.kind === "user" ? user.actor.userId : "";
+	const state = {
+		now: new Date(at),
+		members: [
+			{ userId, name: "Ana", email: "ana@example.com", role: "owner" },
+		] as Member[],
+		deadlines: [] as DeadlineSummary[],
+		appointments: [] as AppointmentSummary[],
+		notices: [] as NoticeSummary[],
+		sync: [syncOk()] as SyncStatus[],
+		mailConfigured: true,
+		mailError: null as Error | null,
+		pushResult: "sent" as "sent" | "gone" | Error,
+		down: new Set<string>(),
+	};
+	const mails: Mail[] = [];
+	const pushes: (PushMessage & PushTarget)[] = [];
+	const answer = async <T>(name: string, value: () => T): Promise<T> => {
+		if (state.down.has(name)) throw new Error(`${name} fora do ar`);
+		return value();
+	};
+	const unused = async () => {
+		throw new Error("não usado neste módulo");
+	};
+	const deps: NotificationsDeps = {
+		identity: {
+			listActiveTenants: unused,
+			getTenant: unused,
+			listOabRegistrations: unused,
+			listMembers: () => answer("identity", () => state.members),
+		},
+		deadlines: {
+			publicationDate: unused,
+			compute: unused,
+			listByCase: unused,
+			listPending: (_ctx, { until }) =>
+				answer("deadlines", () =>
+					state.deadlines.filter(
+						(item) =>
+							item.dueOn <= until && ["proposed", "open"].includes(item.status),
+					),
+				),
+		},
+		agenda: {
+			listBetween: (_ctx, { from, to }) =>
+				answer("agenda", () =>
+					state.appointments.filter(
+						(item) =>
+							Date.parse(item.startsAt) < Date.parse(to) &&
+							Date.parse(item.endsAt) > Date.parse(from),
+					),
+				),
+		},
+		courts: {
+			listUnhandledNotices: (_ctx, limit) =>
+				answer("courts", () => state.notices.slice(0, limit)),
+			syncStatus: () => answer("courts", () => state.sync),
+		},
+		mailer: {
+			get configured() {
+				return state.mailConfigured;
+			},
+			async send(mail) {
+				if (state.mailError) throw state.mailError;
+				mails.push(mail);
+			},
+		},
+	};
+	const build = () =>
+		createNotifications({
+			db: database.forModule("notifications"),
+			deps,
+			push: {
+				publicKey: "chave",
+				async send(target, message) {
+					if (state.pushResult instanceof Error) throw state.pushResult;
+					if (state.pushResult === "sent")
+						pushes.push({ ...target, ...message });
+					return state.pushResult;
+				},
+			},
+			publicUrl: "https://rito.example.com",
+			jobs: recordingJobQueue(),
+			logger: silentLogger,
+			now: () => state.now,
+		});
+	let service = build();
+	const system = systemContext(user.tenantId, "teste");
+	return {
+		user,
+		userId,
+		state,
+		mails,
+		pushes,
+		get service() {
+			return service;
+		},
+		/** O módulo lê na subida quais canais existem. */
+		restart() {
+			service = build();
+		},
+		advance(minutes: number) {
+			state.now = new Date(state.now.getTime() + minutes * 60_000);
+		},
+		async runJob(name: string) {
+			const job = service.jobs.find((item) => item.name === name);
+			if (!job) throw new Error(`sem rotina ${name}`);
+			await job.run(system, {});
+		},
+		async emit(
+			event: EventDefinition,
+			payload: unknown,
+			options: { id?: string; actor?: Actor } = {},
+		) {
+			for (const subscription of service.subscriptions) {
+				if (subscription.event.name !== event.name) continue;
+				await subscription.handle(system, {
+					id: options.id ?? crypto.randomUUID(),
+					name: event.name,
+					tenantId: user.tenantId,
+					occurredAt: state.now.toISOString(),
+					actor: options.actor ?? { kind: "system", job: "x" },
+					payload,
+				});
+			}
+		},
+		inbox: async (unreadOnly = false) =>
+			(await service.inbox.list(user, { page: 1, pageSize: 100, unreadOnly }))
+				.items,
+		deliveries: async () =>
+			(
+				await service.inbox.listDeliveries(user, {
+					page: 1,
+					pageSize: 100,
+					failedOnly: false,
+				})
+			).items,
+	};
+}
+
+function syncOk(): SyncStatus {
+	return {
+		source: "djen",
+		status: "ok",
+		lastSuccessAt: "2026-12-28T09:00:00Z",
+		detail: null,
+	};
+}
+
+const deadline = (
+	dueOn: string,
+	overrides: Partial<DeadlineSummary> = {},
+): DeadlineSummary => ({
+	id: crypto.randomUUID(),
+	title: SECRET_TITLE,
+	status: "open",
+	dueOn,
+	caseId: null,
+	warnings: [],
+	...overrides,
+});
+const appointment = (
+	startsAt: string,
+	overrides: Partial<AppointmentSummary> = {},
+): AppointmentSummary => ({
+	id: crypto.randomUUID(),
+	title: SECRET_TITLE,
+	kind: "hearing",
+	status: "scheduled",
+	startsAt,
+	endsAt: new Date(Date.parse(startsAt) + 3_600_000).toISOString(),
+	location: "2ª Vara de Família",
+	caseId: null,
+	...overrides,
+});
+const eventOf = (item: DeadlineSummary) => ({
+	deadlineId: item.id,
+	caseId: null,
+	title: item.title,
+	dueOn: item.dueOn,
+});
+const appointmentEvent = (item: AppointmentSummary) => ({
+	appointmentId: item.id,
+	caseId: null,
+	title: item.title,
+	startsAt: item.startsAt,
+});
+const notice = () => ({
+	noticeId: crypto.randomUUID(),
+	courtCode: "TJMG",
+	cnjNumber: "00000012320248130024",
+	proceedingId: null,
+	caseId: null,
+	availableOn: "2026-12-28",
+	publishedOn: "2026-12-29",
+	kind: "Intimação",
+	court: "2ª Vara de Família",
+	text: `Fica intimado ${SECRET_TITLE}, CPF 111.444.777-35`,
+	republicationOf: null,
+});
+
+let office: ReturnType<typeof createOffice>;
+beforeEach(() => {
+	office = createOffice();
+});
+
+function expectNothingRevealing(text: string) {
+	for (const secret of [
+		"João",
+		"Sigiloso",
+		"<script>",
+		"111.444",
+		"0000001",
+		"Família",
+	]) {
+		expect(text).not.toContain(secret);
+	}
+}
+
+test("publicação nova avisa na tela, por e-mail e push, uma vez, sem revelar nada fora", async () => {
+	await office.service.push.subscribe(office.user, DEVICE);
+	const payload = notice();
+	const id = crypto.randomUUID();
+	await office.emit(noticeReceived, payload, { id });
+	await office.emit(noticeReceived, payload, { id });
+	await office.runJob("deliver-notifications");
+	await office.runJob("deliver-notifications");
+
+	const [item, ...others] = await office.inbox();
+	expect(others).toEqual([]);
+	expect(item).toMatchObject({
+		category: "notice",
+		title: "Nova publicação do TJMG",
+		body: "Intimação\n2ª Vara de Família\nProcesso 0000001-23.2024.8.13.0024\nPublicada em 29/12/2026 (terça-feira)",
+	});
+	expect(office.mails).toHaveLength(1);
+	expect(office.pushes).toHaveLength(1);
+	expect(office.mails[0]).toMatchObject({ to: "ana@example.com" });
+	expect(office.mails[0]?.text).toContain(
+		`https://rito.example.com/publicacoes?id=${payload.noticeId}`,
+	);
+	expectNothingRevealing(JSON.stringify([office.mails, office.pushes]));
+});
+
+test("muitas publicações juntas viram um e-mail e um push", async () => {
+	await office.service.push.subscribe(office.user, DEVICE);
+	for (let index = 0; index < 25; index++) {
+		await office.emit(noticeReceived, notice());
+	}
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(1);
+	expect(office.mails[0]?.subject).toBe("Rito: 25 avisos");
+	expect(office.mails[0]?.text).toContain("e mais 5");
+	expect(office.pushes).toHaveLength(1);
+	expect(office.pushes[0]?.body.split("\n")).toHaveLength(4);
+	expect(await office.inbox()).toHaveLength(25);
+	const sent = await office.deliveries();
+	expect(sent).toHaveLength(50);
+	expect(sent.every(({ status }) => status === "sent")).toBe(true);
+});
+
+test("prazo proposto avisa; confirmar ou cumprir encerra, mesmo com eventos fora de ordem", async () => {
+	const item = deadline("2026-12-30", { status: "proposed" });
+	office.state.deadlines = [item];
+	await office.emit(deadlineProposed, eventOf(item));
+	expect((await office.inbox(true))[0]).toMatchObject({
+		title:
+			"Prazo proposto para 30/12/2026 (quarta-feira) espera sua conferência",
+		body: SECRET_TITLE,
+	});
+	item.status = "open";
+	await office.emit(deadlineConfirmed, eventOf(item));
+	expect(await office.inbox(true)).toEqual([]);
+
+	await office.runJob("remind-deadlines");
+	expect(await office.inbox(true)).toHaveLength(1);
+	item.status = "done";
+	await office.emit(deadlineCompleted, eventOf(item));
+	expect(await office.inbox(true)).toEqual([]);
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toEqual([]);
+
+	await office.emit(deadlineProposed, eventOf(item));
+	expect(await office.inbox(true)).toEqual([]);
+});
+
+test("lembrete de prazo sai em 5, 2, 1 dias, no dia e depois de vencido, sem repetir", async () => {
+	office = createOffice("2026-12-22T10:00:00Z");
+	office.state.deadlines = [deadline("2026-12-28")];
+	const subjects: string[] = [];
+	for (let day = 22; day <= 31; day++) {
+		office.mails.length = 0;
+		for (let run = 0; run < 3; run++) {
+			await office.runJob("remind-deadlines");
+			await office.runJob("deliver-notifications");
+			office.advance(30);
+		}
+		subjects.push(...office.mails.map(({ subject }) => `${day} ${subject}`));
+		office.advance(24 * 60 - 90);
+	}
+	const when = "28/12/2026 (segunda-feira)";
+	expect(subjects).toEqual([
+		`23 Rito: Prazo vence em ${when}`,
+		`26 Rito: Prazo vence em ${when}`,
+		`27 Rito: Prazo vence em ${when}`,
+		`28 Rito: Prazo vence hoje, ${when}`,
+		`29 Rito: Prazo vencido em ${when}`,
+	]);
+});
+
+test("marco perdido com o servidor parado sai no dia seguinte", async () => {
+	office.state.deadlines = [deadline("2027-01-01")];
+	await office.runJob("remind-deadlines");
+	expect(await office.inbox()).toHaveLength(1);
+});
+
+test("prazo cumprido, dispensado ou remarcado antes do envio não gera e-mail errado", async () => {
+	const [done, dismissed, moved, kept] = [
+		deadline("2026-12-29"),
+		deadline("2026-12-29"),
+		deadline("2026-12-29"),
+		deadline("2026-12-30"),
+	];
+	office.state.deadlines = [done, dismissed, moved, kept];
+	await office.runJob("remind-deadlines");
+	done.status = "done";
+	dismissed.status = "dismissed";
+	moved.dueOn = "2027-01-20";
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(1);
+	expect(office.mails[0]?.text).toContain(`/prazos?id=${kept.id}`);
+	expect(office.mails[0]?.text).not.toContain("29/12/2026");
+	const statuses = (await office.deliveries()).map(({ status }) => status);
+	expect(statuses.sort()).toEqual([
+		"cancelled",
+		"cancelled",
+		"cancelled",
+		"sent",
+	]);
+
+	await office.runJob("remind-deadlines");
+	expect((await office.inbox(true)).map(({ path }) => path)).toEqual([
+		`/prazos?id=${kept.id}`,
+	]);
+
+	moved.dueOn = "2026-12-28";
+	await office.runJob("remind-deadlines");
+	await office.runJob("deliver-notifications");
+	expect(office.mails.at(-1)?.subject).toBe(
+		"Rito: Prazo vence hoje, 28/12/2026 (segunda-feira)",
+	);
+});
+
+test("se não dá para conferir a situação, o lembrete sai mesmo assim", async () => {
+	office.state.deadlines = [deadline("2026-12-29")];
+	await office.runJob("remind-deadlines");
+	office.state.down.add("deadlines");
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(1);
+});
+
+test("compromisso avisa um dia antes e perto da hora; remarcado, vale o horário novo", async () => {
+	const item = appointment("2026-12-29T17:00:00Z");
+	office.state.appointments = [item];
+	office.state.now = new Date("2026-12-28T16:00:00Z");
+	await office.runJob("remind-appointments");
+	expect(await office.inbox()).toEqual([]);
+	office.advance(60);
+	await office.runJob("remind-appointments");
+	await office.runJob("remind-appointments");
+	await office.runJob("deliver-notifications");
+	expect(office.mails.map(({ subject }) => subject)).toEqual([
+		"Rito: Audiência em 29/12/2026 (terça-feira) às 14:00",
+	]);
+	expectNothingRevealing(JSON.stringify(office.mails));
+
+	item.startsAt = "2026-12-29T19:00:00Z";
+	item.endsAt = "2026-12-29T20:00:00Z";
+	await office.emit(appointmentScheduled, appointmentEvent(item), {
+		actor: { kind: "user", userId: crypto.randomUUID(), role: "admin" },
+	});
+	expect((await office.inbox(true)).map(({ title }) => title)).toEqual([
+		"Na agenda: Audiência em 29/12/2026 (terça-feira) às 16:00",
+	]);
+	office.state.now = new Date("2026-12-29T17:10:00Z");
+	office.mails.length = 0;
+	await office.runJob("remind-appointments");
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(1);
+	expect(office.mails[0]?.text).toContain("às 16:00");
+
+	item.status = "cancelled";
+	await office.emit(appointmentCancelled, appointmentEvent(item));
+	expect((await office.inbox(true)).map(({ title }) => title)).toEqual([
+		"Compromisso de 29/12/2026 (terça-feira) às 16:00 foi cancelado",
+	]);
+	await office.runJob("remind-appointments");
+	expect(await office.inbox(true)).toHaveLength(1);
+});
+
+test("quem marca o próprio compromisso não recebe aviso disso, mas prazo avisa todo mundo", async () => {
+	const colleague = crypto.randomUUID();
+	office.state.members.push({
+		userId: colleague,
+		name: "Bia",
+		email: "bia@example.com",
+		role: "member",
+	});
+	const item = appointment("2026-12-30T17:00:00Z");
+	office.state.appointments = [item];
+	await office.emit(appointmentScheduled, appointmentEvent(item), {
+		actor: office.user.actor,
+	});
+	expect(await office.inbox()).toEqual([]);
+	await office.runJob("deliver-notifications");
+	expect(office.mails.map(({ to }) => to)).toEqual(["bia@example.com"]);
+
+	office.state.deadlines = [deadline("2026-12-29")];
+	await office.runJob("remind-deadlines");
+	office.mails.length = 0;
+	office.state.members.pop();
+	await office.runJob("deliver-notifications");
+	expect(office.mails.map(({ to }) => to)).toEqual(["ana@example.com"]);
+});
+
+test("falha e volta de tribunal: avisa desde quando, e a volta encerra o aviso", async () => {
+	office.state.sync = [
+		{ ...syncOk(), status: "failing", lastSuccessAt: "2026-12-27T12:30:00Z" },
+	];
+	await office.emit(syncFailing, {
+		source: "djen",
+		since: "2026-12-27T13:00:00Z",
+		detail: "HTTP 503",
+	});
+	await office.runJob("deliver-notifications");
+	expect(office.mails[0]?.text).toContain(
+		"Não consegui consultar o DJEN desde 27/12/2026 (domingo) às 09:30",
+	);
+	office.state.sync = [syncOk()];
+	await office.emit(syncRecovered, { source: "djen" });
+	expect((await office.inbox(true)).map(({ title }) => title)).toEqual([
+		"A consulta ao DJEN voltou a funcionar",
+	]);
+});
+
+test("rascunho de agente avisa só na tela por padrão", async () => {
+	await office.emit(agentDraftCreated, {
+		documentId: crypto.randomUUID(),
+		title: SECRET_TITLE,
+		caseId: null,
+	});
+	await office.runJob("deliver-notifications");
+	expect(await office.inbox()).toHaveLength(1);
+	expect(office.mails).toEqual([]);
+});
+
+test("e-mail que falha tenta de novo com o mesmo lote e fica visível como falha", async () => {
+	office.state.mailError = new Error("Resend recusou o envio: rate_limit");
+	office.state.deadlines = [deadline("2027-01-02")];
+	await office.runJob("remind-deadlines");
+	await office.runJob("deliver-notifications");
+	expect(await office.deliveries()).toMatchObject([
+		{
+			status: "failed",
+			attempts: 1,
+			willRetry: true,
+			lastError: "Resend recusou o envio: rate_limit",
+		},
+	]);
+	expect(await office.service.health()).toMatchObject({ status: "degraded" });
+	await office.runJob("deliver-notifications");
+	expect((await office.deliveries())[0]?.attempts).toBe(1);
+
+	for (let round = 0; round < 7; round++) {
+		office.advance(12 * 60);
+		await office.runJob("deliver-notifications");
+	}
+	expect((await office.deliveries())[0]).toMatchObject({
+		status: "failed",
+		attempts: 8,
+		willRetry: false,
+	});
+
+	const other = createOffice();
+	other.state.mailError = new Error("fora");
+	other.state.deadlines = [deadline("2026-12-29")];
+	await other.runJob("remind-deadlines");
+	await other.runJob("deliver-notifications");
+	other.state.mailError = null;
+	other.advance(2);
+	await other.runJob("deliver-notifications");
+	await other.runJob("deliver-notifications");
+	expect(other.mails).toHaveLength(1);
+	expect(other.mails[0]?.idempotencyKey).toMatch(/^rito-[0-9a-f-]{36}-/);
+	expect(await other.service.health()).toEqual({ status: "ok" });
+});
+
+test("dois processos enviando ao mesmo tempo não repetem o e-mail", async () => {
+	office.state.deadlines = [deadline("2026-12-29"), deadline("2026-12-28")];
+	await office.runJob("remind-deadlines");
+	await Promise.all(
+		[1, 2, 3].map(() => office.runJob("deliver-notifications")),
+	);
+	expect(office.mails).toHaveLength(1);
+});
+
+test("envio de processo que caiu no meio é retomado", async () => {
+	office.state.deadlines = [deadline("2026-12-29")];
+	await office.runJob("remind-deadlines");
+	await database.asOwner(
+		"update notifications.deliveries set status = 'sending', claimed_at = $2 where tenant_id = $1",
+		[office.user.tenantId, office.state.now],
+	);
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(0);
+	office.advance(11);
+	await office.runJob("deliver-notifications");
+	expect(office.mails).toHaveLength(1);
+});
+
+test("push: inscrição vencida é apagada e a pessoa vê que não há aparelho", async () => {
+	await office.service.push.subscribe(office.user, DEVICE);
+	office.state.pushResult = "gone";
+	office.state.mailConfigured = false;
+	office.restart();
+	office.state.deadlines = [deadline("2026-12-29")];
+	await office.runJob("remind-deadlines");
+	await office.runJob("deliver-notifications");
+	const push = (await office.deliveries()).find(
+		({ channel }) => channel === "push",
+	);
+	expect(push).toMatchObject({ status: "failed", willRetry: false });
+	const left = await database.asOwner(
+		"select id from notifications.push_subscriptions where tenant_id = $1",
+		[office.user.tenantId],
+	);
+	expect(left).toEqual([]);
+});
+
+test("push só aceita endereço https de serviço conhecido", async () => {
+	for (const endpoint of [
+		"https://fcm.googleapis.com/fcm/send/x",
+		"https://updates.push.services.mozilla.com/wpush/v2/x",
+		"https://web.push.apple.com/x",
+		"https://wns2-bl2p.notify.windows.com/w/?token=x",
+	]) {
+		expect(isPushEndpoint(endpoint), endpoint).toBe(true);
+	}
+	for (const endpoint of [
+		"http://fcm.googleapis.com/x",
+		"https://fcm.googleapis.com:8443/x",
+		"https://fcm.googleapis.com.evil.com/x",
+		"https://evil.com/fcm.googleapis.com",
+		"https://user:pw@fcm.googleapis.com/x",
+		"https://fcm.googleapis.com@evil.com/x",
+		"https://evilpush.apple.com/x",
+		"https://127.0.0.1/x",
+		"https://169.254.169.254/latest",
+		"file:///etc/passwd",
+		"x",
+	]) {
+		expect(isPushEndpoint(endpoint), endpoint).toBe(false);
+		await expect(
+			office.service.push.subscribe(office.user, { ...DEVICE, endpoint }),
+		).rejects.toMatchObject({ code: "invalid_input" });
+	}
+});
+
+test("push com chave malformada é recusado", async () => {
+	await expect(
+		office.service.push.subscribe(office.user, {
+			...DEVICE,
+			p256dh: `B${"a".repeat(86)}`,
+		}),
+	).rejects.toMatchObject({ code: "invalid_input" });
+});
+
+test("resumo da manhã: conteúdo, uma vez por dia e só com dados mínimos", async () => {
+	const overdue = deadline("2026-12-23");
+	office.state.deadlines = [
+		overdue,
+		deadline("2026-12-28"),
+		deadline("2026-12-30", {
+			status: "proposed",
+			warnings: ["sem calendário"],
+		}),
+		deadline("2027-01-04"),
+		deadline("2027-01-05"),
+	];
+	office.state.appointments = [
+		appointment("2026-12-29T17:00:00Z"),
+		appointment("2026-12-30T17:00:00Z"),
+	];
+	office.state.notices = Array.from({ length: 3 }, () => ({
+		id: crypto.randomUUID(),
+		courtCode: "TJMG",
+		cnjNumber: "00000012320248130024",
+		caseId: null,
+		availableOn: "2026-12-24",
+		publishedOn: "2026-12-28",
+		kind: "Intimação",
+		handled: false,
+		excerpt: SECRET_TITLE,
+	}));
+	office.state.sync = [
+		{
+			source: "djen",
+			status: "failing",
+			lastSuccessAt: "2026-12-26T10:15:00Z",
+			detail: "ECONNRESET",
+		},
+		{
+			source: "datajud",
+			status: "never_ran",
+			lastSuccessAt: null,
+			detail: null,
+		},
+	];
+	await office.runJob("send-daily-digest");
+	office.advance(20);
+	await office.runJob("send-daily-digest");
+	expect(office.mails).toHaveLength(1);
+	const [mail] = office.mails;
+	expect(mail?.subject).toBe(
+		"Resumo de 28/12/2026 (segunda-feira): 1 prazo vencido, 1 para hoje, falha em consulta a tribunal",
+	);
+	const text = mail?.text ?? "";
+	const inOrder = [
+		"CONSULTAS AOS TRIBUNAIS COM PROBLEMA",
+		"Não consegui consultar o DJEN desde 26/12/2026 (sábado) às 07:15",
+		"PRAZOS VENCIDOS",
+		"23/12/2026",
+		`https://rito.example.com/prazos?id=${overdue.id}`,
+		"VENCEM HOJE",
+		"28/12/2026",
+		"VENCEM NOS PRÓXIMOS 7 DIAS",
+		"30/12/2026 (quarta-feira): ainda não conferido, há um alerta sobre a data",
+		"04/01/2027",
+		"3 publicações esperando leitura",
+		"Audiência em 29/12/2026 (terça-feira) às 14:00",
+	];
+	let at = -1;
+	for (const part of inOrder) {
+		const found = text.indexOf(part, at + 1);
+		expect(found, part).toBeGreaterThan(at);
+		at = found;
+	}
+	expect(text).not.toContain("05/01/2027");
+	expect(text).not.toContain("30/12/2026 (quarta-feira) às");
+	expect(text).not.toContain("DataJud");
+	expect(text).not.toContain("ECONNRESET");
+	expectNothingRevealing(JSON.stringify(mail));
+
+	office.advance(24 * 60);
+	await office.runJob("send-daily-digest");
+	expect(office.mails).toHaveLength(2);
+});
+
+test("resumo: fonte fora do ar nunca aparece como nada a fazer", async () => {
+	for (const name of ["deadlines", "courts", "agenda"]) {
+		office.state.down.add(name);
+	}
+	await office.runJob("send-daily-digest");
+	const text = office.mails[0]?.text ?? "";
+	expect(text).toContain("Não consegui carregar os prazos agora");
+	expect(text).toContain("Não consegui carregar as publicações agora");
+	expect(text).toContain("Não consegui carregar a agenda agora");
+	expect(text).toContain("Não consegui verificar se as consultas");
+	expect(text).not.toContain("Nenhum");
+});
+
+test("resumo vazio sai em dia de semana e não no fim de semana", async () => {
+	await office.runJob("send-daily-digest");
+	expect(office.mails[0]?.text).toContain("Nenhum prazo vencido");
+	const saturday = createOffice("2027-01-02T10:00:00Z");
+	await saturday.runJob("send-daily-digest");
+	expect(saturday.mails).toEqual([]);
+	const sunday = createOffice("2027-01-03T10:00:00Z");
+	sunday.state.deadlines = [deadline("2027-01-04")];
+	await sunday.runJob("send-daily-digest");
+	expect(sunday.mails).toHaveLength(1);
+});
+
+test("preferências: padrão seguro, aviso crítico não some de todos os canais", async () => {
+	const { preferences } = office.service;
+	const off = { inApp: false, email: false, push: false };
+	for (const category of [
+		"deadline",
+		"notice",
+		"court_sync",
+		"appointment",
+	] as const) {
+		await expect(
+			preferences.update(office.user, category, off),
+		).rejects.toMatchObject({ code: "unprocessable" });
+	}
+	await preferences.update(office.user, "deadline", { ...off, inApp: true });
+	await preferences.update(office.user, "digest", off);
+	office.state.deadlines = [deadline("2026-12-29")];
+	await office.runJob("remind-deadlines");
+	await office.runJob("send-daily-digest");
+	expect(office.mails).toEqual([]);
+	expect(await office.inbox()).toHaveLength(1);
+	expect(await preferences.list(office.user)).toContainEqual({
+		category: "deadline",
+		inApp: true,
+		email: false,
+		push: false,
+		inAppLocked: true,
+	});
+
+	await preferences.update(office.user, "document", off);
+	await office.emit(agentDraftCreated, {
+		documentId: crypto.randomUUID(),
+		title: "x",
+		caseId: null,
+	});
+	expect(await office.inbox()).toHaveLength(1);
+});
+
+test("um escritório ou pessoa não vê nem marca aviso de outro", async () => {
+	office.state.deadlines = [deadline("2026-12-29")];
+	await office.runJob("remind-deadlines");
+	const [item] = await office.inbox();
+	const id = item?.id ?? "";
+	const colleague: RequestContext = {
+		...office.user,
+		actor: { kind: "user", userId: crypto.randomUUID(), role: "owner" },
+	};
+	const { inbox } = office.service;
+	for (const stranger of [testContext(), colleague]) {
+		expect(await inbox.unreadCount(stranger)).toEqual({ unread: 0 });
+		await expect(inbox.markRead(stranger, id)).rejects.toMatchObject({
+			code: "not_found",
+		});
+		await inbox.markAllRead(stranger, id);
+	}
+	expect(await inbox.unreadCount(office.user)).toEqual({ unread: 1 });
+	await inbox.markRead(office.user, id);
+	expect(await inbox.unreadCount(office.user)).toEqual({ unread: 0 });
+});
+
+test("marcar tudo como lido não esconde o que chegou depois", async () => {
+	await office.emit(noticeReceived, notice());
+	const [seen] = await office.inbox();
+	await office.emit(noticeReceived, notice());
+	await office.service.inbox.markAllRead(office.user, seen?.id ?? "");
+	expect(await office.inbox(true)).toHaveLength(1);
+});
+
+test("agente de IA não usa nada deste módulo", async () => {
+	const agent = asAgent(office.user);
+	const { inbox, preferences, push } = office.service;
+	const page = { page: 1, pageSize: 10 };
+	const id = crypto.randomUUID();
+	for (const attempt of [
+		inbox.list(agent, { ...page, unreadOnly: false }),
+		inbox.unreadCount(agent),
+		inbox.markRead(agent, id),
+		inbox.markAllRead(agent, id),
+		inbox.listDeliveries(agent, { ...page, failedOnly: false }),
+		preferences.list(agent),
+		preferences.update(agent, "digest", {
+			inApp: false,
+			email: false,
+			push: false,
+		}),
+		push.subscribe(agent, DEVICE),
+		push.unsubscribe(agent, DEVICE.endpoint),
+	]) {
+		await expect(attempt).rejects.toMatchObject({ code: "human_required" });
+	}
+});
+
+test("sem e-mail configurado, avisa na saúde e continua avisando na tela", async () => {
+	office.state.mailConfigured = false;
+	office.restart();
+	expect(await office.service.health()).toMatchObject({
+		status: "degraded",
+		detail: expect.stringContaining("E-mail não configurado"),
+	});
+	const module = notificationsModule;
+	const env = { PUBLIC_URL: "https://rito.example.com" };
+	expect(module.env.safeParse(env).success).toBe(true);
+	const keys = generateVAPIDKeys();
+	expect(
+		module.env.safeParse({ ...env, VAPID_PUBLIC_KEY: keys.publicKey }).success,
+	).toBe(false);
+	expect(
+		module.env.safeParse({
+			...env,
+			VAPID_PUBLIC_KEY: keys.publicKey,
+			VAPID_PRIVATE_KEY: keys.privateKey,
+			VAPID_SUBJECT: "mailto:contato@example.com",
+		}).success,
+	).toBe(true);
+});
+
+test("rotas: lista, conta, marca, preferências e push", async () => {
+	await office.emit(noticeReceived, notice());
+	const app = await createModuleTestApp(
+		{ api: {}, routes: notificationsRoutes(office.service) },
+		() => office.user,
+	);
+	const listed = await app.inject("/?unreadOnly=true");
+	expect(listed.statusCode, listed.body).toBe(200);
+	const { items } = listed.json();
+	expect((await app.inject("/unread-count")).json()).toEqual({ unread: 1 });
+	expect(
+		(await app.inject({ method: "POST", url: `/${items[0].id}/read` }))
+			.statusCode,
+	).toBe(204);
+	expect((await app.inject("/unread-count")).json()).toEqual({ unread: 0 });
+	expect((await app.inject("/preferences")).json()).toHaveLength(6);
+	expect((await app.inject("/push/public-key")).json()).toEqual({
+		publicKey: "chave",
+	});
+	const url = "/push/subscriptions";
+	expect(
+		(await app.inject({ method: "POST", url, payload: DEVICE })).statusCode,
+	).toBe(204);
+	const evil = { ...DEVICE, endpoint: "https://evil.com/x" };
+	expect(
+		(await app.inject({ method: "POST", url, payload: evil })).statusCode,
+	).toBe(400);
+	expect(
+		(
+			await app.inject({
+				method: "DELETE",
+				url: `${url}?endpoint=${encodeURIComponent(DEVICE.endpoint)}`,
+			})
+		).statusCode,
+	).toBe(204);
+	expect((await app.inject("/deliveries")).json().total).toBe(1);
+	await app.close();
+});

@@ -1,0 +1,407 @@
+import {
+	countingRule,
+	courtCode,
+	type DeadlineComputation,
+} from "@rito/contracts";
+import {
+	AppError,
+	addDays,
+	type CivilDate,
+	civilDate,
+	weekday,
+} from "@rito/module-kit";
+import { z } from "zod";
+import { courtDays, courtYear } from "./calendars/index.ts";
+import { nationalHoliday, usualCourtClosure } from "./calendars/national.ts";
+import type { CalendarDay } from "./calendars/types.ts";
+import { describeDays, fold, formatDate } from "./text.ts";
+
+/**
+ * Conta de prazo, sem banco e sem relógio.
+ *
+ * Regra que não pode quebrar: na dúvida, o resultado é a data MAIS CEDO. Tirar um dia não útil da
+ * conta só adianta o vencimento, então todo dia não confirmado em fonte oficial conta como útil e
+ * vira aviso. O teste "sem calendário a data nunca fica depois" confere isso em milhares de casos.
+ */
+
+export const calculationInput = z.object({
+	courtCode,
+	availableOn: civilDate
+		.optional()
+		.describe("Disponibilização no DJEN. Informe esta ou `publishedOn`."),
+	publishedOn: civilDate
+		.optional()
+		.describe("Publicação ou intimação. Informe esta ou `availableOn`."),
+	days: z.number().int().min(1).max(3650),
+	counting: countingRule,
+	doubled: z.boolean().default(false),
+	recess: z
+		.enum(["suspends", "runs"])
+		.optional()
+		.describe(
+			"Suspensão de 20/12 a 20/01. `runs` para réu preso, Lei Maria da Penha, medida urgente ou prazo que não é processual. Sem informar: dias úteis suspendem, dias corridos correm.",
+		),
+	locality: z
+		.string()
+		.trim()
+		.min(2)
+		.max(100)
+		.optional()
+		.describe("Cidade da comarca, para usar os feriados locais do escritório."),
+});
+export type CalculationInput = z.input<typeof calculationInput>;
+
+/** Feriado ou suspensão cadastrada por uma pessoa do escritório. */
+export interface OfficeClosure {
+	startsOn: CivilDate;
+	endsOn: CivilDate;
+	kind: "closed" | "suspended";
+	reason: string;
+	/** Nulo vale para o tribunal todo. */
+	locality: string | null;
+}
+
+type RecessMode = "suspends" | "runs";
+type Skipped = DeadlineComputation["skipped"];
+
+export function publicationDate(
+	court: string,
+	availableOn: CivilDate,
+	closures: readonly OfficeClosure[] = [],
+): { publishedOn: CivilDate; warnings: string[]; skipped: Skipped } {
+	const calendar = createCalendar(court, "suspends", closures);
+	const found = findPublication(calendar, availableOn);
+	return {
+		...found,
+		warnings: calendarWarnings(
+			calendar,
+			availableOn,
+			found.publishedOn,
+			found.skipped,
+		),
+	};
+}
+
+export function calculate(
+	input: CalculationInput,
+	closures: readonly OfficeClosure[] = [],
+): DeadlineComputation {
+	const { availableOn, days, counting, doubled = false } = input;
+	const informed = input.publishedOn;
+	const from = availableOn ?? informed;
+	if (!from || (availableOn && informed)) {
+		throw new AppError(
+			"invalid_input",
+			"Informe a data de disponibilização ou a de publicação, só uma delas.",
+		);
+	}
+	const mode: RecessMode =
+		input.recess ?? (counting === "business_days" ? "suspends" : "runs");
+	const calendar = createCalendar(
+		input.courtCode,
+		mode,
+		closures,
+		input.locality,
+	);
+
+	const publication = informed
+		? { publishedOn: informed, skipped: [] }
+		: findPublication(calendar, from);
+	const { publishedOn } = publication;
+	const count = (total: number) =>
+		counting === "business_days"
+			? countBusinessDays(calendar, publishedOn, total)
+			: countCalendarDays(calendar, publishedOn, total);
+	const counted = count(doubled ? days * 2 : days);
+	const skipped = [...publication.skipped, ...counted.skipped];
+
+	const warnings: string[] = [];
+	if (!availableOn) {
+		const closed = calendar.closed(publishedOn);
+		if (closed) {
+			warnings.push(
+				`A publicação informada (${formatDate(publishedOn)}) caiu em dia sem expediente: ${closed}. Confira essa data.`,
+			);
+		}
+	}
+	if (doubled) {
+		warnings.push(
+			`Prazo contado em dobro. Sem a dobra, vence em ${formatDate(count(days).dueOn)}. A dobra não vale em Juizado Especial nem quando a lei já dá prazo próprio ao órgão (CPC, arts. 180, 183 e 186).`,
+		);
+	}
+	warnings.push(
+		...recessWarnings(input, mode, publishedOn, counted.dueOn),
+		...calendarWarnings(calendar, from, counted.dueOn, skipped),
+	);
+	return {
+		publishedOn,
+		startsOn: counted.startsOn,
+		dueOn: counted.dueOn,
+		skipped,
+		warnings,
+		officialCalendar:
+			missingYears(calendar.court, from, counted.dueOn).length === 0,
+	};
+}
+
+// --- Calendário efetivo -----------------------------------------------------------------------
+
+interface Calendar {
+	court: string;
+	mode: RecessMode;
+	/** Motivo para o fórum estar fechado, ou `null` se há expediente. */
+	closed(date: CivilDate): string | null;
+	/** Motivo para o prazo estar suspenso, mesmo com expediente. */
+	suspended(date: CivilDate): string | null;
+	office: { used: OfficeClosure[]; ignored: OfficeClosure[] };
+}
+
+function createCalendar(
+	court: string,
+	mode: RecessMode,
+	closures: readonly OfficeClosure[],
+	locality?: string,
+): Calendar {
+	const applies = (closure: OfficeClosure) =>
+		closure.locality === null ||
+		(locality !== undefined && fold(closure.locality) === fold(locality));
+	const used = closures.filter(applies);
+	const ignored = closures.filter((closure) => !applies(closure));
+	const officeReason = (date: CivilDate, kind: OfficeClosure["kind"]) => {
+		const found = used.find(
+			(closure) =>
+				closure.kind === kind &&
+				closure.startsOn <= date &&
+				date <= closure.endsOn,
+		);
+		return found ? `${found.reason} (cadastrado pelo escritório)` : null;
+	};
+	const courtReason = (date: CivilDate, kind: CalendarDay["kind"]) => {
+		const found = courtDays(court, date).find((day) => day.kind === kind);
+		return found ? `${found.name} (calendário do ${court})` : null;
+	};
+	return {
+		court,
+		mode,
+		closed(date) {
+			const day = weekday(date);
+			if (day === 0) return "domingo";
+			if (day === 6) return "sábado";
+			const national = nationalHoliday(date);
+			return (
+				(national && `${national} (feriado nacional)`) ??
+				courtReason(date, "closed") ??
+				officeReason(date, "closed") ??
+				// Para prazo que não se suspende, o recesso conta como dia normal: dá a data mais cedo.
+				(mode === "suspends" ? courtReason(date, "recess") : null)
+			);
+		},
+		suspended(date) {
+			if (mode === "runs") return null;
+			if (inYearEndSuspension(date)) {
+				return `prazos suspensos de 20/12 a 20/01 (${isLaborCourt(court) ? "CLT, art. 775-A" : "CPC, art. 220"})`;
+			}
+			return courtReason(date, "suspended") ?? officeReason(date, "suspended");
+		},
+		office: { used, ignored },
+	};
+}
+
+function inYearEndSuspension(date: CivilDate): boolean {
+	const monthDay = date.slice(5);
+	return monthDay >= "12-20" || monthDay <= "01-20";
+}
+
+function isLaborCourt(court: string): boolean {
+	return court.startsWith("TRT") || court === "TST";
+}
+
+// --- Contagem ---------------------------------------------------------------------------------
+
+/** Publicação: primeiro dia com expediente depois da disponibilização (Lei 11.419/2006, art. 4º, § 3º). */
+function findPublication(calendar: Calendar, availableOn: CivilDate) {
+	const skipped: Skipped = [];
+	let date = addDays(availableOn, 1);
+	for (let why = calendar.closed(date); why; why = calendar.closed(date)) {
+		skipped.push({ date, reason: why });
+		date = addDays(date, 1);
+	}
+	return { publishedOn: date, skipped };
+}
+
+/** Avança até um dia em que o prazo pode começar ou terminar. */
+function nextCountable(
+	calendar: Calendar,
+	from: CivilDate,
+	skipped: Skipped,
+): CivilDate {
+	let date = from;
+	for (;;) {
+		const why = calendar.closed(date) ?? calendar.suspended(date);
+		if (!why) return date;
+		skipped.push({ date, reason: why });
+		date = addDays(date, 1);
+	}
+}
+
+/** CPC, arts. 219 e 224: exclui o dia da publicação, inclui o do vencimento. */
+function countBusinessDays(
+	calendar: Calendar,
+	publishedOn: CivilDate,
+	total: number,
+) {
+	const skipped: Skipped = [];
+	const startsOn = nextCountable(calendar, addDays(publishedOn, 1), skipped);
+	let dueOn = startsOn;
+	for (let counted = 1; counted < total; counted++) {
+		dueOn = nextCountable(calendar, addDays(dueOn, 1), skipped);
+	}
+	return { startsOn, dueOn, skipped };
+}
+
+/** Começa e termina em dia com expediente (CPC, art. 224; CPP, art. 798); no meio, conta tudo. */
+function countCalendarDays(
+	calendar: Calendar,
+	publishedOn: CivilDate,
+	total: number,
+) {
+	const skipped: Skipped = [];
+	const startsOn = nextCountable(calendar, addDays(publishedOn, 1), skipped);
+	let date = startsOn;
+	for (let counted = 1; counted < total; ) {
+		date = addDays(date, 1);
+		const why = calendar.suspended(date);
+		if (why) skipped.push({ date, reason: why });
+		else counted++;
+	}
+	return { startsOn, dueOn: nextCountable(calendar, date, skipped), skipped };
+}
+
+// --- Avisos -----------------------------------------------------------------------------------
+
+function recessWarnings(
+	input: CalculationInput,
+	mode: RecessMode,
+	publishedOn: CivilDate,
+	dueOn: CivilDate,
+): string[] {
+	const warnings: string[] = [];
+	if (some(publishedOn, dueOn, inYearEndSuspension)) {
+		warnings.push(
+			mode === "suspends"
+				? "A conta parou de 20/12 a 20/01. Se for réu preso, Lei Maria da Penha ou medida urgente, o prazo não para e vence antes: refaça a conta sem a suspensão."
+				: "A conta não parou de 20/12 a 20/01, nem adiou o vencimento por causa do recesso. Se o prazo for processual e comum, ele se suspende nesse período e vence depois.",
+		);
+	}
+	const { courtCode: court } = input;
+	const ministersVacation = (date: CivilDate) => {
+		const monthDay = date.slice(5);
+		return (
+			(monthDay >= "01-21" && monthDay <= "01-31") ||
+			(monthDay >= "07-02" && monthDay <= "07-31")
+		);
+	};
+	if (
+		["STF", "STJ", "TST"].includes(court) &&
+		some(publishedOn, dueOn, ministersVacation)
+	) {
+		warnings.push(
+			`O ${court} pode suspender prazos nas férias dos ministros (janeiro e julho). Esta conta não considerou isso, então a data pode estar mais cedo.`,
+		);
+	}
+	return warnings;
+}
+
+function calendarWarnings(
+	calendar: Calendar,
+	from: CivilDate,
+	dueOn: CivilDate,
+	skipped: Skipped,
+): string[] {
+	const { court, office } = calendar;
+	const warnings: string[] = [];
+	const missing = missingYears(court, from, dueOn);
+	if (missing.length > 0) {
+		warnings.push(
+			`Falta no Rito o calendário oficial do ${court} para ${missing.join(" e ")}. Contei só os feriados confirmados, então o prazo pode vencer depois desta data, não antes. Confira no site do tribunal.`,
+		);
+	}
+	const skippedDates = new Set(skipped.map((day) => day.date));
+	const unconfirmed: { date: CivilDate; name: string }[] = [];
+	const optional: { date: CivilDate; name: string }[] = [];
+	const suspendedByCourt: { date: CivilDate; name: string }[] = [];
+	const notes = new Set<string>();
+	for (let date = addDays(from, 1); date <= dueOn; date = addDays(date, 1)) {
+		const year = courtYear(court, Number(date.slice(0, 4)));
+		if (year?.note && !inYearEndSuspension(date)) notes.add(year.note);
+		const known = courtDays(court, date);
+		if (skippedDates.has(date)) {
+			const act = known.find((day) => day.kind === "suspended");
+			if (act && !calendar.closed(date)) suspendedByCourt.push(act);
+			continue;
+		}
+		if (weekday(date) === 0 || weekday(date) === 6) continue;
+		const doubtful = known.find(
+			(day) => day.kind === "optional" || day.kind === "local",
+		);
+		if (doubtful) optional.push(doubtful);
+		if (year?.coverage !== "official" && !nationalHoliday(date)) {
+			const name = usualCourtClosure(date);
+			if (name) unconfirmed.push({ date, name });
+		}
+	}
+	if (unconfirmed.length > 0) {
+		warnings.push(
+			`Contei como dia útil, porque o calendário do ${court} não está confirmado: ${describeDays(unconfirmed)}.`,
+		);
+	}
+	if (optional.length > 0) {
+		warnings.push(
+			`Contei como dia útil, mas o fórum pode ter fechado (ponto facultativo ou feriado só em algumas cidades): ${describeDays(optional)}.`,
+		);
+	}
+	if (suspendedByCourt.length > 0) {
+		warnings.push(
+			`Não contei ${describeDays(suspendedByCourt)}. Confira se vale para este processo.`,
+		);
+	}
+	warnings.push(...notes);
+
+	const overlaps = (closure: OfficeClosure) =>
+		closure.startsOn <= dueOn && closure.endsOn > from;
+	const describe = (closure: OfficeClosure) =>
+		`${closure.reason}, ${formatDate(closure.startsOn)}${closure.endsOn === closure.startsOn ? "" : ` a ${formatDate(closure.endsOn)}`}${closure.locality ? ` (${closure.locality})` : ""}`;
+	const used = office.used.filter(overlaps);
+	if (used.length > 0) {
+		warnings.push(
+			`Usei feriados ou suspensões cadastrados pelo escritório: ${used.map(describe).join("; ")}.`,
+		);
+	}
+	const ignored = office.ignored.filter(overlaps);
+	if (ignored.length > 0) {
+		warnings.push(
+			`Não usei feriados locais cadastrados para outra cidade ou sem cidade informada na conta: ${ignored.map(describe).join("; ")}.`,
+		);
+	}
+	return warnings;
+}
+
+function missingYears(court: string, from: CivilDate, to: CivilDate): number[] {
+	const years: number[] = [];
+	const last = Number(to.slice(0, 4));
+	for (let year = Number(from.slice(0, 4)); year <= last; year++) {
+		if (courtYear(court, year)?.coverage !== "official") years.push(year);
+	}
+	return years;
+}
+
+function some(
+	after: CivilDate,
+	until: CivilDate,
+	matches: (date: CivilDate) => boolean,
+): boolean {
+	for (let date = addDays(after, 1); date <= until; date = addDays(date, 1)) {
+		if (matches(date)) return true;
+	}
+	return false;
+}

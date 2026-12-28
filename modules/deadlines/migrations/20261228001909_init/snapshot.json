@@ -1,0 +1,1732 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f0cf8fcd-9ea4-42ea-9b07-f2d94c2dfe45",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_schema",
+      "statementTarget": [
+        "schema",
+        "deadlines"
+      ],
+      "writes": [
+        "s|sch|deadlines",
+        "n|sch|deadlines",
+        "e|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "deadlines",
+        "court_closures"
+      ],
+      "writes": [
+        "s|tbl|deadlines.court_closures",
+        "n|tbl|deadlines.court_closures",
+        "e|tbl|deadlines.court_closures",
+        "n|rel|deadlines.court_closures",
+        "n|type|deadlines.court_closures",
+        "n|rel|deadlines.court_closures_pkey"
+      ],
+      "reads": [
+        "n|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "deadlines",
+        "deadline_history"
+      ],
+      "writes": [
+        "s|tbl|deadlines.deadline_history",
+        "n|tbl|deadlines.deadline_history",
+        "e|tbl|deadlines.deadline_history",
+        "n|rel|deadlines.deadline_history",
+        "n|type|deadlines.deadline_history",
+        "n|rel|deadlines.deadline_history_pkey"
+      ],
+      "reads": [
+        "n|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "deadlines",
+        "deadlines"
+      ],
+      "writes": [
+        "s|tbl|deadlines.deadlines",
+        "n|tbl|deadlines.deadlines",
+        "e|tbl|deadlines.deadlines",
+        "n|rel|deadlines.deadlines",
+        "n|type|deadlines.deadlines",
+        "n|rel|deadlines.deadlines_pkey",
+        "n|rel|deadlines.deadlines_tenant_id_uq"
+      ],
+      "reads": [
+        "n|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "deadlines",
+        "inbox"
+      ],
+      "writes": [
+        "s|tbl|deadlines.inbox",
+        "n|tbl|deadlines.inbox",
+        "e|tbl|deadlines.inbox",
+        "n|rel|deadlines.inbox",
+        "n|type|deadlines.inbox",
+        "n|rel|deadlines.inbox_pkey"
+      ],
+      "reads": [
+        "n|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "deadlines",
+        "outbox"
+      ],
+      "writes": [
+        "s|tbl|deadlines.outbox",
+        "n|tbl|deadlines.outbox",
+        "e|tbl|deadlines.outbox",
+        "n|rel|deadlines.outbox",
+        "n|type|deadlines.outbox",
+        "n|rel|deadlines.outbox_pkey"
+      ],
+      "reads": [
+        "n|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "deadlines",
+        "tasks"
+      ],
+      "writes": [
+        "s|tbl|deadlines.tasks",
+        "n|tbl|deadlines.tasks",
+        "e|tbl|deadlines.tasks",
+        "n|rel|deadlines.tasks",
+        "n|type|deadlines.tasks",
+        "n|rel|deadlines.tasks_pkey"
+      ],
+      "reads": [
+        "n|sch|deadlines"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "deadlines",
+        "court_closures",
+        "court_closures_court_idx"
+      ],
+      "writes": [
+        "s|idx|deadlines.court_closures_court_idx",
+        "n|idx|deadlines.court_closures_court_idx",
+        "e|idx|deadlines.court_closures_court_idx",
+        "n|rel|deadlines.court_closures_court_idx"
+      ],
+      "reads": [
+        "n|tbl|deadlines.court_closures",
+        "n|sch|deadlines",
+        "n|col|deadlines.court_closures.tenant_id",
+        "n|col|deadlines.court_closures.court_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "deadlines",
+        "deadline_history",
+        "deadline_history_deadline_idx"
+      ],
+      "writes": [
+        "s|idx|deadlines.deadline_history_deadline_idx",
+        "n|idx|deadlines.deadline_history_deadline_idx",
+        "e|idx|deadlines.deadline_history_deadline_idx",
+        "n|rel|deadlines.deadline_history_deadline_idx"
+      ],
+      "reads": [
+        "n|tbl|deadlines.deadline_history",
+        "n|sch|deadlines",
+        "n|col|deadlines.deadline_history.tenant_id",
+        "n|col|deadlines.deadline_history.deadline_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "deadlines",
+        "deadlines",
+        "deadlines_due_idx"
+      ],
+      "writes": [
+        "s|idx|deadlines.deadlines_due_idx",
+        "n|idx|deadlines.deadlines_due_idx",
+        "e|idx|deadlines.deadlines_due_idx",
+        "n|rel|deadlines.deadlines_due_idx"
+      ],
+      "reads": [
+        "n|tbl|deadlines.deadlines",
+        "n|sch|deadlines",
+        "n|col|deadlines.deadlines.tenant_id",
+        "n|col|deadlines.deadlines.status",
+        "n|col|deadlines.deadlines.due_on"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "deadlines",
+        "deadlines",
+        "deadlines_case_idx"
+      ],
+      "writes": [
+        "s|idx|deadlines.deadlines_case_idx",
+        "n|idx|deadlines.deadlines_case_idx",
+        "e|idx|deadlines.deadlines_case_idx",
+        "n|rel|deadlines.deadlines_case_idx"
+      ],
+      "reads": [
+        "n|tbl|deadlines.deadlines",
+        "n|sch|deadlines",
+        "n|col|deadlines.deadlines.tenant_id",
+        "n|col|deadlines.deadlines.case_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "deadlines",
+        "deadlines",
+        "deadlines_notice_idx"
+      ],
+      "writes": [
+        "s|idx|deadlines.deadlines_notice_idx",
+        "n|idx|deadlines.deadlines_notice_idx",
+        "e|idx|deadlines.deadlines_notice_idx",
+        "n|rel|deadlines.deadlines_notice_idx"
+      ],
+      "reads": [
+        "n|tbl|deadlines.deadlines",
+        "n|sch|deadlines",
+        "n|col|deadlines.deadlines.tenant_id",
+        "n|col|deadlines.deadlines.notice_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "deadlines",
+        "deadlines",
+        "deadlines_unlinked_cnj_idx"
+      ],
+      "writes": [
+        "s|idx|deadlines.deadlines_unlinked_cnj_idx",
+        "n|idx|deadlines.deadlines_unlinked_cnj_idx",
+        "e|idx|deadlines.deadlines_unlinked_cnj_idx",
+        "n|rel|deadlines.deadlines_unlinked_cnj_idx"
+      ],
+      "reads": [
+        "n|tbl|deadlines.deadlines",
+        "n|sch|deadlines",
+        "n|col|deadlines.deadlines.tenant_id",
+        "n|col|deadlines.deadlines.cnj_number"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "deadlines",
+        "outbox",
+        "outbox_pending_idx"
+      ],
+      "writes": [
+        "s|idx|deadlines.outbox_pending_idx",
+        "n|idx|deadlines.outbox_pending_idx",
+        "e|idx|deadlines.outbox_pending_idx",
+        "n|rel|deadlines.outbox_pending_idx"
+      ],
+      "reads": [
+        "n|tbl|deadlines.outbox",
+        "n|sch|deadlines",
+        "n|col|deadlines.outbox.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "deadlines",
+        "tasks",
+        "tasks_due_idx"
+      ],
+      "writes": [
+        "s|idx|deadlines.tasks_due_idx",
+        "n|idx|deadlines.tasks_due_idx",
+        "e|idx|deadlines.tasks_due_idx",
+        "n|rel|deadlines.tasks_due_idx"
+      ],
+      "reads": [
+        "n|tbl|deadlines.tasks",
+        "n|sch|deadlines",
+        "n|col|deadlines.tasks.tenant_id",
+        "n|col|deadlines.tasks.status",
+        "n|col|deadlines.tasks.due_on"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "deadlines",
+        "tasks",
+        "tasks_case_idx"
+      ],
+      "writes": [
+        "s|idx|deadlines.tasks_case_idx",
+        "n|idx|deadlines.tasks_case_idx",
+        "e|idx|deadlines.tasks_case_idx",
+        "n|rel|deadlines.tasks_case_idx"
+      ],
+      "reads": [
+        "n|tbl|deadlines.tasks",
+        "n|sch|deadlines",
+        "n|col|deadlines.tasks.tenant_id",
+        "n|col|deadlines.tasks.case_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "deadlines",
+        "deadline_history"
+      ],
+      "writes": [
+        "s|fk|deadlines.deadline_history.deadline_history_KzlW9PcIUpY8_fkey",
+        "n|fk|deadlines.deadline_history.deadline_history_KzlW9PcIUpY8_fkey",
+        "e|fk|deadlines.deadline_history.deadline_history_KzlW9PcIUpY8_fkey",
+        "n|con|deadlines.deadline_history.deadline_history_KzlW9PcIUpY8_fkey"
+      ],
+      "reads": [
+        "n|tbl|deadlines.deadline_history",
+        "n|sch|deadlines",
+        "n|tbl|deadlines.deadlines",
+        "n|sch|deadlines",
+        "n|col|deadlines.deadline_history.tenant_id",
+        "n|col|deadlines.deadline_history.deadline_id",
+        "n|col|deadlines.deadlines.tenant_id",
+        "n|col|deadlines.deadlines.id",
+        "e|uniqueness|deadlines.deadlines.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "deadlines",
+        "tasks"
+      ],
+      "writes": [
+        "s|fk|deadlines.tasks.tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey",
+        "n|fk|deadlines.tasks.tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey",
+        "e|fk|deadlines.tasks.tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey",
+        "n|con|deadlines.tasks.tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|deadlines.tasks",
+        "n|sch|deadlines",
+        "n|tbl|deadlines.deadlines",
+        "n|sch|deadlines",
+        "n|col|deadlines.tasks.tenant_id",
+        "n|col|deadlines.tasks.deadline_id",
+        "n|col|deadlines.deadlines.tenant_id",
+        "n|col|deadlines.deadlines.id",
+        "e|uniqueness|deadlines.deadlines.id.tenant_id"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "name": "deadlines",
+      "entityType": "schemas"
+    },
+    {
+      "schema": "deadlines",
+      "name": "court_closures",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "deadlines",
+      "name": "deadline_history",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "deadlines",
+      "name": "deadlines",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "deadlines",
+      "name": "inbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "deadlines",
+      "name": "outbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "deadlines",
+      "name": "tasks",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "locality",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "starts_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "ends_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "created_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "deadline_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "action",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "actor_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "actor_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "changes",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "occurred_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "notes",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "due_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "computed_due_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "calculation",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "warnings",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "excerpt",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "cnj_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "notice_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "republication_of",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "created_by_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "created_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "confirmed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "confirmed_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "closed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "closed_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "closing_note",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "version",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "1",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "inbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "inbox",
+      "name": "event_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "inbox",
+      "name": "handler",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "inbox",
+      "name": "processed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "outbox",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "outbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "outbox",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "outbox",
+      "name": "payload",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "outbox",
+      "name": "actor",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "outbox",
+      "name": "occurred_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "outbox",
+      "name": "dispatched_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "notes",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "due_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "deadline_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "created_by_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "created_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "completed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "completed_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "version",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "1",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "court_closures_court_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "court_code",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "deadline_history_deadline_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "deadline_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "deadlines_due_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "status",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "due_on",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "deadlines_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "deadlines_notice_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "notice_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "deadlines_unlinked_cnj_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "cnj_number",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"case_id\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "deadlines",
+      "table": "outbox",
+      "name": "outbox_pending_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"dispatched_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "tasks_due_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "status",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "due_on",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "tasks_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "deadline_history_KzlW9PcIUpY8_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "tenant_id",
+        "deadline_id"
+      ],
+      "schemaTo": "deadlines",
+      "tableTo": "deadlines",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "tenant_id",
+        "deadline_id"
+      ],
+      "schemaTo": "deadlines",
+      "tableTo": "deadlines",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "inbox",
+      "name": "inbox_pkey",
+      "columns": [
+        "event_id",
+        "handler"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "court_closures_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadline_history",
+      "name": "deadline_history_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "deadlines_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "outbox",
+      "name": "outbox_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "tasks_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "deadlines_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "deadlines",
+      "table": "court_closures",
+      "name": "court_closures_period",
+      "value": "\"ends_on\" >= \"starts_on\" and \"ends_on\" - \"starts_on\" <= 60",
+      "entityType": "checks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "deadlines_human_confirmation",
+      "value": "\"status\" not in ('open', 'done') or \"confirmed_by_user_id\" is not null",
+      "entityType": "checks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "deadlines",
+      "name": "deadlines_human_closing",
+      "value": "\"status\" not in ('done', 'dismissed') or \"closed_by_user_id\" is not null",
+      "entityType": "checks"
+    },
+    {
+      "schema": "deadlines",
+      "table": "tasks",
+      "name": "tasks_human_completion",
+      "value": "\"status\" <> 'done' or \"completed_by_user_id\" is not null",
+      "entityType": "checks"
+    }
+  ]
+}

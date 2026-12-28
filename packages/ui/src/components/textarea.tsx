@@ -1,15 +1,23 @@
+import { Field as FieldPrimitive } from "@base-ui/react/field";
+import { controlClass } from "@rito/ui/components/input";
 import { cn } from "@rito/ui/lib/utils";
 import type * as React from "react";
 
+/** Cresce com o texto. */
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
 	return (
-		<textarea
-			data-slot="textarea"
-			className={cn(
-				"border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 disabled:bg-input/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 flex field-sizing-content min-h-16 w-full resize-none rounded-none border bg-transparent px-2.5 py-2 text-xs transition-colors outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-1 md:text-xs",
-				className,
-			)}
-			{...props}
+		<FieldPrimitive.Control
+			render={
+				<textarea
+					data-slot="textarea"
+					className={cn(
+						controlClass,
+						"field-sizing-content max-h-96 min-h-28 px-3 py-2.5 leading-normal",
+						className,
+					)}
+					{...props}
+				/>
+			}
 		/>
 	);
 }
