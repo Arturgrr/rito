@@ -1,15 +1,8 @@
 import { clientKind } from "@rito/contracts";
 import { idParams } from "@rito/module-kit";
 import { z } from "zod";
+import { optionalText } from "./text-schemas.ts";
 
-/** Campo de texto que a tela pode mandar vazio: vazio e `null` são a mesma coisa. */
-const optionalText = (max: number) =>
-	z
-		.string()
-		.trim()
-		.max(max)
-		.transform((value) => value || null)
-		.nullish();
 const optionalEmail = z
 	.union([z.email().max(200), z.literal("").transform(() => null)])
 	.nullish();

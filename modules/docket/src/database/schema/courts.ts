@@ -153,11 +153,11 @@ export interface PreviousContent {
 	text: string;
 }
 
-/** O que aconteceu com a publicação, com o texto anterior quando o tribunal retificou. */
 /** O que fazer, ao tratar a publicação, com o que ninguém confirmou no módulo de prazos. */
 export const noticeDismiss = ["nothing", "readings", "suggestions"] as const;
 export type NoticeDismiss = (typeof noticeDismiss)[number];
 
+/** O que aconteceu com a publicação, com o texto anterior quando o tribunal retificou. */
 export const noticeHistory = docketSchema.table(
 	"notice_history",
 	{

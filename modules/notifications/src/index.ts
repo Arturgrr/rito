@@ -1,15 +1,21 @@
 import type { NotificationsApi } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
+import type { Mailer } from "@rito/mailer";
 import type { ModuleDefinition } from "@rito/module-kit";
 import { z } from "zod";
+import { eventSubscriptions } from "./events/subscriptions.ts";
+import { notificationsRoutes } from "./http/routes/notifications.ts";
+import { notificationJobs } from "./jobs/notification-jobs.ts";
+import { EmailProvider } from "./providers/email-provider.ts";
+import { WebPushProvider } from "./providers/push-provider.ts";
 import {
-	createNotifications,
-	type NotificationsDeps,
-} from "./core/notifications.ts";
-import { createPushSender } from "./core/push.ts";
-import { notificationsRoutes } from "./http/routes.ts";
+	createNotificationUseCases,
+	type OtherModules,
+} from "./usecases/index.ts";
 
-export type { NotificationsDeps } from "./core/notifications.ts";
+export interface NotificationsDeps extends OtherModules {
+	mailer: Mailer;
+}
 
 const VAPID = [
 	"VAPID_PUBLIC_KEY",
@@ -57,23 +63,24 @@ export const notificationsModule = {
 			VAPID_PRIVATE_KEY: privateKey,
 			VAPID_SUBJECT: subject,
 		} = env;
-		const service = createNotifications({
+		const useCases = createNotificationUseCases({
+			...deps,
 			db,
-			deps,
 			jobs,
 			logger,
-			publicUrl: env.PUBLIC_URL,
+			email: new EmailProvider(deps),
 			push:
 				publicKey && privateKey && subject
-					? createPushSender({ publicKey, privateKey, subject })
+					? new WebPushProvider({ publicKey, privateKey, subject })
 					: null,
+			publicUrl: env.PUBLIC_URL,
 		});
 		return {
 			api: {},
-			routes: { notifications: notificationsRoutes(service) },
-			jobs: service.jobs,
-			subscriptions: service.subscriptions,
-			health: service.health,
+			routes: { notifications: notificationsRoutes(useCases) },
+			jobs: notificationJobs(useCases),
+			subscriptions: eventSubscriptions(useCases.alerts),
+			health: () => useCases.deliveries.getDeliveryHealth.execute(),
 		};
 	},
 } satisfies ModuleDefinition<

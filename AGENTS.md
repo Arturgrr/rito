@@ -25,14 +25,14 @@ Na dúvida entre conveniência e segurança do prazo, vence o prazo.
 4. Variáveis de ambiente do módulo ficam no `env` (Zod) dele.
 5. Um módulo é um **assunto do escritório**, não uma tabela. São seis:
 
-| Módulo          | Assunto                                                                      | Rotas em `/api/v1`              |
-| --------------- | ---------------------------------------------------------------------------- | ------------------------------- |
-| `identity`      | Escritório, login, 2FA, OAB, conexão do agente de IA, trilha de auditoria     | `identity`, `audit`             |
-| `cases`         | Clientes, casos, processos, andamentos, notas                                | `clients`, `cases`              |
-| `docket`        | A pauta: publicações, prazos, tarefas, compromissos, calendário forense       | `courts`, `deadlines`, `agenda` |
-| `documents`     | Peças, modelos, versões, anexos                                              | `documents`                     |
-| `finance`       | Honorários, parcelas, pagamentos, despesas                                   | `finance`                       |
-| `notifications` | Avisos, e-mail, notificação no aparelho, lembretes                           | `notifications`                 |
+| Módulo          | Assunto                                                                   | Rotas em `/api/v1`              |
+| --------------- | ------------------------------------------------------------------------- | ------------------------------- |
+| `identity`      | Escritório, login, 2FA, OAB, conexão do agente de IA, trilha de auditoria | `identity`, `audit`             |
+| `cases`         | Clientes, casos, processos, andamentos, notas                             | `clients`, `cases`              |
+| `docket`        | A pauta: publicações, prazos, tarefas, compromissos, calendário forense   | `courts`, `deadlines`, `agenda` |
+| `documents`     | Peças, modelos, versões, anexos                                           | `documents`                     |
+| `finance`       | Honorários, parcelas, pagamentos, despesas                                | `finance`                       |
+| `notifications` | Avisos, e-mail, notificação no aparelho, lembretes                        | `notifications`                 |
 
 ### Layout
 

@@ -49,7 +49,7 @@ export const caseClients = casesSchema.table(
 		id: idColumn(),
 		tenantId: tenantIdColumn(),
 		caseId: uuid("case_id").notNull(),
-		/** Registro do módulo `clients`, conferido pelo contrato antes de gravar. */
+		/** Sem chave estrangeira: o caso de uso confere o cliente antes de gravar. */
 		clientId: uuid("client_id").notNull(),
 		...timestamps(),
 	},

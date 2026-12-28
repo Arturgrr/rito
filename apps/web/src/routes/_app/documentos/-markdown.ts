@@ -1,5 +1,5 @@
 /**
- * O mesmo formato que a API aceita (`modules/documents/src/core/content.ts`), lido aqui para a prévia
+ * O mesmo formato que a API aceita (`modules/documents/src/usecases/documents/content.ts`), lido aqui para a prévia
  * acompanhar a digitação. Diferente da API, nunca recusa: o que está errado vira um aviso em `problems`.
  * Mudou o formato lá, mude aqui.
  */

@@ -2,17 +2,21 @@ import type { DocumentsApi } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
 import type { ModuleDefinition } from "@rito/module-kit";
 import { z } from "zod";
-import { documentTools } from "./agent-tools.ts";
-import { createDocumentService } from "./core/document-service.ts";
-import { createFileService } from "./core/file-service.ts";
-import type { DocumentsDeps } from "./core/links.ts";
-import { createTemplateService } from "./core/template-service.ts";
-import { documentsRoutes } from "./http/routes.ts";
-import { createLocalStorage } from "./storage/local.ts";
-import { createS3Client, createS3Storage } from "./storage/s3.ts";
-import type { FileStorage } from "./storage/storage.ts";
+import { documentsRoutes } from "./http/routes/documents.ts";
+import { purgeDeletedFilesJob } from "./jobs/purgeDeletedFiles-job.ts";
+import { documentTools } from "./mcp/index.ts";
+import { createLocalStorage } from "./providers/local-storage-provider.ts";
+import {
+	createS3Client,
+	createS3Storage,
+} from "./providers/s3-storage-provider.ts";
+import type { FileStorage } from "./providers/storage-provider.ts";
+import { createDocumentUseCases } from "./usecases/documents/index.ts";
+import type { DocumentsDeps } from "./usecases/documents/links.ts";
+import { createFileUseCases } from "./usecases/files/index.ts";
+import { createTemplateUseCases } from "./usecases/templates/index.ts";
 
-export type { DocumentsDeps } from "./core/links.ts";
+export type { DocumentsDeps } from "./usecases/documents/links.ts";
 
 const S3_REQUIRED = [
 	"DOCUMENTS_S3_BUCKET",
@@ -77,46 +81,25 @@ export const documentsModule = {
 	env: documentsEnv,
 	create({ db, deps, env, logger }) {
 		const storage = createStorage(env);
-		const templates = createTemplateService({ db });
-		const documents = createDocumentService({
+		const templates = createTemplateUseCases({ db });
+		const documents = createDocumentUseCases({
 			db,
-			deps,
-			templates,
+			contracts: deps,
+			getTemplate: templates.getDocumentTemplate,
 			logger,
 		});
-		const files = createFileService({ db, deps, logger, storage });
+		const files = createFileUseCases({ db, contracts: deps, logger, storage });
 		return {
-			api: documents.api,
+			api: {
+				listByCase: (ctx, caseId) =>
+					documents.listDocumentsByCase.execute(ctx, caseId),
+			},
 			routes: {
 				documents: documentsRoutes({ documents, templates, files }),
 			},
 			agentTools: documentTools(documents, templates),
-			jobs: [
-				{
-					name: "purge-deleted-files",
-					cron: "15 3 * * *",
-					run: (ctx) => files.purgeDeleted(ctx),
-				},
-			],
-			async health() {
-				if (!storage) {
-					return {
-						status: "degraded",
-						detail:
-							"Armazenamento de arquivos não configurado: não dá para anexar nem baixar arquivos.",
-					};
-				}
-				try {
-					await storage.check();
-					return { status: "ok" };
-				} catch (error) {
-					logger.error({ err: error }, "file storage check failed");
-					return {
-						status: "degraded",
-						detail: "O armazenamento de arquivos não está respondendo.",
-					};
-				}
-			},
+			jobs: [purgeDeletedFilesJob(files.purgeDeletedFiles)],
+			health: () => files.checkFileStorage.execute(),
 		};
 	},
 } satisfies ModuleDefinition<

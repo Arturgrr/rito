@@ -1,25 +1,19 @@
 import type { IncomingHttpHeaders } from "node:http";
-import { type Auth, createAuth, fromNodeHeaders } from "@rito/auth";
+import { type Auth, createAuth } from "@rito/auth";
 import type { IdentityApi } from "@rito/contracts";
 import { createPool, type ModuleDb, moduleRole } from "@rito/db";
 import type { Mailer } from "@rito/mailer";
-import {
-	auditEntryRecorded,
-	type ModuleDatabase,
-	type ModuleInstance,
-	subscribe,
-} from "@rito/module-kit";
+import type { ModuleDatabase, ModuleInstance } from "@rito/module-kit";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { z } from "zod";
-import { createAuditService } from "./audit/core/audit-service.ts";
-import { auditRoutes } from "./audit/http/routes.ts";
-import {
-	createIdentityService,
-	type IdentityService,
-	type Membership,
-} from "./core/identity-service.ts";
 import * as schema from "./database/schema/index.ts";
-import { identityRoutes } from "./http/routes.ts";
+import { eventSubscriptions } from "./events/subscriptions.ts";
+import { auditRoutes } from "./http/routes/audit.ts";
+import { identityRoutes } from "./http/routes/identity.ts";
+import type { GetAgentContextUseCase } from "./usecases/access/getAgentContext-usecase.ts";
+import type { RecoverAccessUseCase } from "./usecases/access/recoverAccess-usecase.ts";
+import type { ResolvedSession } from "./usecases/access/resolveSession-usecase.ts";
+import { createPublicApi, createUseCases } from "./usecases/index.ts";
 
 export const identityEnv = z.object({
 	BETTER_AUTH_SECRET: z.string().min(32, "use pelo menos 32 caracteres"),
@@ -49,11 +43,7 @@ export const identityDatabase: ModuleDatabase = {
 	],
 };
 
-export interface ResolvedSession {
-	user: { id: string; name: string; email: string };
-	twoFactorEnabled: boolean;
-	membership: Membership | null;
-}
+export type { ResolvedSession };
 
 export type SessionResolver = (
 	headers: IncomingHttpHeaders,
@@ -62,8 +52,8 @@ export type SessionResolver = (
 export interface IdentityInstance extends ModuleInstance<IdentityApi> {
 	readonly auth: Auth;
 	readonly resolveSession: SessionResolver;
-	readonly agentContext: IdentityService["agentContext"];
-	readonly recoverAccess: IdentityService["recoverAccess"];
+	readonly agentContext: GetAgentContextUseCase["execute"];
+	readonly recoverAccess: RecoverAccessUseCase["execute"];
 	close(): Promise<void>;
 }
 
@@ -80,14 +70,15 @@ export function createIdentity(input: {
 		max: 5,
 		role: moduleRole("identity"),
 	});
-	const auth = createAuth({
+	const auth: Auth = createAuth({
 		publicUrl: input.publicUrl,
 		secret: input.env.BETTER_AUTH_SECRET,
 		database: drizzle({ client: pool }),
 		schema,
 		onCredentialsHardened: ({ userId, sessions }) =>
-			service.revokeAccess(userId, { sessions }),
-		onAgentConsented: ({ userId }) => service.dropStaleAgentTokens(userId),
+			useCases.access.revokeAccess.execute(userId, { sessions }),
+		onAgentConsented: ({ userId }) =>
+			useCases.access.dropStaleAgentTokens.execute(userId),
 		sendPasswordReset: ({ email, name, url }) =>
 			input.mailer.send({
 				to: email,
@@ -96,51 +87,28 @@ export function createIdentity(input: {
 			}),
 	});
 
-	const service = createIdentityService({
+	const useCases = createUseCases({
 		db: input.db,
+		auth,
 		setupToken: input.env.SETUP_TOKEN,
 		hashPassword: async (password) =>
 			(await auth.$context).password.hash(password),
+		emailConfigured: input.mailer.configured,
 	});
-
-	const audit = createAuditService({ db: input.db });
-
-	const resolveSession: SessionResolver = async (headers) => {
-		const found = await auth.api.getSession({
-			headers: fromNodeHeaders(headers),
-		});
-		if (!found) return null;
-		const twoFactorEnabled = found.user.twoFactorEnabled === true;
-		if (twoFactorEnabled && !found.session.twoFactorVerified) return null;
-		return {
-			user: {
-				id: found.user.id,
-				name: found.user.name,
-				email: found.user.email,
-			},
-			twoFactorEnabled,
-			membership: await service.membershipOf(
-				found.user.id,
-				found.session.activeOrganizationId,
-			),
-		};
-	};
+	const { access, audit } = useCases;
 
 	return {
-		api: service.api,
+		api: createPublicApi(useCases),
 		routes: {
-			identity: identityRoutes(
-				service,
-				resolveSession,
-				input.mailer.configured,
-			),
+			identity: identityRoutes(useCases),
 			audit: auditRoutes(audit),
 		},
-		subscriptions: [subscribe(auditEntryRecorded, "store-entry", audit.record)],
+		subscriptions: eventSubscriptions(audit.recordAuditEntry),
 		auth,
-		resolveSession,
-		agentContext: service.agentContext,
-		recoverAccess: service.recoverAccess,
+		resolveSession: (headers) => access.resolveSession.execute(headers),
+		agentContext: (request) => access.getAgentContext.execute(request),
+		recoverAccess: (email, newPassword) =>
+			access.recoverAccess.execute(email, newPassword),
 		close: () => pool.end(),
 	};
 }

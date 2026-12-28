@@ -2,31 +2,35 @@ import type { CasesApi, ClientsApi, FinanceApi } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
 import type { ModuleDefinition } from "@rito/module-kit";
 import { z } from "zod";
-import { financeTools } from "./agent-tools.ts";
-import { createFinanceService } from "./core/finance-service.ts";
-import { financeRoutes } from "./http/routes.ts";
+import { financeRoutes } from "./http/routes/finance.ts";
+import { extendMonthlyAgreementsJob } from "./jobs/extend-monthly-agreements.ts";
+import { financeTools } from "./mcp/index.ts";
+import { createFinanceUseCases } from "./usecases/index.ts";
 
 export interface FinanceDeps {
 	clients: ClientsApi;
 	cases: CasesApi;
 }
 
+/** Honorários, parcelas, pagamentos e despesas. */
 export const financeModule = {
 	database: { name: "finance" },
 	env: z.object({}),
 	create({ db, deps, logger }) {
-		const service = createFinanceService({ db, logger, ...deps });
+		const useCases = createFinanceUseCases({
+			db,
+			logger,
+			...deps,
+			now: () => new Date(),
+		});
 		return {
-			api: service.installments.api,
-			routes: { finance: financeRoutes(service) },
-			jobs: [
-				{
-					name: "extend-monthly-agreements",
-					cron: "20 3 * * *",
-					run: (ctx) => service.agreements.extendMonthly(ctx),
-				},
-			],
-			agentTools: financeTools(service),
+			api: {
+				listReceivables: (ctx, input) =>
+					useCases.listReceivables.execute(ctx, input),
+			},
+			routes: { finance: financeRoutes(useCases) },
+			jobs: [extendMonthlyAgreementsJob(useCases.extendMonthlyAgreements)],
+			agentTools: financeTools(useCases),
 		};
 	},
 } satisfies ModuleDefinition<ModuleDb, z.ZodObject, FinanceDeps, FinanceApi>;
