@@ -1,1 +1,0 @@
-ALTER TABLE "courts"."sync_cursors" ADD COLUMN "stuck_tried_at" timestamp with time zone;

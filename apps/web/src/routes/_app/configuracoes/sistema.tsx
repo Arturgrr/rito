@@ -7,7 +7,16 @@ import { FailedTasksNotice } from "@/components/failed-tasks-notice.tsx";
 import { failedTasksQuery } from "@/lib/failed-tasks.ts";
 import { formatInstant } from "@/lib/format.ts";
 import { useMe } from "@/lib/session.ts";
-import { MODULE } from "./-audit.ts";
+
+/** Módulos do servidor, do jeito que a pessoa conhece. */
+const MODULE: Record<string, string> = {
+	docket: "Publicações, prazos e agenda",
+	cases: "Clientes e casos",
+	documents: "Documentos",
+	finance: "Financeiro",
+	notifications: "Avisos",
+	identity: "Acesso ao Rito",
+};
 
 export const Route = createFileRoute("/_app/configuracoes/sistema")({
 	head: () => ({ meta: [{ title: "Funcionamento · Rito" }] }),

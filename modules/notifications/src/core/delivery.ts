@@ -22,7 +22,7 @@ import {
 	deliveries,
 	notifications,
 	pushSubscriptions,
-} from "../persistence/schema.ts";
+} from "../database/schema/index.ts";
 import { loadCurrentState } from "./current-state.ts";
 import { composeDigest, gatherDigest, isWeekend } from "./digest.ts";
 import {

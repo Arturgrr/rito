@@ -18,8 +18,8 @@ import {
 	type AuditEntry,
 	auditQuery,
 	entityLink,
-	MODULE,
-	MODULES,
+	SUBJECT,
+	SUBJECTS,
 } from "./-audit.ts";
 import { agentsQuery } from "./-queries.ts";
 
@@ -103,7 +103,7 @@ function Trail() {
 				</Field>
 				<Field label="Assunto">
 					<Select
-						options={[{ value: ALL, label: "Todos" }, ...MODULES]}
+						options={[{ value: ALL, label: "Todos" }, ...SUBJECTS]}
 						value={area ?? ALL}
 						onValueChange={(value) =>
 							filter({ area: value && value !== ALL ? value : undefined })
@@ -167,7 +167,7 @@ function Entry({ entry }: { entry: AuditEntry }) {
 					<span className="tabular-nums">
 						{formatInstant(entry.occurredAt)}
 					</span>
-					<span>{MODULE[entry.module] ?? entry.module}</span>
+					<span>{SUBJECT[entry.module] ?? entry.module}</span>
 					{actorKind === "agent" ? (
 						<>
 							<AgentBadge>{agent?.name ?? "Agente de IA"}</AgentBadge>

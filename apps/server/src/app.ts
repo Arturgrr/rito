@@ -77,7 +77,9 @@ export async function buildApp(input: AppInput) {
 					"API do Rito. Usa a sessão do navegador. Agentes de IA entram por `/mcp`, com permissões próprias.",
 			},
 			servers: [{ url: "/api/v1" }],
-			tags: input.modules.map(({ name }) => ({ name })),
+			tags: input.modules
+				.flatMap(({ routes }) => Object.keys(routes ?? {}))
+				.map((name) => ({ name })),
 		},
 		stripBasePath: true,
 		transform: jsonSchemaTransform,
@@ -153,16 +155,17 @@ export async function buildApp(input: AppInput) {
 			},
 		});
 		for (const module of input.modules) {
-			if (!module.routes) continue;
-			await scope.register(
-				async (child) => {
-					child.addHook("onRoute", (route) => {
-						route.schema = { tags: [module.name], ...route.schema };
-					});
-					if (module.routes) await child.register(module.routes);
-				},
-				{ prefix: `/api/v1/${module.name}` },
-			);
+			for (const [subject, routes] of Object.entries(module.routes ?? {})) {
+				await scope.register(
+					async (child) => {
+						child.addHook("onRoute", (route) => {
+							route.schema = { tags: [subject], ...route.schema };
+						});
+						await child.register(routes);
+					},
+					{ prefix: `/api/v1/${subject}` },
+				);
+			}
 		}
 		await scope.register(
 			async (child) => {

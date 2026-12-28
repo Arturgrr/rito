@@ -61,10 +61,10 @@ test("campo desconhecido ou mal fechado é recusado, em vez de sair impresso na 
 });
 
 test("texto hostil com muitos sinais soltos é lido rápido", () => {
-	const started = performance.now();
+	const started = process.cpuUsage();
 	parseContent("*a **b __c \\ _ {".repeat(18_000));
 
-	expect(performance.now() - started).toBeLessThan(2_000);
+	expect(process.cpuUsage(started).user / 1000).toBeLessThan(2_000);
 });
 
 const hide = (text: string) => {
@@ -149,7 +149,7 @@ test("processo, data, dinheiro, lei, OAB, CEP e campo não são confundidos com 
 });
 
 test("texto hostil não trava a busca por dado pessoal", () => {
-	const started = performance.now();
+	const started = process.cpuUsage();
 	for (const piece of [
 		"a.",
 		"a@a.",
@@ -166,16 +166,16 @@ test("texto hostil não trava a busca por dado pessoal", () => {
 	);
 	const known = new Map(many.map((value, index) => [String(index), value]));
 	hidePersonText(many.join(" e "), known);
-	expect(performance.now() - started).toBeLessThan(3_000);
+	expect(process.cpuUsage(started).user / 1000).toBeLessThan(3_000);
 });
 
-/** A menor de cinco medidas: a máquina ocupada atrasa uma, não todas. */
+/** Tempo de processador, não de relógio: com a máquina ocupada o relógio reprova à toa. */
 const elapsed = (work: () => void) =>
 	Math.min(
 		...Array.from({ length: 5 }, () => {
-			const started = performance.now();
+			const started = process.cpuUsage();
 			work();
-			return performance.now() - started;
+			return process.cpuUsage(started).user / 1000;
 		}),
 	);
 const phones = (count: number) =>

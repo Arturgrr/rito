@@ -1,7 +1,7 @@
 import type { RequestContext } from "@rito/module-kit";
 import { and, eq, exists, not, or, type SQL, sql } from "drizzle-orm";
 import { alias, QueryBuilder } from "drizzle-orm/pg-core";
-import { cases, proceedings } from "../persistence/schema.ts";
+import { cases, proceedings } from "../database/schema/index.ts";
 
 type AgentAccess = typeof cases.$inferSelect.agentAccess;
 

@@ -14,12 +14,13 @@ import { notFound, type RequestContext, systemContext } from "@rito/module-kit";
 import {
 	asAgent,
 	createModuleTestApp,
-	recordingJobQueue,
 	silentLogger,
 	testContext,
 } from "@rito/module-kit/testing";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { caseTools } from "./agent-tools.ts";
 import { type CaseService, createCaseService } from "./core/case-service.ts";
+import { casesRoutes } from "./http/routes.ts";
 import { casesModule } from "./index.ts";
 
 const CNJ = "0000832-35.2018.4.01.3202";
@@ -57,14 +58,18 @@ function addClient(ctx: RequestContext, name: string, archived = false) {
 	return client.id;
 }
 
-const instance = (clientsApi: ClientsApi = clients) =>
-	casesModule.create({
+const instance = (clientsApi: ClientsApi = clients) => {
+	const service = createCaseService({
 		db: database.forModule("cases"),
-		deps: { clients: clientsApi },
-		env: {},
-		jobs: recordingJobQueue(),
+		clients: clientsApi,
 		logger: silentLogger,
 	});
+	return {
+		api: service.api,
+		routes: { cases: casesRoutes(service) },
+		agentTools: caseTools(service),
+	};
+};
 
 beforeAll(async () => {
 	database = await createTestDatabase([
@@ -764,7 +769,7 @@ test("trilha diz qual caso e processo, sem CPF, parte nem teor; erro do banco n�
 
 test("rotas: caminho completo do caso", async () => {
 	const ctx = testContext();
-	const app = await createModuleTestApp(instance(), () => ctx);
+	const app = await createModuleTestApp(instance().routes.cases, () => ctx);
 	const clientId = addClient(ctx, "Conceição");
 	const created = await app.inject({
 		method: "POST",
@@ -864,7 +869,7 @@ test("rotas: caminho completo do caso", async () => {
 
 test("rotas: move e remove processo cadastrado errado", async () => {
 	const ctx = testContext();
-	const app = await createModuleTestApp(instance(), () => ctx);
+	const app = await createModuleTestApp(instance().routes.cases, () => ctx);
 	const { proceedingId } = await caseWithProceeding(ctx);
 	const right = await openCase(ctx, "Caso certo");
 	const url = `/proceedings/${proceedingId}`;
@@ -878,7 +883,7 @@ test("rotas: move e remove processo cadastrado errado", async () => {
 
 test("rotas: entrada inválida devolve 400 com o campo", async () => {
 	const ctx = testContext();
-	const app = await createModuleTestApp(instance(), () => ctx);
+	const app = await createModuleTestApp(instance().routes.cases, () => ctx);
 	const { id } = await openCase(ctx);
 	const post = (url: string, payload: Record<string, unknown>) =>
 		app.inject({ method: "POST", url, payload });

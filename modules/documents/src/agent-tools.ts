@@ -9,7 +9,7 @@ import type {
 import { FIELD_LABELS } from "./core/fields.ts";
 import { maskInline } from "./core/personal-data.ts";
 import type { TemplateService } from "./core/template-service.ts";
-import { DOCUMENT_KINDS } from "./persistence/schema.ts";
+import { DOCUMENT_KINDS } from "./database/schema/index.ts";
 
 const CHUNK = 20_000;
 /** Menor que o limite da pessoa: cabe uma petição longa e evita texto sem fim. */

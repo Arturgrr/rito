@@ -1,10 +1,6 @@
-import { agendaModule } from "@rito/agenda";
-import { auditModule } from "@rito/audit";
 import { casesModule } from "@rito/cases";
-import { clientsModule } from "@rito/clients";
-import { courtsModule } from "@rito/courts";
 import { createModuleDb } from "@rito/db";
-import { deadlinesModule } from "@rito/deadlines";
+import { docketModule } from "@rito/docket";
 import { documentsModule } from "@rito/documents";
 import { financeModule } from "@rito/finance";
 import { createIdentity, identityDatabase } from "@rito/identity";
@@ -18,15 +14,11 @@ import type { JobRuntime } from "./runtime/jobs.ts";
 /** Regras de banco de todos os módulos, na ordem de migração. */
 export const moduleDatabases: readonly ModuleDatabase[] = [
 	identityDatabase,
-	clientsModule.database,
 	casesModule.database,
-	deadlinesModule.database,
-	courtsModule.database,
-	agendaModule.database,
+	docketModule.database,
 	documentsModule.database,
 	financeModule.database,
 	notificationsModule.database,
-	auditModule.database,
 ];
 
 export interface MountedModule extends ModuleInstance<unknown> {
@@ -57,74 +49,44 @@ export function composeModules(input: {
 		publicUrl: env.server.PUBLIC_URL,
 		mailer,
 	});
-	const clients = clientsModule.create({
-		...base(clientsModule.database),
-		env: {},
-		deps: {},
-	});
 	const cases = casesModule.create({
 		...base(casesModule.database),
 		env: {},
-		deps: { clients: clients.api },
+		deps: {},
 	});
-	const deadlines = deadlinesModule.create({
-		...base(deadlinesModule.database),
-		env: {},
-		deps: { cases: cases.api },
-	});
-	const courts = courtsModule.create({
-		...base(courtsModule.database),
-		env: env.courts,
-		deps: {
-			identity: identity.api,
-			cases: cases.api,
-			deadlines: deadlines.api,
-		},
-	});
-	const agenda = agendaModule.create({
-		...base(agendaModule.database),
-		env: {},
-		deps: { cases: cases.api },
+	const docket = docketModule.create({
+		...base(docketModule.database),
+		env: env.docket,
+		deps: { identity: identity.api, cases: cases.api.cases },
 	});
 	const documents = documentsModule.create({
 		...base(documentsModule.database),
 		env: env.documents,
-		deps: { cases: cases.api, clients: clients.api, identity: identity.api },
+		deps: { ...cases.api, identity: identity.api },
 	});
 	const finance = financeModule.create({
 		...base(financeModule.database),
 		env: {},
-		deps: { clients: clients.api, cases: cases.api },
+		deps: cases.api,
 	});
 	const notifications = notificationsModule.create({
 		...base(notificationsModule.database),
 		env: env.notifications,
 		deps: {
 			identity: identity.api,
-			deadlines: deadlines.api,
-			agenda: agenda.api,
-			courts: courts.api,
+			...docket.api,
 			system: jobs,
 			mailer,
 		},
 	});
-	const audit = auditModule.create({
-		...base(auditModule.database),
-		env: {},
-		deps: {},
-	});
 
 	const mounted: MountedModule[] = [
 		{ ...identity, name: "identity" },
-		{ ...clients, name: "clients" },
 		{ ...cases, name: "cases" },
-		{ ...deadlines, name: "deadlines" },
-		{ ...courts, name: "courts" },
-		{ ...agenda, name: "agenda" },
+		{ ...docket, name: "docket" },
 		{ ...documents, name: "documents" },
 		{ ...finance, name: "finance" },
 		{ ...notifications, name: "notifications" },
-		{ ...audit, name: "audit" },
 	];
 	return { identity, mounted };
 }

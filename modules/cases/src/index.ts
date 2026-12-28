@@ -3,25 +3,32 @@ import type { ModuleDb } from "@rito/db";
 import type { ModuleDefinition } from "@rito/module-kit";
 import { z } from "zod";
 import { caseTools } from "./agent-tools.ts";
+import { clientTools } from "./clients/agent-tools.ts";
+import { createClientService } from "./clients/core/client-service.ts";
+import { clientsRoutes } from "./clients/http/routes.ts";
 import { createCaseService } from "./core/case-service.ts";
 import { casesRoutes } from "./http/routes.ts";
 
-export interface CasesDeps {
-	clients: ClientsApi;
-}
-
+/** Clientes, casos, processos, andamentos e notas. */
 export const casesModule = {
 	database: {
 		name: "cases",
 		agentInsertable: { notes: "author_kind = 'agent'" },
+		auditSubjects: { client: "clients" },
 	},
 	env: z.object({}),
-	create({ db, deps, logger }) {
-		const service = createCaseService({ db, clients: deps.clients, logger });
+	create({ db, logger }) {
+		const clients = createClientService({ db });
+		const cases = createCaseService({ db, clients: clients.api, logger });
 		return {
-			api: service.api,
-			routes: casesRoutes(service),
-			agentTools: caseTools(service),
+			api: { cases: cases.api, clients: clients.api },
+			routes: { clients: clientsRoutes(clients), cases: casesRoutes(cases) },
+			agentTools: [...clientTools(clients), ...caseTools(cases)],
 		};
 	},
-} satisfies ModuleDefinition<ModuleDb, z.ZodObject, CasesDeps, CasesApi>;
+} satisfies ModuleDefinition<
+	ModuleDb,
+	z.ZodObject,
+	Record<never, never>,
+	{ cases: CasesApi; clients: ClientsApi }
+>;

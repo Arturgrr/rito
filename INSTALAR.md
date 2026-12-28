@@ -80,7 +80,7 @@ createdb rito_teste
 pg_restore --exit-on-error --no-owner -d rito_teste backup.dmp
 ```
 
-Depois confira se a contagem de `deadlines.deadlines` e `courts.notices` bate com a do banco original.
+Depois confira se a contagem de `docket.deadlines` e `docket.notices` bate com a do banco original.
 
 ## Atualizar
 

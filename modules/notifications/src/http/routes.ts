@@ -12,7 +12,7 @@ import {
 	ALERT_CATEGORIES,
 	DELIVERY_STATUS,
 	PREFERENCE_CATEGORIES,
-} from "../persistence/schema.ts";
+} from "../database/schema/index.ts";
 
 const preferenceCategory = z.enum(PREFERENCE_CATEGORIES);
 const channels = z.object({

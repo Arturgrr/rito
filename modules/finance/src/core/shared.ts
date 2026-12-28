@@ -11,7 +11,7 @@ import {
 } from "@rito/module-kit";
 import { inArray, isNotNull, isNull, or, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { agreements, expenses } from "../persistence/schema.ts";
+import { agreements, expenses } from "../database/schema/index.ts";
 
 export interface FinanceInput {
 	db: ModuleDb;

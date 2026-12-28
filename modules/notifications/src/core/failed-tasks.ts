@@ -3,7 +3,7 @@ import type { IdentityApi, SystemApi } from "@rito/contracts";
 import type { ModuleDb } from "@rito/db";
 import { type RequestContext, today } from "@rito/module-kit";
 import { and, eq, ne } from "drizzle-orm";
-import { notifications } from "../persistence/schema.ts";
+import { notifications } from "../database/schema/index.ts";
 import {
 	aboutSubject,
 	type OutsideChannels,

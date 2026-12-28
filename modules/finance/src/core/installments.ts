@@ -27,7 +27,7 @@ import {
 	installments,
 	type paymentMethods,
 	payments,
-} from "../persistence/schema.ts";
+} from "../database/schema/index.ts";
 import { formatCents } from "./money.ts";
 import { assertPastOrToday, assertPlausible, formatDate } from "./months.ts";
 import { assertFinanceAccess, type Shared, textFor } from "./shared.ts";

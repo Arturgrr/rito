@@ -8,7 +8,11 @@ import {
 	type RequestContext,
 } from "@rito/module-kit";
 import { and, asc, count, desc, eq, inArray, max, sql } from "drizzle-orm";
-import { agreements, installments, payments } from "../persistence/schema.ts";
+import {
+	agreements,
+	installments,
+	payments,
+} from "../database/schema/index.ts";
 import {
 	installmentView,
 	openWhere,

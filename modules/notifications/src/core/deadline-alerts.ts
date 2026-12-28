@@ -2,7 +2,7 @@ import type { DeadlineSummary } from "@rito/contracts";
 import type { Transaction } from "@rito/db";
 import type { CivilDate } from "@rito/module-kit";
 import { and, sql } from "drizzle-orm";
-import { notifications } from "../persistence/schema.ts";
+import { notifications } from "../database/schema/index.ts";
 import { aboutSubject, settleAlerts } from "./alerts.ts";
 import { deadlineBody, deadlineMovedText, deadlineState } from "./messages.ts";
 

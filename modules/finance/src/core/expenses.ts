@@ -7,7 +7,7 @@ import {
 	type RequestContext,
 } from "@rito/module-kit";
 import { and, count, desc, eq, gte, isNull, lte } from "drizzle-orm";
-import { expenses } from "../persistence/schema.ts";
+import { expenses } from "../database/schema/index.ts";
 import { formatCents } from "./money.ts";
 import { assertPastOrToday, formatDate } from "./months.ts";
 import { assertFinanceAccess, type Shared } from "./shared.ts";

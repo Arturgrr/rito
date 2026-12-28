@@ -1,7 +1,7 @@
 import type { Transaction } from "@rito/db";
 import type { RequestContext } from "@rito/module-kit";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
-import { closures, notifications } from "../persistence/schema.ts";
+import { closures, notifications } from "../database/schema/index.ts";
 import { type Alert, aboutSubject, settleAlerts } from "./alerts.ts";
 
 type Subject = Pick<Alert["subject"], "type" | "id">;

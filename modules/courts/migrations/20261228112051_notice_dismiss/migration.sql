@@ -1,1 +1,0 @@
-ALTER TABLE "courts"."notice_history" ADD COLUMN "dismiss" text;

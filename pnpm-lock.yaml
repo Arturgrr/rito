@@ -113,33 +113,21 @@ importers:
       '@modelcontextprotocol/server':
         specifier: ^2.6.0
         version: 2.6.0
-      '@rito/agenda':
-        specifier: workspace:*
-        version: link:../../modules/agenda
-      '@rito/audit':
-        specifier: workspace:*
-        version: link:../../modules/audit
       '@rito/auth':
         specifier: workspace:*
         version: link:../../packages/auth
       '@rito/cases':
         specifier: workspace:*
         version: link:../../modules/cases
-      '@rito/clients':
-        specifier: workspace:*
-        version: link:../../modules/clients
       '@rito/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@rito/courts':
-        specifier: workspace:*
-        version: link:../../modules/courts
       '@rito/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@rito/deadlines':
+      '@rito/docket':
         specifier: workspace:*
-        version: link:../../modules/deadlines
+        version: link:../../modules/docket
       '@rito/documents':
         specifier: workspace:*
         version: link:../../modules/documents
@@ -302,92 +290,6 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
-  modules/agenda:
-    dependencies:
-      '@rito/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@rito/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@rito/module-kit':
-        specifier: workspace:*
-        version: link:../../packages/module-kit
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
-      fastify:
-        specifier: 'catalog:'
-        version: 5.12.10
-      fastify-type-provider-zod:
-        specifier: 'catalog:'
-        version: 7.0.0(@fastify/swagger@9.10.0)(fastify@5.12.10)(openapi-types@12.1.3)(zod@4.6.7)
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
-    devDependencies:
-      '@rito/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      '@types/pg':
-        specifier: 'catalog:'
-        version: 8.23.1
-      drizzle-kit:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7))
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-
-  modules/audit:
-    dependencies:
-      '@rito/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@rito/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@rito/module-kit':
-        specifier: workspace:*
-        version: link:../../packages/module-kit
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
-      fastify:
-        specifier: 'catalog:'
-        version: 5.12.10
-      fastify-type-provider-zod:
-        specifier: 'catalog:'
-        version: 7.0.0(@fastify/swagger@9.10.0)(fastify@5.12.10)(openapi-types@12.1.3)(zod@4.6.7)
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
-    devDependencies:
-      '@rito/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      '@types/pg':
-        specifier: 'catalog:'
-        version: 8.23.1
-      drizzle-kit:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7))
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-
   modules/cases:
     dependencies:
       '@rito/contracts':
@@ -431,93 +333,7 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
-  modules/clients:
-    dependencies:
-      '@rito/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@rito/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@rito/module-kit':
-        specifier: workspace:*
-        version: link:../../packages/module-kit
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
-      fastify:
-        specifier: 'catalog:'
-        version: 5.12.10
-      fastify-type-provider-zod:
-        specifier: 'catalog:'
-        version: 7.0.0(@fastify/swagger@9.10.0)(fastify@5.12.10)(openapi-types@12.1.3)(zod@4.6.7)
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
-    devDependencies:
-      '@rito/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      '@types/pg':
-        specifier: 'catalog:'
-        version: 8.23.1
-      drizzle-kit:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7))
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-
-  modules/courts:
-    dependencies:
-      '@rito/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@rito/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@rito/module-kit':
-        specifier: workspace:*
-        version: link:../../packages/module-kit
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
-      fastify:
-        specifier: 'catalog:'
-        version: 5.12.10
-      fastify-type-provider-zod:
-        specifier: 'catalog:'
-        version: 7.0.0(@fastify/swagger@9.10.0)(fastify@5.12.10)(openapi-types@12.1.3)(zod@4.6.7)
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
-    devDependencies:
-      '@rito/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      '@types/pg':
-        specifier: 'catalog:'
-        version: 8.23.1
-      drizzle-kit:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7))
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-
-  modules/deadlines:
+  modules/docket:
     dependencies:
       '@rito/contracts':
         specifier: workspace:*

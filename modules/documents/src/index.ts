@@ -87,7 +87,9 @@ export const documentsModule = {
 		const files = createFileService({ db, deps, logger, storage });
 		return {
 			api: documents.api,
-			routes: documentsRoutes({ documents, templates, files }),
+			routes: {
+				documents: documentsRoutes({ documents, templates, files }),
+			},
 			agentTools: documentTools(documents, templates),
 			jobs: [
 				{

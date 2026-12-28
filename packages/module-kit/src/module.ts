@@ -97,8 +97,8 @@ export interface ModuleHealth {
 export interface ModuleInstance<Api> {
 	/** Contrato público, definido em `@rito/contracts`. É a única porta para outros módulos. */
 	readonly api: Api;
-	/** Montado em `/api/v1/<nome do módulo>`. Exige login com 2FA, salvo `config.access`. */
-	readonly routes?: FastifyPluginAsyncZod;
+	/** Assunto → rotas, montadas em `/api/v1/<assunto>`. Exigem login com 2FA, salvo `config.access`. */
+	readonly routes?: Readonly<Record<string, FastifyPluginAsyncZod>>;
 	readonly jobs?: readonly JobDefinition[];
 	readonly subscriptions?: readonly Subscription[];
 	readonly agentTools?: readonly AgentTool[];
@@ -123,6 +123,10 @@ export interface ModuleDatabase {
 	 * exemplo `status = 'proposed'`). Alterar e apagar são sempre negados a agentes.
 	 */
 	readonly agentInsertable?: Readonly<Record<string, string>>;
+	/**
+	 * Tipo de registro → assunto que a trilha de auditoria mostra para a pessoa. Sem isso vale o nome do módulo.
+	 */
+	readonly auditSubjects?: Readonly<Record<string, string>>;
 	/** Tabelas sem `tenant_id`. Exceção rara: hoje só `identity` usa. */
 	readonly globalTables?: readonly string[];
 }

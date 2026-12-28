@@ -36,7 +36,7 @@ import {
 	documentFilings,
 	documents,
 	documentVersions,
-} from "../persistence/schema.ts";
+} from "../database/schema/index.ts";
 import { normalizeContent, parseContent } from "./content.ts";
 import {
 	type FieldValues,

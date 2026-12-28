@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Actor, RequestContext } from "./context.ts";
 import { createHttpApp } from "./http-app.ts";
-import type { JobQueue, Logger, ModuleInstance } from "./module.ts";
+import type { JobQueue, Logger } from "./module.ts";
 
 export function testContext(
 	overrides: { tenantId?: string; actor?: Actor } = {},
@@ -55,16 +56,16 @@ export function recordingJobQueue(): JobQueue & { jobs: EnqueuedJob[] } {
 	};
 }
 
-/** Sobe só as rotas de um módulo, já autenticado como `ctx`, para usar com `app.inject`. */
+/** Sobe só as rotas de um assunto (`instance.routes.clients`), já autenticado como `ctx`, para usar com `app.inject`. */
 export async function createModuleTestApp(
-	instance: ModuleInstance<unknown>,
+	routes: FastifyPluginAsyncZod,
 	ctx: () => RequestContext | null,
 ) {
 	const app = createHttpApp();
 	app.addHook("onRequest", async (request) => {
 		request.ritoContext = ctx();
 	});
-	if (instance.routes) await app.register(instance.routes);
+	await app.register(routes);
 	await app.ready();
 	return app;
 }

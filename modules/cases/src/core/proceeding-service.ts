@@ -15,7 +15,7 @@ import {
 	today,
 } from "@rito/module-kit";
 import { desc, eq } from "drizzle-orm";
-import { cases, movements, proceedings } from "../persistence/schema.ts";
+import { cases, movements, proceedings } from "../database/schema/index.ts";
 import {
 	type CaseRow,
 	loadProceedings,

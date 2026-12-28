@@ -417,7 +417,10 @@ const moduleApp = (env: Record<string, string>) => {
 		jobs: recordingJobQueue(),
 		logger: silentLogger,
 	});
-	return { instance, app: createModuleTestApp(instance, () => ctx) };
+	return {
+		instance,
+		app: createModuleTestApp(instance.routes.documents, () => ctx),
+	};
 };
 
 test("rotas: envio em formulário e download que nunca abre no navegador", async () => {
@@ -485,7 +488,7 @@ test("rotas: arquivo acima do limite é recusado e envio interrompido não deixa
 		logger: silentLogger,
 	});
 	const app = await createModuleTestApp(
-		{ api: {}, routes: documentsRoutes({ documents, templates, files }) },
+		documentsRoutes({ documents, templates, files }),
 		() => ctx,
 	);
 	const address = await app.listen({ port: 0, host: "127.0.0.1" });

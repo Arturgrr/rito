@@ -3,7 +3,7 @@ import { civilDate } from "@rito/module-kit";
 import { z } from "zod";
 import { CONTENT_MAX_LENGTH } from "../core/content.ts";
 import { FIELD_LABELS, isFieldName } from "../core/fields.ts";
-import { DOCUMENT_KINDS } from "../persistence/schema.ts";
+import { DOCUMENT_KINDS } from "../database/schema/index.ts";
 
 export const documentKind = z.enum(DOCUMENT_KINDS);
 export const content = z.string().max(CONTENT_MAX_LENGTH);

@@ -18,7 +18,7 @@ export const financeModule = {
 		const service = createFinanceService({ db, logger, ...deps });
 		return {
 			api: service.installments.api,
-			routes: financeRoutes(service),
+			routes: { finance: financeRoutes(service) },
 			jobs: [
 				{
 					name: "extend-monthly-agreements",

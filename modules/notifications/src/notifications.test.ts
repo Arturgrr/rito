@@ -1761,7 +1761,7 @@ test("sem e-mail configurado, avisa na saúde e continua avisando na tela", asyn
 test("rotas: lista, conta, marca, preferências e push", async () => {
 	await office.emit(noticeReceived, notice());
 	const app = await createModuleTestApp(
-		{ api: {}, routes: notificationsRoutes(office.service) },
+		notificationsRoutes(office.service),
 		() => office.user,
 	);
 	const listed = await app.inject("/?unreadOnly=true");

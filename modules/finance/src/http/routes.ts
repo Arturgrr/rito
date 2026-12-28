@@ -10,7 +10,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { FinanceService } from "../core/finance-service.ts";
 import { MAX_CENTS } from "../core/money.ts";
-import { feeKinds, paymentMethods } from "../persistence/schema.ts";
+import { feeKinds, paymentMethods } from "../database/schema/index.ts";
 
 const positiveCents = z
 	.number()

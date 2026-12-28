@@ -804,6 +804,257 @@
 				}
 			}
 		},
+		"/audit/entries": {
+			"get": {
+				"operationId": "listAuditEntries",
+				"summary": "Trilha do que foi feito no Rito, da mais recente à antiga",
+				"tags": [
+					"audit"
+				],
+				"description": "Só para dono e administrador. `from` e `to` são dias no fuso de São Paulo, os dois incluídos.",
+				"parameters": [
+					{
+						"schema": {
+							"default": 1,
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 9007199254740991
+						},
+						"in": "query",
+						"name": "page",
+						"required": false
+					},
+					{
+						"schema": {
+							"default": 25,
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 100
+						},
+						"in": "query",
+						"name": "pageSize",
+						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
+							"format": "date",
+							"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+						},
+						"in": "query",
+						"name": "from",
+						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
+							"format": "date",
+							"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+						},
+						"in": "query",
+						"name": "to",
+						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"user",
+								"agent",
+								"system"
+							]
+						},
+						"in": "query",
+						"name": "actorKind",
+						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+						},
+						"in": "query",
+						"name": "actorUserId",
+						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"in": "query",
+						"name": "module",
+						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"in": "query",
+						"name": "entityType",
+						"required": false
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"in": "query",
+						"name": "entityId",
+						"required": false
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"items": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"format": "uuid",
+														"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+													},
+													"occurredAt": {
+														"type": "string",
+														"format": "date-time",
+														"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+													},
+													"module": {
+														"type": "string"
+													},
+													"action": {
+														"type": "string"
+													},
+													"entityType": {
+														"type": "string"
+													},
+													"entityId": {
+														"type": [
+															"string",
+															"null"
+														]
+													},
+													"summary": {
+														"type": "string"
+													},
+													"requestId": {
+														"type": "string"
+													},
+													"actorKind": {
+														"type": "string",
+														"enum": [
+															"user",
+															"agent",
+															"system"
+														],
+														"description": "`agent` é ação feita por agente de IA"
+													},
+													"actorUserId": {
+														"anyOf": [
+															{
+																"type": "string",
+																"format": "uuid",
+																"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+															},
+															{
+																"type": "null"
+															}
+														],
+														"description": "Em ação de agente, a pessoa que o autorizou"
+													},
+													"agentClientId": {
+														"type": [
+															"string",
+															"null"
+														]
+													},
+													"systemJob": {
+														"type": [
+															"string",
+															"null"
+														]
+													}
+												},
+												"required": [
+													"id",
+													"occurredAt",
+													"module",
+													"action",
+													"entityType",
+													"entityId",
+													"summary",
+													"requestId",
+													"actorKind",
+													"actorUserId",
+													"agentClientId",
+													"systemJob"
+												],
+												"additionalProperties": false
+											}
+										},
+										"total": {
+											"type": "integer",
+											"minimum": -9007199254740991,
+											"maximum": 9007199254740991
+										},
+										"page": {
+											"type": "integer",
+											"minimum": -9007199254740991,
+											"maximum": 9007199254740991
+										},
+										"pageSize": {
+											"type": "integer",
+											"minimum": -9007199254740991,
+											"maximum": 9007199254740991
+										}
+									},
+									"required": [
+										"items",
+										"total",
+										"page",
+										"pageSize"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/clients/": {
 			"get": {
 				"operationId": "listClients",
@@ -26384,257 +26635,6 @@
 				}
 			}
 		},
-		"/audit/entries": {
-			"get": {
-				"operationId": "listAuditEntries",
-				"summary": "Trilha do que foi feito no Rito, da mais recente à antiga",
-				"tags": [
-					"audit"
-				],
-				"description": "Só para dono e administrador. `from` e `to` são dias no fuso de São Paulo, os dois incluídos.",
-				"parameters": [
-					{
-						"schema": {
-							"default": 1,
-							"type": "integer",
-							"minimum": 1,
-							"maximum": 9007199254740991
-						},
-						"in": "query",
-						"name": "page",
-						"required": false
-					},
-					{
-						"schema": {
-							"default": 25,
-							"type": "integer",
-							"minimum": 1,
-							"maximum": 100
-						},
-						"in": "query",
-						"name": "pageSize",
-						"required": false
-					},
-					{
-						"schema": {
-							"type": "string",
-							"format": "date",
-							"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
-						},
-						"in": "query",
-						"name": "from",
-						"required": false
-					},
-					{
-						"schema": {
-							"type": "string",
-							"format": "date",
-							"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
-						},
-						"in": "query",
-						"name": "to",
-						"required": false
-					},
-					{
-						"schema": {
-							"type": "string",
-							"enum": [
-								"user",
-								"agent",
-								"system"
-							]
-						},
-						"in": "query",
-						"name": "actorKind",
-						"required": false
-					},
-					{
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-						},
-						"in": "query",
-						"name": "actorUserId",
-						"required": false
-					},
-					{
-						"schema": {
-							"type": "string",
-							"minLength": 1,
-							"maxLength": 200
-						},
-						"in": "query",
-						"name": "module",
-						"required": false
-					},
-					{
-						"schema": {
-							"type": "string",
-							"minLength": 1,
-							"maxLength": 200
-						},
-						"in": "query",
-						"name": "entityType",
-						"required": false
-					},
-					{
-						"schema": {
-							"type": "string",
-							"minLength": 1,
-							"maxLength": 200
-						},
-						"in": "query",
-						"name": "entityId",
-						"required": false
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Default Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"type": "object",
-									"properties": {
-										"items": {
-											"type": "array",
-											"items": {
-												"type": "object",
-												"properties": {
-													"id": {
-														"type": "string",
-														"format": "uuid",
-														"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-													},
-													"occurredAt": {
-														"type": "string",
-														"format": "date-time",
-														"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-													},
-													"module": {
-														"type": "string"
-													},
-													"action": {
-														"type": "string"
-													},
-													"entityType": {
-														"type": "string"
-													},
-													"entityId": {
-														"type": [
-															"string",
-															"null"
-														]
-													},
-													"summary": {
-														"type": "string"
-													},
-													"requestId": {
-														"type": "string"
-													},
-													"actorKind": {
-														"type": "string",
-														"enum": [
-															"user",
-															"agent",
-															"system"
-														],
-														"description": "`agent` é ação feita por agente de IA"
-													},
-													"actorUserId": {
-														"anyOf": [
-															{
-																"type": "string",
-																"format": "uuid",
-																"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-															},
-															{
-																"type": "null"
-															}
-														],
-														"description": "Em ação de agente, a pessoa que o autorizou"
-													},
-													"agentClientId": {
-														"type": [
-															"string",
-															"null"
-														]
-													},
-													"systemJob": {
-														"type": [
-															"string",
-															"null"
-														]
-													}
-												},
-												"required": [
-													"id",
-													"occurredAt",
-													"module",
-													"action",
-													"entityType",
-													"entityId",
-													"summary",
-													"requestId",
-													"actorKind",
-													"actorUserId",
-													"agentClientId",
-													"systemJob"
-												],
-												"additionalProperties": false
-											}
-										},
-										"total": {
-											"type": "integer",
-											"minimum": -9007199254740991,
-											"maximum": 9007199254740991
-										},
-										"page": {
-											"type": "integer",
-											"minimum": -9007199254740991,
-											"maximum": 9007199254740991
-										},
-										"pageSize": {
-											"type": "integer",
-											"minimum": -9007199254740991,
-											"maximum": 9007199254740991
-										}
-									},
-									"required": [
-										"items",
-										"total",
-										"page",
-										"pageSize"
-									],
-									"additionalProperties": false
-								}
-							}
-						}
-					},
-					"4XX": {
-						"description": "Default Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"5XX": {
-						"description": "Default Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/system/health": {
 			"get": {
 				"operationId": "getModulesHealth",
@@ -26827,6 +26827,9 @@
 			"name": "identity"
 		},
 		{
+			"name": "audit"
+		},
+		{
 			"name": "clients"
 		},
 		{
@@ -26849,9 +26852,6 @@
 		},
 		{
 			"name": "notifications"
-		},
-		{
-			"name": "audit"
 		}
 	]
 }

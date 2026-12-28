@@ -1,7 +1,7 @@
 import type { ModuleDb } from "@rito/db";
 import { assertHuman, notFound, type RequestContext } from "@rito/module-kit";
 import { and, desc, eq, isNull, lte, type SQL } from "drizzle-orm";
-import { deliveries, notifications } from "../persistence/schema.ts";
+import { deliveries, notifications } from "../database/schema/index.ts";
 
 interface Page {
 	page: number;

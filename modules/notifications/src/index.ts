@@ -70,7 +70,7 @@ export const notificationsModule = {
 		});
 		return {
 			api: {},
-			routes: notificationsRoutes(service),
+			routes: { notifications: notificationsRoutes(service) },
 			jobs: service.jobs,
 			subscriptions: service.subscriptions,
 			health: service.health,

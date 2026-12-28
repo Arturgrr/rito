@@ -6,7 +6,7 @@ import {
 	type RequestContext,
 } from "@rito/module-kit";
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { type DocumentKind, templates } from "../persistence/schema.ts";
+import { type DocumentKind, templates } from "../database/schema/index.ts";
 import { normalizeContent } from "./content.ts";
 
 export interface TemplateInput {

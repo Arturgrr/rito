@@ -33,7 +33,7 @@ import {
 	movements,
 	notes,
 	proceedings,
-} from "../persistence/schema.ts";
+} from "../database/schema/index.ts";
 import { isVisibleToAgents, visibleTo } from "./agent-visibility.ts";
 import {
 	type LoadedCase,

@@ -33,7 +33,7 @@ import {
 } from "@rito/module-kit";
 import { and, like, ne, or } from "drizzle-orm";
 import type { z } from "zod";
-import { notifications } from "../persistence/schema.ts";
+import { notifications } from "../database/schema/index.ts";
 import {
 	type Alert,
 	aboutSubject,

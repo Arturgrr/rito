@@ -8,7 +8,7 @@ import {
 } from "@rito/module-kit";
 import { and, count, desc, eq, ne, type SQL } from "drizzle-orm";
 import { sendNotification } from "web-push";
-import { pushSubscriptions } from "../persistence/schema.ts";
+import { pushSubscriptions } from "../database/schema/index.ts";
 
 const MAX_DEVICES = 20;
 const TIMEOUT_MS = 10_000;

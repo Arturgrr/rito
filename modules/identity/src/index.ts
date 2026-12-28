@@ -3,16 +3,23 @@ import { type Auth, createAuth, fromNodeHeaders } from "@rito/auth";
 import type { IdentityApi } from "@rito/contracts";
 import { createPool, type ModuleDb, moduleRole } from "@rito/db";
 import type { Mailer } from "@rito/mailer";
-import type { ModuleDatabase, ModuleInstance } from "@rito/module-kit";
+import {
+	auditEntryRecorded,
+	type ModuleDatabase,
+	type ModuleInstance,
+	subscribe,
+} from "@rito/module-kit";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { z } from "zod";
+import { createAuditService } from "./audit/core/audit-service.ts";
+import { auditRoutes } from "./audit/http/routes.ts";
 import {
 	createIdentityService,
 	type IdentityService,
 	type Membership,
 } from "./core/identity-service.ts";
+import * as schema from "./database/schema/index.ts";
 import { identityRoutes } from "./http/routes.ts";
-import * as schema from "./persistence/schema.ts";
 
 export const identityEnv = z.object({
 	BETTER_AUTH_SECRET: z.string().min(32, "use pelo menos 32 caracteres"),
@@ -96,6 +103,8 @@ export function createIdentity(input: {
 			(await auth.$context).password.hash(password),
 	});
 
+	const audit = createAuditService({ db: input.db });
+
 	const resolveSession: SessionResolver = async (headers) => {
 		const found = await auth.api.getSession({
 			headers: fromNodeHeaders(headers),
@@ -119,7 +128,15 @@ export function createIdentity(input: {
 
 	return {
 		api: service.api,
-		routes: identityRoutes(service, resolveSession, input.mailer.configured),
+		routes: {
+			identity: identityRoutes(
+				service,
+				resolveSession,
+				input.mailer.configured,
+			),
+			audit: auditRoutes(audit),
+		},
+		subscriptions: [subscribe(auditEntryRecorded, "store-entry", audit.record)],
 		auth,
 		resolveSession,
 		agentContext: service.agentContext,

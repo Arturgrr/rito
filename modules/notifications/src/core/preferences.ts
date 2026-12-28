@@ -5,7 +5,7 @@ import {
 	PREFERENCE_CATEGORIES,
 	type PreferenceCategory,
 	preferences,
-} from "../persistence/schema.ts";
+} from "../database/schema/index.ts";
 
 export interface Channels {
 	inApp: boolean;

@@ -23,8 +23,8 @@ export type AuditEntry = Awaited<
 	ReturnType<NonNullable<ReturnType<typeof auditQuery>["queryFn"]>>
 >["items"][number];
 
-/** Nomes dos módulos do servidor, do jeito que a pessoa vê no menu. */
-export const MODULE: Record<string, string> = {
+/** Assuntos da trilha, do jeito que a pessoa vê no menu. */
+export const SUBJECT: Record<string, string> = {
 	deadlines: "Prazos",
 	courts: "Publicações",
 	cases: "Casos",
@@ -36,7 +36,7 @@ export const MODULE: Record<string, string> = {
 	identity: "Acesso ao Rito",
 };
 
-export const MODULES = Object.entries(MODULE).map(([value, label]) => ({
+export const SUBJECTS = Object.entries(SUBJECT).map(([value, label]) => ({
 	value,
 	label,
 }));

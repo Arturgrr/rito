@@ -112,14 +112,11 @@ beforeAll(async () => {
 		now: () => now,
 	});
 	app = await createModuleTestApp(
-		{
-			api: service.installments.api,
-			routes: async (instance, options) => {
-				instance.addHook("onRoute", ({ method, url }) => {
-					if (method !== "HEAD") routes.push(`${method} ${url}`);
-				});
-				await financeRoutes(service)(instance, options);
-			},
+		async (instance, options) => {
+			instance.addHook("onRoute", ({ method, url }) => {
+				if (method !== "HEAD") routes.push(`${method} ${url}`);
+			});
+			await financeRoutes(service)(instance, options);
 		},
 		() => ctx,
 	);

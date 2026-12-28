@@ -1,10 +1,6 @@
-import {
-	agentDraftCreated,
-	type DocumentsApi,
-	documentReviewed,
-} from "@rito/contracts";
+import { agentDraftCreated, documentReviewed } from "@rito/contracts";
 import type { TestDatabase } from "@rito/db/testing";
-import type { ModuleInstance, RequestContext } from "@rito/module-kit";
+import type { RequestContext } from "@rito/module-kit";
 import {
 	asAgent,
 	createModuleTestApp,
@@ -33,7 +29,7 @@ let database: TestDatabase;
 let office: ReturnType<typeof fakeDeps>;
 let templates: TemplateService;
 let service: DocumentService;
-let instance: ModuleInstance<DocumentsApi>;
+let instance: ReturnType<typeof documentsModule.create>;
 let ctx: RequestContext;
 let agent: RequestContext;
 
@@ -764,7 +760,7 @@ test("nome do .docx mantém o título inteiro, mesmo com barra", async () => {
 		title: "Contrato 12/2026",
 		kind: "contract",
 	});
-	const app = await createModuleTestApp(instance, () => ctx);
+	const app = await createModuleTestApp(instance.routes.documents, () => ctx);
 	const docx = await app.inject(`/${id}/docx`);
 	expect(docx.headers["content-disposition"]).toContain(
 		'filename="Contrato 12-2026 (rascunho).docx"',
@@ -789,7 +785,7 @@ test("rotas: lista traz nome do caso e do cliente em uma consulta, e a prévia a
 		calls += 1;
 		return getByIds(...input);
 	};
-	const app = await createModuleTestApp(instance, () => ctx);
+	const app = await createModuleTestApp(instance.routes.documents, () => ctx);
 	const listed = (await app.inject("/")).json();
 	expect(listed.items).toHaveLength(3);
 	expect(listed.items[0]).toMatchObject({
@@ -877,7 +873,7 @@ test("erro do banco não carrega o texto da peça", async () => {
 });
 
 test("rotas: cria, mostra, aprova e baixa o .docx", async () => {
-	const app = await createModuleTestApp(instance, () => ctx);
+	const app = await createModuleTestApp(instance.routes.documents, () => ctx);
 	const created = await app.inject({
 		method: "POST",
 		url: "/",

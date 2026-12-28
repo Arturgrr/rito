@@ -109,6 +109,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trilha do que foi feito no Rito, da mais recente à antiga
+         * @description Só para dono e administrador. `from` e `to` são dias no fuso de São Paulo, os dois incluídos.
+         */
+        get: operations["listAuditEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/": {
         parameters: {
             query?: never;
@@ -1651,26 +1671,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/audit/entries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Trilha do que foi feito no Rito, da mais recente à antiga
-         * @description Só para dono e administrador. `from` e `to` são dias no fuso de São Paulo, os dois incluídos.
-         */
-        get: operations["listAuditEntries"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/system/health": {
         parameters: {
             query?: never;
@@ -2140,6 +2140,79 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAuditEntries: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                from?: string;
+                to?: string;
+                actorKind?: "user" | "agent" | "system";
+                actorUserId?: string;
+                module?: string;
+                entityType?: string;
+                entityId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: date-time */
+                            occurredAt: string;
+                            module: string;
+                            action: string;
+                            entityType: string;
+                            entityId: string | null;
+                            summary: string;
+                            requestId: string;
+                            /**
+                             * @description `agent` é ação feita por agente de IA
+                             * @enum {string}
+                             */
+                            actorKind: "user" | "agent" | "system";
+                            /** @description Em ação de agente, a pessoa que o autorizou */
+                            actorUserId: string | null;
+                            agentClientId: string | null;
+                            systemJob: string | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
             };
             /** @description Default Response */
             "4XX": {
@@ -10674,79 +10747,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Default Response */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Default Response */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    listAuditEntries: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                from?: string;
-                to?: string;
-                actorKind?: "user" | "agent" | "system";
-                actorUserId?: string;
-                module?: string;
-                entityType?: string;
-                entityId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Default Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        items: {
-                            /** Format: uuid */
-                            id: string;
-                            /** Format: date-time */
-                            occurredAt: string;
-                            module: string;
-                            action: string;
-                            entityType: string;
-                            entityId: string | null;
-                            summary: string;
-                            requestId: string;
-                            /**
-                             * @description `agent` é ação feita por agente de IA
-                             * @enum {string}
-                             */
-                            actorKind: "user" | "agent" | "system";
-                            /** @description Em ação de agente, a pessoa que o autorizou */
-                            actorUserId: string | null;
-                            agentClientId: string | null;
-                            systemJob: string | null;
-                        }[];
-                        total: number;
-                        page: number;
-                        pageSize: number;
-                    };
-                };
             };
             /** @description Default Response */
             "4XX": {

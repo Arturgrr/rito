@@ -19,7 +19,7 @@ import {
 	or,
 	sql,
 } from "drizzle-orm";
-import { notifications, oldArrivals } from "../persistence/schema.ts";
+import { notifications, oldArrivals } from "../database/schema/index.ts";
 import {
 	aboutSubject,
 	isUnsettled,

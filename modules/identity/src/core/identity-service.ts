@@ -30,7 +30,7 @@ import {
 	twoFactor,
 	user,
 	verification,
-} from "../persistence/schema.ts";
+} from "../database/schema/index.ts";
 
 export interface SetupInput {
 	setupToken: string;

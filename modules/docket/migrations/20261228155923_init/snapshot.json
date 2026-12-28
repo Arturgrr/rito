@@ -1,0 +1,5216 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d848c9ca-5100-45bc-9438-da7df044382e",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_schema",
+      "statementTarget": [
+        "schema",
+        "docket"
+      ],
+      "writes": [
+        "s|sch|docket",
+        "n|sch|docket",
+        "e|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "appointment_changes"
+      ],
+      "writes": [
+        "s|tbl|docket.appointment_changes",
+        "n|tbl|docket.appointment_changes",
+        "e|tbl|docket.appointment_changes",
+        "n|rel|docket.appointment_changes",
+        "n|type|docket.appointment_changes",
+        "n|rel|docket.appointment_changes_pkey"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "appointments"
+      ],
+      "writes": [
+        "s|tbl|docket.appointments",
+        "n|tbl|docket.appointments",
+        "e|tbl|docket.appointments",
+        "n|rel|docket.appointments",
+        "n|type|docket.appointments",
+        "n|rel|docket.appointments_pkey",
+        "n|rel|docket.appointments_tenant_id_uq"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "inbox"
+      ],
+      "writes": [
+        "s|tbl|docket.inbox",
+        "n|tbl|docket.inbox",
+        "e|tbl|docket.inbox",
+        "n|rel|docket.inbox",
+        "n|type|docket.inbox",
+        "n|rel|docket.inbox_pkey"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "outbox"
+      ],
+      "writes": [
+        "s|tbl|docket.outbox",
+        "n|tbl|docket.outbox",
+        "e|tbl|docket.outbox",
+        "n|rel|docket.outbox",
+        "n|type|docket.outbox",
+        "n|rel|docket.outbox_pkey"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "datajud_snapshots"
+      ],
+      "writes": [
+        "s|tbl|docket.datajud_snapshots",
+        "n|tbl|docket.datajud_snapshots",
+        "e|tbl|docket.datajud_snapshots",
+        "n|rel|docket.datajud_snapshots",
+        "n|type|docket.datajud_snapshots",
+        "n|rel|docket.datajud_snapshots_pkey",
+        "n|rel|docket.datajud_snapshots_proceeding_uq"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "notice_communications"
+      ],
+      "writes": [
+        "s|tbl|docket.notice_communications",
+        "n|tbl|docket.notice_communications",
+        "e|tbl|docket.notice_communications",
+        "n|rel|docket.notice_communications",
+        "n|type|docket.notice_communications",
+        "n|rel|docket.notice_communications_pkey",
+        "n|rel|docket.notice_communications_external_uq"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "notice_history"
+      ],
+      "writes": [
+        "s|tbl|docket.notice_history",
+        "n|tbl|docket.notice_history",
+        "e|tbl|docket.notice_history",
+        "n|rel|docket.notice_history",
+        "n|type|docket.notice_history",
+        "n|rel|docket.notice_history_pkey"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "notices"
+      ],
+      "writes": [
+        "s|tbl|docket.notices",
+        "n|tbl|docket.notices",
+        "e|tbl|docket.notices",
+        "n|rel|docket.notices",
+        "n|type|docket.notices",
+        "n|rel|docket.notices_pkey",
+        "n|rel|docket.notices_tenant_id_uq"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "source_alerts"
+      ],
+      "writes": [
+        "s|tbl|docket.source_alerts",
+        "n|tbl|docket.source_alerts",
+        "e|tbl|docket.source_alerts",
+        "n|rel|docket.source_alerts",
+        "n|type|docket.source_alerts",
+        "n|rel|docket.source_alerts_pkey",
+        "n|rel|docket.source_alerts_cause_uq"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "sync_cursors"
+      ],
+      "writes": [
+        "s|tbl|docket.sync_cursors",
+        "n|tbl|docket.sync_cursors",
+        "e|tbl|docket.sync_cursors",
+        "n|rel|docket.sync_cursors",
+        "n|type|docket.sync_cursors",
+        "n|rel|docket.sync_cursors_pkey",
+        "n|rel|docket.sync_cursors_tenant_id_uq",
+        "n|rel|docket.sync_cursors_target_uq"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "sync_problems"
+      ],
+      "writes": [
+        "s|tbl|docket.sync_problems",
+        "n|tbl|docket.sync_problems",
+        "e|tbl|docket.sync_problems",
+        "n|rel|docket.sync_problems",
+        "n|type|docket.sync_problems",
+        "n|rel|docket.sync_problems_pkey",
+        "n|rel|docket.sync_problems_key_uq"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "sync_runs"
+      ],
+      "writes": [
+        "s|tbl|docket.sync_runs",
+        "n|tbl|docket.sync_runs",
+        "e|tbl|docket.sync_runs",
+        "n|rel|docket.sync_runs",
+        "n|type|docket.sync_runs",
+        "n|rel|docket.sync_runs_pkey"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "court_closures"
+      ],
+      "writes": [
+        "s|tbl|docket.court_closures",
+        "n|tbl|docket.court_closures",
+        "e|tbl|docket.court_closures",
+        "n|rel|docket.court_closures",
+        "n|type|docket.court_closures",
+        "n|rel|docket.court_closures_pkey"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "deadline_history"
+      ],
+      "writes": [
+        "s|tbl|docket.deadline_history",
+        "n|tbl|docket.deadline_history",
+        "e|tbl|docket.deadline_history",
+        "n|rel|docket.deadline_history",
+        "n|type|docket.deadline_history",
+        "n|rel|docket.deadline_history_pkey"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "deadlines"
+      ],
+      "writes": [
+        "s|tbl|docket.deadlines",
+        "n|tbl|docket.deadlines",
+        "e|tbl|docket.deadlines",
+        "n|rel|docket.deadlines",
+        "n|type|docket.deadlines",
+        "n|rel|docket.deadlines_pkey",
+        "n|rel|docket.deadlines_tenant_id_uq"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "notice_states"
+      ],
+      "writes": [
+        "s|tbl|docket.notice_states",
+        "n|tbl|docket.notice_states",
+        "e|tbl|docket.notice_states",
+        "n|rel|docket.notice_states",
+        "n|type|docket.notice_states",
+        "n|rel|docket.notice_states_pkey",
+        "n|rel|docket.notice_states_notice_uq"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "docket",
+        "tasks"
+      ],
+      "writes": [
+        "s|tbl|docket.tasks",
+        "n|tbl|docket.tasks",
+        "e|tbl|docket.tasks",
+        "n|rel|docket.tasks",
+        "n|type|docket.tasks",
+        "n|rel|docket.tasks_pkey"
+      ],
+      "reads": [
+        "n|sch|docket"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "appointment_changes",
+        "appointment_changes_appointment_idx"
+      ],
+      "writes": [
+        "s|idx|docket.appointment_changes_appointment_idx",
+        "n|idx|docket.appointment_changes_appointment_idx",
+        "e|idx|docket.appointment_changes_appointment_idx",
+        "n|rel|docket.appointment_changes_appointment_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.appointment_changes",
+        "n|sch|docket",
+        "n|col|docket.appointment_changes.tenant_id",
+        "n|col|docket.appointment_changes.appointment_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "appointments",
+        "appointments_period_idx"
+      ],
+      "writes": [
+        "s|idx|docket.appointments_period_idx",
+        "n|idx|docket.appointments_period_idx",
+        "e|idx|docket.appointments_period_idx",
+        "n|rel|docket.appointments_period_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.appointments",
+        "n|sch|docket",
+        "n|col|docket.appointments.tenant_id",
+        "n|col|docket.appointments.starts_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "outbox",
+        "outbox_pending_idx"
+      ],
+      "writes": [
+        "s|idx|docket.outbox_pending_idx",
+        "n|idx|docket.outbox_pending_idx",
+        "e|idx|docket.outbox_pending_idx",
+        "n|rel|docket.outbox_pending_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.outbox",
+        "n|sch|docket",
+        "n|col|docket.outbox.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "notice_communications",
+        "notice_communications_notice_idx"
+      ],
+      "writes": [
+        "s|idx|docket.notice_communications_notice_idx",
+        "n|idx|docket.notice_communications_notice_idx",
+        "e|idx|docket.notice_communications_notice_idx",
+        "n|rel|docket.notice_communications_notice_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.notice_communications",
+        "n|sch|docket",
+        "n|col|docket.notice_communications.tenant_id",
+        "n|col|docket.notice_communications.notice_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "notice_history",
+        "notice_history_notice_idx"
+      ],
+      "writes": [
+        "s|idx|docket.notice_history_notice_idx",
+        "n|idx|docket.notice_history_notice_idx",
+        "e|idx|docket.notice_history_notice_idx",
+        "n|rel|docket.notice_history_notice_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.notice_history",
+        "n|sch|docket",
+        "n|col|docket.notice_history.tenant_id",
+        "n|col|docket.notice_history.notice_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "notices",
+        "notices_available_idx"
+      ],
+      "writes": [
+        "s|idx|docket.notices_available_idx",
+        "n|idx|docket.notices_available_idx",
+        "e|idx|docket.notices_available_idx",
+        "n|rel|docket.notices_available_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.notices",
+        "n|sch|docket",
+        "n|col|docket.notices.tenant_id",
+        "n|col|docket.notices.available_on",
+        "n|col|docket.notices.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "notices",
+        "notices_unhandled_idx"
+      ],
+      "writes": [
+        "s|idx|docket.notices_unhandled_idx",
+        "n|idx|docket.notices_unhandled_idx",
+        "e|idx|docket.notices_unhandled_idx",
+        "n|rel|docket.notices_unhandled_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.notices",
+        "n|sch|docket",
+        "n|col|docket.notices.tenant_id",
+        "n|col|docket.notices.available_on"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "notices",
+        "notices_cnj_idx"
+      ],
+      "writes": [
+        "s|idx|docket.notices_cnj_idx",
+        "n|idx|docket.notices_cnj_idx",
+        "e|idx|docket.notices_cnj_idx",
+        "n|rel|docket.notices_cnj_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.notices",
+        "n|sch|docket",
+        "n|col|docket.notices.tenant_id",
+        "n|col|docket.notices.cnj_number"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "notices",
+        "notices_case_idx"
+      ],
+      "writes": [
+        "s|idx|docket.notices_case_idx",
+        "n|idx|docket.notices_case_idx",
+        "e|idx|docket.notices_case_idx",
+        "n|rel|docket.notices_case_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.notices",
+        "n|sch|docket",
+        "n|col|docket.notices.tenant_id",
+        "n|col|docket.notices.case_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "sync_runs",
+        "sync_runs_cursor_idx"
+      ],
+      "writes": [
+        "s|idx|docket.sync_runs_cursor_idx",
+        "n|idx|docket.sync_runs_cursor_idx",
+        "e|idx|docket.sync_runs_cursor_idx",
+        "n|rel|docket.sync_runs_cursor_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.sync_runs",
+        "n|sch|docket",
+        "n|col|docket.sync_runs.tenant_id",
+        "n|col|docket.sync_runs.cursor_id",
+        "n|col|docket.sync_runs.started_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "court_closures",
+        "court_closures_court_idx"
+      ],
+      "writes": [
+        "s|idx|docket.court_closures_court_idx",
+        "n|idx|docket.court_closures_court_idx",
+        "e|idx|docket.court_closures_court_idx",
+        "n|rel|docket.court_closures_court_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.court_closures",
+        "n|sch|docket",
+        "n|col|docket.court_closures.tenant_id",
+        "n|col|docket.court_closures.court_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "deadline_history",
+        "deadline_history_deadline_idx"
+      ],
+      "writes": [
+        "s|idx|docket.deadline_history_deadline_idx",
+        "n|idx|docket.deadline_history_deadline_idx",
+        "e|idx|docket.deadline_history_deadline_idx",
+        "n|rel|docket.deadline_history_deadline_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.deadline_history",
+        "n|sch|docket",
+        "n|col|docket.deadline_history.tenant_id",
+        "n|col|docket.deadline_history.deadline_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "deadlines",
+        "deadlines_due_idx"
+      ],
+      "writes": [
+        "s|idx|docket.deadlines_due_idx",
+        "n|idx|docket.deadlines_due_idx",
+        "e|idx|docket.deadlines_due_idx",
+        "n|rel|docket.deadlines_due_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.deadlines",
+        "n|sch|docket",
+        "n|col|docket.deadlines.tenant_id",
+        "n|col|docket.deadlines.status",
+        "n|col|docket.deadlines.earliest_on"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "deadlines",
+        "deadlines_case_idx"
+      ],
+      "writes": [
+        "s|idx|docket.deadlines_case_idx",
+        "n|idx|docket.deadlines_case_idx",
+        "e|idx|docket.deadlines_case_idx",
+        "n|rel|docket.deadlines_case_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.deadlines",
+        "n|sch|docket",
+        "n|col|docket.deadlines.tenant_id",
+        "n|col|docket.deadlines.case_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "deadlines",
+        "deadlines_notice_idx"
+      ],
+      "writes": [
+        "s|idx|docket.deadlines_notice_idx",
+        "n|idx|docket.deadlines_notice_idx",
+        "e|idx|docket.deadlines_notice_idx",
+        "n|rel|docket.deadlines_notice_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.deadlines",
+        "n|sch|docket",
+        "n|col|docket.deadlines.tenant_id",
+        "n|col|docket.deadlines.notice_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "deadlines",
+        "deadlines_unlinked_cnj_idx"
+      ],
+      "writes": [
+        "s|idx|docket.deadlines_unlinked_cnj_idx",
+        "n|idx|docket.deadlines_unlinked_cnj_idx",
+        "e|idx|docket.deadlines_unlinked_cnj_idx",
+        "n|rel|docket.deadlines_unlinked_cnj_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.deadlines",
+        "n|sch|docket",
+        "n|col|docket.deadlines.tenant_id",
+        "n|col|docket.deadlines.cnj_number"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "tasks",
+        "tasks_due_idx"
+      ],
+      "writes": [
+        "s|idx|docket.tasks_due_idx",
+        "n|idx|docket.tasks_due_idx",
+        "e|idx|docket.tasks_due_idx",
+        "n|rel|docket.tasks_due_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.tasks",
+        "n|sch|docket",
+        "n|col|docket.tasks.tenant_id",
+        "n|col|docket.tasks.status",
+        "n|col|docket.tasks.due_on"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "docket",
+        "tasks",
+        "tasks_case_idx"
+      ],
+      "writes": [
+        "s|idx|docket.tasks_case_idx",
+        "n|idx|docket.tasks_case_idx",
+        "e|idx|docket.tasks_case_idx",
+        "n|rel|docket.tasks_case_idx"
+      ],
+      "reads": [
+        "n|tbl|docket.tasks",
+        "n|sch|docket",
+        "n|col|docket.tasks.tenant_id",
+        "n|col|docket.tasks.case_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "docket",
+        "appointment_changes"
+      ],
+      "writes": [
+        "s|fk|docket.appointment_changes.appointment_changes_appointment_fk",
+        "n|fk|docket.appointment_changes.appointment_changes_appointment_fk",
+        "e|fk|docket.appointment_changes.appointment_changes_appointment_fk",
+        "n|con|docket.appointment_changes.appointment_changes_appointment_fk"
+      ],
+      "reads": [
+        "n|tbl|docket.appointment_changes",
+        "n|sch|docket",
+        "n|tbl|docket.appointments",
+        "n|sch|docket",
+        "n|col|docket.appointment_changes.tenant_id",
+        "n|col|docket.appointment_changes.appointment_id",
+        "n|col|docket.appointments.tenant_id",
+        "n|col|docket.appointments.id",
+        "e|uniqueness|docket.appointments.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "docket",
+        "notice_communications"
+      ],
+      "writes": [
+        "s|fk|docket.notice_communications.notice_communications_notice_fk",
+        "n|fk|docket.notice_communications.notice_communications_notice_fk",
+        "e|fk|docket.notice_communications.notice_communications_notice_fk",
+        "n|con|docket.notice_communications.notice_communications_notice_fk"
+      ],
+      "reads": [
+        "n|tbl|docket.notice_communications",
+        "n|sch|docket",
+        "n|tbl|docket.notices",
+        "n|sch|docket",
+        "n|col|docket.notice_communications.tenant_id",
+        "n|col|docket.notice_communications.notice_id",
+        "n|col|docket.notices.tenant_id",
+        "n|col|docket.notices.id",
+        "e|uniqueness|docket.notices.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "docket",
+        "notice_history"
+      ],
+      "writes": [
+        "s|fk|docket.notice_history.notice_history_notice_fk",
+        "n|fk|docket.notice_history.notice_history_notice_fk",
+        "e|fk|docket.notice_history.notice_history_notice_fk",
+        "n|con|docket.notice_history.notice_history_notice_fk"
+      ],
+      "reads": [
+        "n|tbl|docket.notice_history",
+        "n|sch|docket",
+        "n|tbl|docket.notices",
+        "n|sch|docket",
+        "n|col|docket.notice_history.tenant_id",
+        "n|col|docket.notice_history.notice_id",
+        "n|col|docket.notices.tenant_id",
+        "n|col|docket.notices.id",
+        "e|uniqueness|docket.notices.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "docket",
+        "notices"
+      ],
+      "writes": [
+        "s|fk|docket.notices.notices_republication_of_fk",
+        "n|fk|docket.notices.notices_republication_of_fk",
+        "e|fk|docket.notices.notices_republication_of_fk",
+        "n|con|docket.notices.notices_republication_of_fk"
+      ],
+      "reads": [
+        "n|tbl|docket.notices",
+        "n|sch|docket",
+        "n|tbl|docket.notices",
+        "n|sch|docket",
+        "n|col|docket.notices.tenant_id",
+        "n|col|docket.notices.republication_of",
+        "n|col|docket.notices.tenant_id",
+        "n|col|docket.notices.id",
+        "e|uniqueness|docket.notices.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "docket",
+        "sync_runs"
+      ],
+      "writes": [
+        "s|fk|docket.sync_runs.sync_runs_cursor_fk",
+        "n|fk|docket.sync_runs.sync_runs_cursor_fk",
+        "e|fk|docket.sync_runs.sync_runs_cursor_fk",
+        "n|con|docket.sync_runs.sync_runs_cursor_fk"
+      ],
+      "reads": [
+        "n|tbl|docket.sync_runs",
+        "n|sch|docket",
+        "n|tbl|docket.sync_cursors",
+        "n|sch|docket",
+        "n|col|docket.sync_runs.tenant_id",
+        "n|col|docket.sync_runs.cursor_id",
+        "n|col|docket.sync_cursors.tenant_id",
+        "n|col|docket.sync_cursors.id",
+        "e|uniqueness|docket.sync_cursors.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "docket",
+        "deadline_history"
+      ],
+      "writes": [
+        "s|fk|docket.deadline_history.deadline_history_KzlW9PcIUpY8_fkey",
+        "n|fk|docket.deadline_history.deadline_history_KzlW9PcIUpY8_fkey",
+        "e|fk|docket.deadline_history.deadline_history_KzlW9PcIUpY8_fkey",
+        "n|con|docket.deadline_history.deadline_history_KzlW9PcIUpY8_fkey"
+      ],
+      "reads": [
+        "n|tbl|docket.deadline_history",
+        "n|sch|docket",
+        "n|tbl|docket.deadlines",
+        "n|sch|docket",
+        "n|col|docket.deadline_history.tenant_id",
+        "n|col|docket.deadline_history.deadline_id",
+        "n|col|docket.deadlines.tenant_id",
+        "n|col|docket.deadlines.id",
+        "e|uniqueness|docket.deadlines.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "docket",
+        "tasks"
+      ],
+      "writes": [
+        "s|fk|docket.tasks.tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey",
+        "n|fk|docket.tasks.tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey",
+        "e|fk|docket.tasks.tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey",
+        "n|con|docket.tasks.tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|docket.tasks",
+        "n|sch|docket",
+        "n|tbl|docket.deadlines",
+        "n|sch|docket",
+        "n|col|docket.tasks.tenant_id",
+        "n|col|docket.tasks.deadline_id",
+        "n|col|docket.deadlines.tenant_id",
+        "n|col|docket.deadlines.id",
+        "e|uniqueness|docket.deadlines.id.tenant_id"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "name": "docket",
+      "entityType": "schemas"
+    },
+    {
+      "schema": "docket",
+      "name": "appointment_changes",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "appointments",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "inbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "outbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "datajud_snapshots",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "notice_communications",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "notice_history",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "notices",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "source_alerts",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "sync_cursors",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "sync_problems",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "sync_runs",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "court_closures",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "deadline_history",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "deadlines",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "notice_states",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "name": "tasks",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "appointment_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "action",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "previous_starts_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "previous_ends_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "starts_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "ends_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "all_day",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "location",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "video_url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "notes",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "created_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "proposed_by_client_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "inbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "inbox",
+      "name": "event_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "inbox",
+      "name": "handler",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "inbox",
+      "name": "processed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "outbox",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "outbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "outbox",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "outbox",
+      "name": "payload",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "outbox",
+      "name": "actor",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "outbox",
+      "name": "occurred_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "outbox",
+      "name": "dispatched_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "proceeding_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "cnj_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "found",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "class_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "court",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "secrecy_level",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "source_updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "movement_count",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "latest_movement_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "checked_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "notice_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "external_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "found_by",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 1,
+      "default": "'{}'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "certificate_hash",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "number",
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "link",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "recipients",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "lawyers",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "raw_hash",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "cancelled",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "cancelled_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "cancel_reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "notice_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "action",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "note",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "dismiss",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "previous",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "origin",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'active'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "cnj_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "raw_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "proceeding_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "linked_by",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "available_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "published_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "date_warnings",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 1,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "document_type",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "class_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "medium",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "court",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "text",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "link",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "content_hash",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "secret",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "seal_reported_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "ownership_doubtful",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "republication_of",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "version",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "1",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "announced_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "handled_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "handled_by",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "handled_note",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "cause",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "since",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "affected",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "notified_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "ended_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "target_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "target_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "lawyer_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "proceeding_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "active",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "active_since",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "covered_from",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "covered_through",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "stuck_days",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 1,
+      "default": "'{}'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "stuck_tried_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "last_attempt_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "last_success_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "failing_since",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "failures",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "outage",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "last_error",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "next_attempt_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "lease_until",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "external_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "raw",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "found_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "resolved_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "resolved_by",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "cursor_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "started_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "finished_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "outcome",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "added",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "error",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "locality",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "starts_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "ends_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "created_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "deadline_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "action",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "actor_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "actor_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "changes",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "occurred_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "title_set_by_person",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "notes",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "due_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "date_settled",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "earliest_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": {
+        "as": "case when \"docket\".\"deadlines\".\"status\" = 'proposed' and not \"docket\".\"deadlines\".\"date_settled\" then least(\"docket\".\"deadlines\".\"due_on\", make_date(substr((\"docket\".\"deadlines\".\"calculation\" #>> '{result,dueOn}'), 1, 4)::int, substr((\"docket\".\"deadlines\".\"calculation\" #>> '{result,dueOn}'), 6, 2)::int, substr((\"docket\".\"deadlines\".\"calculation\" #>> '{result,dueOn}'), 9, 2)::int), make_date(substr((\"docket\".\"deadlines\".\"calculation\" #>> '{result,alternative,dueOn}'), 1, 4)::int, substr((\"docket\".\"deadlines\".\"calculation\" #>> '{result,alternative,dueOn}'), 6, 2)::int, substr((\"docket\".\"deadlines\".\"calculation\" #>> '{result,alternative,dueOn}'), 9, 2)::int)) else \"docket\".\"deadlines\".\"due_on\" end",
+        "type": "stored"
+      },
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "needs_reading",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": {
+        "as": "\"docket\".\"deadlines\".\"status\" = 'proposed' and not \"docket\".\"deadlines\".\"date_settled\" and coalesce(\"docket\".\"deadlines\".\"calculation\" #>> '{term,kind}' = 'provisional', false)",
+        "type": "stored"
+      },
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "computed_due_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "calculation",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "warnings",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "excerpt",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "case_set_by_person",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "cnj_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "court_code",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "notice_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "notice_available_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "secret",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "republication_of",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "created_by_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "created_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "confirmed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "confirmed_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "closed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "closed_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "closing_note",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "version",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "1",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "notice_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "proposed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "changed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "linked_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "linked_by_person",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "linked_case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "secret",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "handled_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "handled_by",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "handled_dismiss",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "notes",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "due_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "deadline_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "created_by_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "created_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "completed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "completed_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "version",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "1",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "appointment_changes_appointment_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "appointment_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "appointments_period_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "starts_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "outbox",
+      "name": "outbox_pending_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"dispatched_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "notice_communications_notice_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "notice_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "notice_history_notice_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "notice_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "notices_available_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "available_on",
+          "isExpression": false,
+          "asc": false,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": false,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "notices_unhandled_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "available_on",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"handled_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "notices_cnj_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "cnj_number",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "notices_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "sync_runs_cursor_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "cursor_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "started_at",
+          "isExpression": false,
+          "asc": false,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "court_closures_court_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "court_code",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "deadline_history_deadline_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "deadline_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "deadlines_due_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "status",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "earliest_on",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "deadlines_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "deadlines_notice_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "notice_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "deadlines_unlinked_cnj_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "cnj_number",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"case_id\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "tasks_due_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "status",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "due_on",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "tasks_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "appointment_changes_appointment_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "appointment_id"
+      ],
+      "schemaTo": "docket",
+      "tableTo": "appointments",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "notice_communications_notice_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "notice_id"
+      ],
+      "schemaTo": "docket",
+      "tableTo": "notices",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "notice_history_notice_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "notice_id"
+      ],
+      "schemaTo": "docket",
+      "tableTo": "notices",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "notices_republication_of_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "republication_of"
+      ],
+      "schemaTo": "docket",
+      "tableTo": "notices",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "sync_runs_cursor_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "cursor_id"
+      ],
+      "schemaTo": "docket",
+      "tableTo": "sync_cursors",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "deadline_history_KzlW9PcIUpY8_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "tenant_id",
+        "deadline_id"
+      ],
+      "schemaTo": "docket",
+      "tableTo": "deadlines",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "tasks_tenant_id_deadline_id_deadlines_tenant_id_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "tenant_id",
+        "deadline_id"
+      ],
+      "schemaTo": "docket",
+      "tableTo": "deadlines",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "docket",
+      "table": "inbox",
+      "name": "inbox_pkey",
+      "columns": [
+        "event_id",
+        "handler"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "appointment_changes",
+      "name": "appointment_changes_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "appointments_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "outbox",
+      "name": "outbox_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "datajud_snapshots_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "notice_communications_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_history",
+      "name": "notice_history_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "notices_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "source_alerts_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "sync_cursors_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "sync_problems_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_runs",
+      "name": "sync_runs_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "court_closures_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "deadline_history",
+      "name": "deadline_history_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "deadlines_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "notice_states_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "tasks_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "appointments_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "datajud_snapshots",
+      "name": "datajud_snapshots_proceeding_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "proceeding_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_communications",
+      "name": "notice_communications_external_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "source",
+        "external_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "notices",
+      "name": "notices_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "source_alerts",
+      "name": "source_alerts_cause_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "source",
+        "cause"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "sync_cursors_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_cursors",
+      "name": "sync_cursors_target_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "source",
+        "target_kind",
+        "target_key"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "sync_problems",
+      "name": "sync_problems_key_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "source",
+        "kind",
+        "external_key"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "deadlines_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "notice_states",
+      "name": "notice_states_notice_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "notice_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "appointments_period_ck",
+      "value": "\"ends_at\" > \"starts_at\"",
+      "entityType": "checks"
+    },
+    {
+      "schema": "docket",
+      "table": "appointments",
+      "name": "appointments_status_ck",
+      "value": "\"status\" in ('proposed', 'scheduled', 'done', 'cancelled')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "docket",
+      "table": "court_closures",
+      "name": "court_closures_period",
+      "value": "\"ends_on\" >= \"starts_on\" and \"ends_on\" - \"starts_on\" <= 60",
+      "entityType": "checks"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "deadlines_human_confirmation",
+      "value": "\"status\" not in ('open', 'done') or \"confirmed_by_user_id\" is not null",
+      "entityType": "checks"
+    },
+    {
+      "schema": "docket",
+      "table": "deadlines",
+      "name": "deadlines_human_closing",
+      "value": "\"status\" not in ('done', 'dismissed') or \"closed_by_user_id\" is not null",
+      "entityType": "checks"
+    },
+    {
+      "schema": "docket",
+      "table": "tasks",
+      "name": "tasks_human_completion",
+      "value": "\"status\" <> 'done' or \"completed_by_user_id\" is not null",
+      "entityType": "checks"
+    }
+  ]
+}

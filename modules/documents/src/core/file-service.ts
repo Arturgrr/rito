@@ -25,7 +25,7 @@ import {
 	lte,
 	or,
 } from "drizzle-orm";
-import { files } from "../persistence/schema.ts";
+import { files } from "../database/schema/index.ts";
 import type { FileStorage } from "../storage/storage.ts";
 import { newObjectKey } from "../storage/storage.ts";
 import { stripControl } from "./content.ts";

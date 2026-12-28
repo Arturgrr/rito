@@ -16,7 +16,7 @@ import {
 	notifications,
 	pushSubscriptions,
 	type SUBJECT_TYPES,
-} from "../persistence/schema.ts";
+} from "../database/schema/index.ts";
 import { loadChannels } from "./preferences.ts";
 
 export interface Alert {

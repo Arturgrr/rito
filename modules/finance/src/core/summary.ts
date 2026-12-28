@@ -5,7 +5,7 @@ import {
 	expenses,
 	installments,
 	payments,
-} from "../persistence/schema.ts";
+} from "../database/schema/index.ts";
 import { overdueWhere } from "./installments.ts";
 import { centsFromSql } from "./money.ts";
 import { monthBounds } from "./months.ts";

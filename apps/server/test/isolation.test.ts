@@ -14,11 +14,11 @@ test("no banco, agente de IA só insere nas tabelas desta lista", () => {
 		Object.keys(agentInsertable ?? {}).map((table) => `${name}.${table}`),
 	);
 	expect(insertable.sort()).toEqual([
-		"agenda.appointments",
 		"cases.notes",
-		"deadlines.deadline_history",
-		"deadlines.deadlines",
-		"deadlines.tasks",
+		"docket.appointments",
+		"docket.deadline_history",
+		"docket.deadlines",
+		"docket.tasks",
 		"documents.document_versions",
 		"documents.documents",
 	]);

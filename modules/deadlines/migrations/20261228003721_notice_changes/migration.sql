@@ -1,2 +1,0 @@
-ALTER TABLE "deadlines"."deadlines" ADD COLUMN "case_set_by_person" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "deadlines"."deadlines" ADD COLUMN "notice_changed_at" timestamp with time zone;

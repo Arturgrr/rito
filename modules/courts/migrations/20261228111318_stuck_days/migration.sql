@@ -1,2 +1,0 @@
-ALTER TABLE "courts"."notice_communications" ADD COLUMN "found_by" uuid[] DEFAULT '{}'::uuid[] NOT NULL;--> statement-breakpoint
-ALTER TABLE "courts"."sync_cursors" ADD COLUMN "stuck_days" date[] DEFAULT '{}'::date[] NOT NULL;

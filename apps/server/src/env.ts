@@ -1,4 +1,4 @@
-import { courtsModule } from "@rito/courts";
+import { docketModule } from "@rito/docket";
 import { documentsModule } from "@rito/documents";
 import { envPort, parseEnv } from "@rito/env";
 import { identityEnv } from "@rito/identity";
@@ -49,7 +49,7 @@ export function loadEnv(
 		server,
 		mailer: parseEnv(mailerEnv, source),
 		identity: parseEnv(identityEnv, source),
-		courts: parseEnv(courtsModule.env, source),
+		docket: parseEnv(docketModule.env, source),
 		documents: parseEnv(documentsModule.env, source),
 		notifications: parseEnv(notificationsModule.env, source),
 	};

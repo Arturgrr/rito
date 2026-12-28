@@ -82,7 +82,7 @@ async function withoutValues<T>(work: () => Promise<T>): Promise<T> {
 
 export function createModuleDb(
 	pool: Pool,
-	{ name: module, agentInsertable }: ModuleDatabase,
+	{ name: module, agentInsertable, auditSubjects }: ModuleDatabase,
 ): ModuleDb {
 	const agentsOnlyRead = Object.keys(agentInsertable ?? {}).length === 0;
 	const db = drizzle({ client: pool });
@@ -113,7 +113,7 @@ export function createModuleDb(
 					publish,
 					audit: (entry) =>
 						publish(auditEntryRecorded, {
-							module,
+							module: auditSubjects?.[entry.entityType] ?? module,
 							requestId: ctx.requestId,
 							...entry,
 						}),

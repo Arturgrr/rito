@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { UnitOfWork } from "@rito/db";
 import { AppError, type RequestContext } from "@rito/module-kit";
 import { eq } from "drizzle-orm";
-import { submissions } from "../persistence/schema.ts";
+import { submissions } from "../database/schema/index.ts";
 
 export interface Submission {
 	/** Gerada pela tela a cada formulário: reenviar o mesmo não grava duas vezes. */
