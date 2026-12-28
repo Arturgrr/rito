@@ -53,6 +53,8 @@ O DJEN não precisa de chave, mas só responde a endereços do Brasil: o servido
 4. Em **Configurações → OABs**, cadastre a OAB. Sem ela, nada é monitorado.
 5. Compare as publicações encontradas com as do [site do DJEN](https://comunica.pje.jus.br).
 
+Antes de usar, a advogada precisa ler [docs/PRAZOS.md](./docs/PRAZOS.md) e confirmar as regras de contagem.
+
 **Mantenha o controle de prazos atual em paralelo por pelo menos um mês** e compare os dois todo dia.
 
 ## 5. Conectar o ChatGPT

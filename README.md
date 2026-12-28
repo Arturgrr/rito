@@ -13,7 +13,7 @@ DJEN, andamentos do DataJud, prazos, agenda, documentos, financeiro e avisos. O 
 - **Publicações:** consulta o DJEN por OAB e por processo ao longo do dia. Falha de consulta aparece na tela; nunca
   vira "nada novo".
 - **Prazos:** lê a publicação, sugere o prazo e mostra a conta: feriados, recesso, suspensões e a regra usada.
-  Calendários de TJMG, TRT3, TRF6 e tribunais superiores.
+  Calendários de TJMG, TRT3, TRF6 e tribunais superiores. As regras e os limites estão em [docs/PRAZOS.md](./docs/PRAZOS.md).
 - **Processos:** andamentos pelo DataJud, que costuma atrasar semanas. Servem de histórico, não de controle de prazo.
 - **Agenda, documentos e financeiro:** compromissos, minutas com versões e aprovação, anexos, honorários e despesas.
 - **Avisos:** na tela, no celular e por e-mail, com um resumo do dia.
