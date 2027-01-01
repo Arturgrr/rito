@@ -7,6 +7,8 @@ import { listMembersController } from "../controllers/members/listMembers-contro
 import { addOabRegistrationController } from "../controllers/oab-registrations/addOabRegistration-controller.ts";
 import { listOabRegistrationsController } from "../controllers/oab-registrations/listOabRegistrations-controller.ts";
 import { removeOabRegistrationController } from "../controllers/oab-registrations/removeOabRegistration-controller.ts";
+import { completeOnboardingStepController } from "../controllers/onboarding/completeOnboardingStep-controller.ts";
+import { getOnboardingController } from "../controllers/onboarding/getOnboarding-controller.ts";
 import { getSetupStatusController } from "../controllers/setup/getSetupStatus-controller.ts";
 import { runSetupController } from "../controllers/setup/runSetup-controller.ts";
 
@@ -16,6 +18,7 @@ export function identityRoutes({
 	members,
 	oabRegistrations,
 	agentConnections,
+	onboarding,
 }: Omit<IdentityUseCases, "audit">): FastifyPluginAsyncZod {
 	return async (app) => {
 		app.register(getSetupStatusController(setup.getSetupStatus));
@@ -36,6 +39,10 @@ export function identityRoutes({
 		);
 		app.register(
 			revokeAgentConnectionController(agentConnections.revokeAgentConnection),
+		);
+		app.register(getOnboardingController(onboarding.getOnboarding));
+		app.register(
+			completeOnboardingStepController(onboarding.completeOnboardingStep),
 		);
 	};
 }

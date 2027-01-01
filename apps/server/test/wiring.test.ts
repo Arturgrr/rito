@@ -118,6 +118,9 @@ test("todas as rotinas, assinaturas, ferramentas e rotas estão ligadas", async 
 		    "tools": [
 		      "read: get_finance_summary",
 		      "read: list_receivables",
+		      "read: list_payments",
+		      "read: list_expenses",
+		      "read: list_fee_agreements",
 		    ],
 		  },
 		  "identity": {

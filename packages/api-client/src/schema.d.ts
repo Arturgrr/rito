@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Diz se falta a configuração inicial */
+        /** Diz se ainda dá para criar a conta, que é uma só */
         get: operations["getSetupStatus"];
         put?: never;
         /** Cria o primeiro usuário e o escritório */
@@ -104,6 +104,40 @@ export interface paths {
         post?: never;
         /** Revoga o acesso de um agente de IA */
         delete: operations["revokeAgentConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primeiros passos que a pessoa já marcou */
+        get: operations["getOnboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity/onboarding/steps/{step}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Marca um dos primeiros passos como feito */
+        put: operations["completeOnboardingStep"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1770,6 +1804,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         needed: boolean;
+                        needsToken: boolean;
                     };
                 };
             };
@@ -1803,7 +1838,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    setupToken: string;
+                    setupToken?: string;
                     officeName: string;
                     name: string;
                     /** Format: email */
@@ -2130,6 +2165,84 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        completedSteps: ("first_check" | "deadline_rules" | "alerts" | "guide_hidden")[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Default Response */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    completeOnboardingStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                step: "first_check" | "deadline_rules" | "alerts" | "guide_hidden";
+            };
             cookie?: never;
         };
         requestBody?: never;

@@ -1,5 +1,6 @@
 # Produção. O PostgreSQL fica fora daqui, para ter backup próprio (no Coolify, um recurso "PostgreSQL").
-# Só o `web` recebe domínio; a API e o MCP passam por ele. Veja INSTALAR.md.
+# Só o `web` recebe domínio; a API e o MCP passam por ele. Veja ../INSTALAR.md.
+# São dois serviços no ar, `rito-server` e `web`. O `migrate` prepara o banco a cada versão e termina.
 name: rito
 
 x-hardening: &hardening
@@ -11,7 +12,7 @@ x-hardening: &hardening
 services:
   migrate:
     <<: *hardening
-    build: { context: ., target: server }
+    build: { context: .., target: server }
     command: ["node", "dist/migrate.mjs"]
     restart: "no"
     healthcheck: { disable: true }
@@ -22,7 +23,7 @@ services:
   # Nome próprio: na rede do Coolify, outro projeto também pode ter um serviço "server".
   rito-server:
     <<: *hardening
-    build: { context: ., target: server }
+    build: { context: .., target: server }
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
@@ -51,7 +52,7 @@ services:
 
   web:
     <<: *hardening
-    build: { context: ., target: web }
+    build: { context: .., target: web }
     restart: unless-stopped
     depends_on:
       rito-server: { condition: service_healthy }

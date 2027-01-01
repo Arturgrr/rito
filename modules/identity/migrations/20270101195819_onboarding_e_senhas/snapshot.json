@@ -1,0 +1,299 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d37c6fad-e957-4824-bb3a-88b017184f17",
+  "prevIds": [
+    "33a94b6c-f559-48cb-bd24-be1b0dba3aad"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "identity",
+        "onboarding_progress"
+      ],
+      "writes": [
+        "s|tbl|identity.onboarding_progress",
+        "n|tbl|identity.onboarding_progress",
+        "e|tbl|identity.onboarding_progress",
+        "n|rel|identity.onboarding_progress",
+        "n|type|identity.onboarding_progress",
+        "n|rel|identity.onboarding_progress_pkey",
+        "n|rel|identity.onboarding_progress_tenant_user_step_uq"
+      ],
+      "reads": [
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "identity",
+        "password_attempts"
+      ],
+      "writes": [
+        "s|tbl|identity.password_attempts",
+        "n|tbl|identity.password_attempts",
+        "e|tbl|identity.password_attempts",
+        "n|rel|identity.password_attempts",
+        "n|type|identity.password_attempts",
+        "n|rel|identity.password_attempts_pkey"
+      ],
+      "reads": [
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "identity",
+        "password_attempts",
+        "password_attempts_last_at_idx"
+      ],
+      "writes": [
+        "s|idx|identity.password_attempts_last_at_idx",
+        "n|idx|identity.password_attempts_last_at_idx",
+        "e|idx|identity.password_attempts_last_at_idx",
+        "n|rel|identity.password_attempts_last_at_idx"
+      ],
+      "reads": [
+        "n|tbl|identity.password_attempts",
+        "n|sch|identity",
+        "n|col|identity.password_attempts.last_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "name": "onboarding_progress",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "name": "password_attempts",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "onboarding_progress",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "onboarding_progress",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "onboarding_progress",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "onboarding_progress",
+        "name": "step",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "onboarding_progress",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "onboarding_progress",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "password_attempts",
+        "name": "address",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "password_attempts",
+        "name": "failures",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "password_attempts",
+        "name": "last_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "password_attempts",
+        "name": "password_attempts_last_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "last_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "onboarding_progress",
+        "name": "onboarding_progress_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "password_attempts",
+        "name": "password_attempts_pkey",
+        "columns": [
+          "address"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "onboarding_progress",
+        "name": "onboarding_progress_tenant_user_step_uq",
+        "nameExplicit": true,
+        "columns": [
+          "tenant_id",
+          "user_id",
+          "step"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    }
+  ]
+}

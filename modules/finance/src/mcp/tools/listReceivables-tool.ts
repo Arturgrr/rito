@@ -3,8 +3,7 @@ import { z } from "zod";
 import type { ListReceivablesForAgentUseCase } from "../../usecases/installments/listReceivablesForAgent-usecase.ts";
 import { formatCents } from "../../usecases/money.ts";
 import { HIDDEN_CASES_NOTE } from "../hidden-cases-note.ts";
-
-const LIST_LIMIT = 50;
+import { LIST_LIMIT } from "../list-limit.ts";
 
 export const listReceivablesTool = (useCase: ListReceivablesForAgentUseCase) =>
 	defineAgentTool({

@@ -10,17 +10,18 @@ import { newPassword } from "@/lib/credentials.ts";
 import { AccessHeader } from "./-components/access-header.tsx";
 
 export const Route = createFileRoute("/_acesso/configuracao-inicial")({
-	head: () => ({ meta: [{ title: "Configuração inicial · Rito" }] }),
+	head: () => ({ meta: [{ title: "Criar a conta · Rito" }] }),
 	async beforeLoad() {
-		const { needed } = await unwrap(api.GET("/identity/setup"));
+		const { needed, needsToken } = await unwrap(api.GET("/identity/setup"));
 		if (!needed) throw redirect({ to: "/entrar" });
+		return { needsToken };
 	},
 	component: Setup,
 });
 
 const schema = z
 	.object({
-		setupToken: z.string().trim().min(1, "Digite o código de instalação."),
+		setupToken: z.string().trim(),
 		officeName: z.string().trim().min(2, "Digite o nome do escritório."),
 		name: z.string().trim().min(2, "Digite seu nome."),
 		email: z.email("Digite um e-mail completo."),
@@ -33,16 +34,22 @@ const schema = z
 	});
 
 function Setup() {
+	const { needsToken } = Route.useRouteContext();
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const setup = useMutation({
 		meta: { inlineError: true },
 		async mutationFn({
 			confirmation: _confirmation,
-			...body
+			setupToken,
+			...account
 		}: z.output<typeof schema>) {
-			await unwrap(api.POST("/identity/setup", { body }));
-			return body;
+			await unwrap(
+				api.POST("/identity/setup", {
+					body: { ...account, ...(setupToken && { setupToken }) },
+				}),
+			);
+			return account;
 		},
 		async onSuccess({ email, password }) {
 			queryClient.clear();
@@ -54,9 +61,13 @@ function Setup() {
 				() => false,
 			);
 			if (signedIn) {
-				await navigate({ to: "/verificacao-em-duas-etapas", replace: true });
+				await navigate({
+					to: "/verificacao-em-duas-etapas",
+					search: { voltar: "/primeiros-passos" },
+					replace: true,
+				});
 			} else {
-				toast.success("Escritório criado. Agora entre com sua senha.");
+				toast.success("Conta criada. Agora entre com sua senha.");
 				await navigate({ to: "/entrar", replace: true });
 			}
 		},
@@ -77,23 +88,27 @@ function Setup() {
 
 	return (
 		<>
-			<AccessHeader title="Configurar o Rito">
-				Esta tela aparece uma vez só. Ela cria o escritório e a sua conta.
+			<AccessHeader title="Criar sua conta">
+				O Rito tem uma conta só, e é esta. Depois que ela existir, ninguém mais
+				consegue se cadastrar. Em seguida vem a verificação em duas etapas:
+				deixe o celular por perto.
 			</AccessHeader>
 			<form.AppForm>
 				<form.Form>
 					{setup.isError && (
 						<Notice tone="danger">{errorMessage(setup.error)}</Notice>
 					)}
-					<form.AppField name="setupToken">
-						{(field) => (
-							<field.PasswordField
-								label="Código de instalação"
-								hint="Quem instalou o Rito tem este código."
-								autoComplete="off"
-							/>
-						)}
-					</form.AppField>
+					{needsToken && (
+						<form.AppField name="setupToken">
+							{(field) => (
+								<field.PasswordField
+									label="Código de instalação"
+									hint="Quem instalou o Rito tem este código."
+									autoComplete="off"
+								/>
+							)}
+						</form.AppField>
+					)}
 					<form.AppField name="officeName">
 						{(field) => (
 							<field.TextField
@@ -133,7 +148,7 @@ function Setup() {
 							/>
 						)}
 					</form.AppField>
-					<form.SubmitButton>Criar o escritório</form.SubmitButton>
+					<form.SubmitButton>Criar minha conta</form.SubmitButton>
 				</form.Form>
 			</form.AppForm>
 		</>

@@ -102,3 +102,72 @@ test("agente vê o que falta receber e nunca o CPF digitado na descrição", asy
 	]);
 	expect(await describedTo(office.ctx)).toEqual(["Honorários CPF 52998224725"]);
 });
+
+test("pagamentos, despesas e contratos: o agente vê o comum e nunca o sigiloso", async () => {
+	const sealed = addCase(office.clientId, "Guarda sigilosa", true);
+	const hidden = await agree(fixed(900_000), { caseId: sealed });
+	await pay(hidden.installments[0].id, 100_000);
+	const visible = await agree(fixed(50_000, "2026-03-02"), {
+		description: "Inventário CPF 52998224725",
+	});
+	await pay(visible.installments[0].id, 20_000);
+	const expense = (description: string, caseId: string | null) =>
+		call("POST", "/expenses", {
+			idempotencyKey: randomUUID(),
+			description,
+			amountCents: 7_000,
+			spentOn: "2026-03-01",
+			caseId,
+		});
+	await expense("Perícia sigilosa", sealed);
+	await expense("Cópias de 529.982.247-25", null);
+	const agent = asAgent(office.ctx);
+
+	expect(await tool("list_payments").run(agent, {})).toMatchObject({
+		total: 1,
+		truncated: false,
+		items: [
+			{
+				client: "Cliente de teste",
+				description: "Inventário CPF [CPF/CNPJ oculto]",
+				amount: "R$ 200,00",
+				reversed: false,
+			},
+		],
+	});
+	expect(await tool("list_expenses").run(agent, {})).toMatchObject({
+		total: 1,
+		items: [
+			{
+				description: "Cópias de [CPF/CNPJ oculto]",
+				amount: "R$ 70,00",
+				cancelled: false,
+			},
+		],
+	});
+	expect(await tool("list_fee_agreements").run(agent, {})).toMatchObject({
+		total: 1,
+		items: [
+			{
+				description: "Inventário CPF [CPF/CNPJ oculto]",
+				kind: "fixed",
+				amount: "R$ 500,00",
+				paid: "R$ 200,00",
+				open: "R$ 300,00",
+				overdue: "R$ 300,00",
+			},
+		],
+	});
+	// Nem perguntando pelo caso escondido.
+	for (const name of ["list_expenses", "list_fee_agreements"]) {
+		expect(await tool(name).run(agent, { caseId: sealed })).toMatchObject({
+			total: 0,
+			items: [],
+		});
+	}
+	// A pessoa vê tudo.
+	const page = { page: 1, pageSize: 10 };
+	expect(
+		(await office.useCases.listPayments.execute(office.ctx, page)).total,
+	).toBe(2);
+});

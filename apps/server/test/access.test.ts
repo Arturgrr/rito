@@ -19,19 +19,55 @@ afterEach(() => server?.close());
 const me = "/api/v1/identity/me";
 const members = "/api/v1/identity/members";
 
-test("configuração inicial exige o código e só funciona uma vez", async () => {
+const signUp = (browser: Browser, email: string, setupToken?: string) =>
+	browser.request("POST", "/api/v1/identity/setup", {
+		...(setupToken && { setupToken }),
+		officeName: "Escritório",
+		name: "Alguém",
+		email,
+		password: PASSWORD,
+	});
+
+test("a primeira pessoa se cadastra sem código; a segunda é recusada", async () => {
 	const browser = new Browser(server.app);
-	const setup = (setupToken: string) =>
-		browser.request("POST", "/api/v1/identity/setup", {
-			setupToken,
-			officeName: "Escritório",
-			name: "Alguém",
-			email: "a@example.com",
-			password: PASSWORD,
-		});
-	expect((await setup("errado")).statusCode).toBe(403);
-	expect((await setup(SETUP_TOKEN)).statusCode).toBe(204);
-	expect((await setup(SETUP_TOKEN)).statusCode).toBe(409);
+	const status = async () =>
+		(await browser.request("GET", "/api/v1/identity/setup")).json();
+	expect(await status()).toEqual({ needed: true, needsToken: false });
+	expect((await signUp(browser, "a@example.com")).statusCode).toBe(204);
+	expect(await status()).toEqual({ needed: false, needsToken: false });
+	const second = await signUp(browser, "b@example.com");
+	expect(second.statusCode).toBe(409);
+	expect(second.json().message).toContain("já tem uma conta");
+});
+
+test("dois cadastros no mesmo instante criam uma conta só", async () => {
+	const answers = await Promise.all(
+		["a@example.com", "b@example.com", "c@example.com"].map((email) =>
+			signUp(new Browser(server.app), email),
+		),
+	);
+	expect(answers.map(({ statusCode }) => statusCode).sort()).toEqual([
+		204, 409, 409,
+	]);
+	expect(
+		await server.database.asOwner('select 1 from identity."user"'),
+	).toHaveLength(1);
+});
+
+test("com SETUP_TOKEN no servidor, o cadastro exige o código", async () => {
+	const strict = await startServer(undefined, { setupToken: SETUP_TOKEN });
+	try {
+		const browser = new Browser(strict.app);
+		for (const wrong of [undefined, "errado"]) {
+			expect((await signUp(browser, "a@example.com", wrong)).statusCode).toBe(
+				403,
+			);
+		}
+		const right = await signUp(browser, "a@example.com", SETUP_TOKEN);
+		expect(right.statusCode).toBe(204);
+	} finally {
+		await strict.close();
+	}
 });
 
 test("ninguém cria conta pela rota pública do Better Auth", async () => {

@@ -85,6 +85,9 @@ const READ_TOOLS = [
 	"list_document_templates",
 	"get_finance_summary",
 	"list_receivables",
+	"list_payments",
+	"list_expenses",
+	"list_fee_agreements",
 	"who_am_i",
 ];
 const DRAFT_TOOLS = [

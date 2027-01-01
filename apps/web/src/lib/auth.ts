@@ -26,7 +26,9 @@ const MESSAGES: Record<string, string> = {
 	TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE:
 		"Muitas tentativas. Entre de novo com sua senha.",
 	ACCOUNT_TEMPORARILY_LOCKED:
-		"Muitas tentativas erradas. O acesso ficou bloqueado por alguns minutos.",
+		"Muitos códigos errados. Por segurança, espere 15 minutos e tente de novo.",
+	TOO_MANY_WRONG_PASSWORDS:
+		"Muitas senhas erradas. Por segurança, espere 15 minutos e tente de novo.",
 	PASSWORD_TOO_SHORT: "A senha precisa ter pelo menos 12 caracteres.",
 	PASSWORD_TOO_LONG: "A senha pode ter até 200 caracteres.",
 	INVALID_TOKEN: "Este link venceu ou já foi usado. Peça um novo.",
@@ -74,7 +76,7 @@ function toApiError(failure: AuthFailure): ApiError {
 		failure.code ??
 		(typeof failure.error === "string" ? failure.error : undefined) ??
 		"unknown";
-	if (status === 429) {
+	if (status === 429 && !MESSAGES[code]) {
 		return new ApiError({
 			code: "rate_limited",
 			message: "Muitas tentativas. Espere um minuto e tente de novo.",

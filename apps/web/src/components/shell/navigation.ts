@@ -3,6 +3,7 @@ import {
 	CalendarIcon,
 	ClockAlertIcon,
 	FileTextIcon,
+	ListChecksIcon,
 	type LucideIcon,
 	NewspaperIcon,
 	SettingsIcon,
@@ -21,6 +22,7 @@ export interface NavigationItem {
 		| "/clientes"
 		| "/documentos"
 		| "/financeiro"
+		| "/primeiros-passos"
 		| "/configuracoes";
 	label: string;
 	icon: LucideIcon;
@@ -40,6 +42,12 @@ export const OFFICE: readonly NavigationItem[] = [
 	{ to: "/documentos", label: "Documentos", icon: FileTextIcon },
 	{ to: "/financeiro", label: "Financeiro", icon: WalletIcon },
 ];
+
+export const GUIDE: NavigationItem = {
+	to: "/primeiros-passos",
+	label: "Primeiros passos",
+	icon: ListChecksIcon,
+};
 
 export const SETTINGS: NavigationItem = {
 	to: "/configuracoes",

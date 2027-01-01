@@ -1,4 +1,4 @@
-# Banco local de desenvolvimento e testes. Produção usa compose.yaml.
+# Banco local de desenvolvimento e testes. Produção usa deploy/docker-compose.prod.yml.
 name: rito-dev
 services:
   postgres:

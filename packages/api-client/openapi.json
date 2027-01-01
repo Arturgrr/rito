@@ -68,7 +68,7 @@
 		"/identity/setup": {
 			"get": {
 				"operationId": "getSetupStatus",
-				"summary": "Diz se falta a configuração inicial",
+				"summary": "Diz se ainda dá para criar a conta, que é uma só",
 				"tags": [
 					"identity"
 				],
@@ -82,10 +82,14 @@
 									"properties": {
 										"needed": {
 											"type": "boolean"
+										},
+										"needsToken": {
+											"type": "boolean"
 										}
 									},
 									"required": [
-										"needed"
+										"needed",
+										"needsToken"
 									],
 									"additionalProperties": false
 								}
@@ -129,7 +133,6 @@
 								"properties": {
 									"setupToken": {
 										"type": "string",
-										"minLength": 1,
 										"maxLength": 200
 									},
 									"officeName": {
@@ -155,7 +158,6 @@
 									}
 								},
 								"required": [
-									"setupToken",
 									"officeName",
 									"name",
 									"email",
@@ -774,6 +776,115 @@
 						},
 						"in": "query",
 						"name": "clientId",
+						"required": true
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Default Response"
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/identity/onboarding": {
+			"get": {
+				"operationId": "getOnboarding",
+				"summary": "Primeiros passos que a pessoa já marcou",
+				"tags": [
+					"identity"
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"completedSteps": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"enum": [
+													"first_check",
+													"deadline_rules",
+													"alerts",
+													"guide_hidden"
+												]
+											}
+										}
+									},
+									"required": [
+										"completedSteps"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"4XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"5XX": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/identity/onboarding/steps/{step}": {
+			"put": {
+				"operationId": "completeOnboardingStep",
+				"summary": "Marca um dos primeiros passos como feito",
+				"tags": [
+					"identity"
+				],
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"first_check",
+								"deadline_rules",
+								"alerts",
+								"guide_hidden"
+							]
+						},
+						"in": "path",
+						"name": "step",
 						"required": true
 					}
 				],

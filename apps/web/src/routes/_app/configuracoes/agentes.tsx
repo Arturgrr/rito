@@ -5,6 +5,7 @@ import { EmptyState } from "@rito/ui/components/states";
 import { toast } from "@rito/ui/components/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { AgentExamples } from "@/components/agent-examples.tsx";
 import { AgentLimits } from "@/components/agent-limits.tsx";
 import { QueryView } from "@/components/query-view.tsx";
 import { api, unwrap } from "@/lib/api.ts";
@@ -88,6 +89,14 @@ function Agents() {
 				</QueryView>
 			</Card>
 			<ConnectInstructions />
+			<Card>
+				<CardHeader>
+					<CardTitle description="Copie, troque os nomes e cole na conversa.">
+						O que perguntar
+					</CardTitle>
+				</CardHeader>
+				<AgentExamples />
+			</Card>
 			<Card>
 				<CardHeader>
 					<CardTitle description="Vale para qualquer agente, mesmo que ele peça ou diga que fez.">

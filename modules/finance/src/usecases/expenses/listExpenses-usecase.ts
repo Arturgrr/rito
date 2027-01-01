@@ -1,9 +1,9 @@
-import { assertNotAgent, type RequestContext } from "@rito/module-kit";
+import type { RequestContext } from "@rito/module-kit";
 import {
 	type ExpenseFilter,
 	ExpenseRepository,
 } from "../../repositories/expense-repository.ts";
-import { assertFinanceAccess } from "../finance-access.ts";
+import { assertFinanceAccess, caseVisibilityFor } from "../finance-access.ts";
 import type { FinanceUseCaseDeps } from "../finance-deps.ts";
 import { toExpenseViews } from "./expense-views.ts";
 
@@ -18,11 +18,11 @@ export class ListExpensesUseCase {
 		ctx: RequestContext,
 		input: ExpenseFilter & { page: number; pageSize: number },
 	) {
-		assertNotAgent(ctx, "expense.list");
 		assertFinanceAccess(ctx);
 		const { page, pageSize, ...filter } = input;
+		const visibility = await caseVisibilityFor(this.#deps, ctx);
 		const { rows, total } = await this.#deps.db.run(ctx, ({ tx }) =>
-			new ExpenseRepository(tx).list(filter, { page, pageSize }),
+			new ExpenseRepository(tx).list(filter, visibility, { page, pageSize }),
 		);
 		return {
 			items: await toExpenseViews(this.#deps, ctx, rows),

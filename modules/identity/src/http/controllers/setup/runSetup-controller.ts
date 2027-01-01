@@ -18,7 +18,7 @@ export function runSetupController(
 					operationId: "runSetup",
 					summary: "Cria o primeiro usuário e o escritório",
 					body: z.object({
-						setupToken: z.string().min(1).max(200),
+						setupToken: z.string().max(200).optional(),
 						officeName: z.string().trim().min(2).max(200),
 						name: z.string().trim().min(2).max(200),
 						email: z.email().max(200),

@@ -6,6 +6,7 @@ import { createAgentConnectionUseCases } from "./agent-connections/index.ts";
 import { createAuditUseCases } from "./audit/index.ts";
 import { createMemberUseCases } from "./members/index.ts";
 import { createOabRegistrationUseCases } from "./oab-registrations/index.ts";
+import { createOnboardingUseCases } from "./onboarding/index.ts";
 import { createSetupUseCases } from "./setup/index.ts";
 
 export function createUseCases(input: {
@@ -22,6 +23,7 @@ export function createUseCases(input: {
 		audit: createAuditUseCases({ db }),
 		members: createMemberUseCases({ db }),
 		oabRegistrations: createOabRegistrationUseCases({ db }),
+		onboarding: createOnboardingUseCases({ db }),
 		setup: createSetupUseCases(input),
 	};
 }

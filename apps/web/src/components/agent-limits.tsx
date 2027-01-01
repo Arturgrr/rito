@@ -5,7 +5,7 @@ const NEVER = [
 	"Confirmar, cumprir, alterar ou dispensar prazo",
 	"Protocolar ou dar ciência no tribunal",
 	"Aprovar, alterar ou apagar documento",
-	"Mexer no financeiro",
+	"Lançar, alterar ou cobrar valores no financeiro",
 	"Enviar mensagem ou e-mail",
 	"Criar, alterar ou apagar cliente, caso ou compromisso",
 ];

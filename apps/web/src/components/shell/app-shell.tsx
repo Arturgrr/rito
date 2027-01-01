@@ -7,7 +7,7 @@ import { Logo } from "@/components/logo.tsx";
 import { useKeepFocus } from "@/lib/use-keep-focus.ts";
 import { useSessionWatch } from "@/lib/use-session-watch.ts";
 import { NavLink } from "./nav-link.tsx";
-import { DAILY, OFFICE, SETTINGS } from "./navigation.ts";
+import { DAILY, GUIDE, OFFICE, SETTINGS } from "./navigation.ts";
 import { NotificationBell } from "./notification-bell.tsx";
 import { UserMenu } from "./user-menu.tsx";
 
@@ -70,7 +70,8 @@ function Sidebar() {
 				{OFFICE.map((item) => (
 					<NavLink key={item.to} item={item} />
 				))}
-				<NavLink item={SETTINGS} className="mt-auto" />
+				<NavLink item={GUIDE} className="mt-auto" />
+				<NavLink item={SETTINGS} />
 			</nav>
 			<div className="border-t p-3">
 				<UserMenu />
@@ -84,7 +85,7 @@ const barItemClass =
 
 function BottomBar() {
 	const [open, setOpen] = useState(false);
-	const others = [...OFFICE, SETTINGS];
+	const others = [...OFFICE, GUIDE, SETTINGS];
 	const inOthers = useRouterState({
 		select: ({ location }) =>
 			others.some(({ to }) => location.pathname.startsWith(to)),

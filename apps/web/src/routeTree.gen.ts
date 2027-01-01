@@ -43,6 +43,7 @@ import { Route as AppPrazosIndexRouteImport } from './routes/_app/prazos/index'
 import { Route as AppPrazosCalendariosRouteImport } from './routes/_app/prazos/calendarios'
 import { Route as AppPrazosNovoRouteImport } from './routes/_app/prazos/novo'
 import { Route as AppPrazosTarefasRouteImport } from './routes/_app/prazos/tarefas'
+import { Route as AppPrimeirosPassosIndexRouteImport } from './routes/_app/primeiros-passos/index'
 import { Route as AppPublicacoesIndexRouteImport } from './routes/_app/publicacoes/index'
 import { Route as AppPublicacoesConsultasRouteImport } from './routes/_app/publicacoes/consultas'
 import { Route as AppPublicacoesNovaRouteImport } from './routes/_app/publicacoes/nova'
@@ -228,6 +229,11 @@ const AppPrazosTarefasRoute = AppPrazosTarefasRouteImport.update({
   path: '/prazos/tarefas',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppPrimeirosPassosIndexRoute = AppPrimeirosPassosIndexRouteImport.update({
+  id: '/primeiros-passos/',
+  path: '/primeiros-passos/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppPublicacoesIndexRoute = AppPublicacoesIndexRouteImport.update({
   id: '/publicacoes/',
   path: '/publicacoes/',
@@ -334,6 +340,7 @@ export interface FileRoutesByFullPath {
   '/financeiro/': typeof AppFinanceiroIndexRoute
   '/hoje/': typeof AppHojeIndexRoute
   '/prazos/': typeof AppPrazosIndexRoute
+  '/primeiros-passos/': typeof AppPrimeirosPassosIndexRoute
   '/publicacoes/': typeof AppPublicacoesIndexRoute
   '/casos/$id/editar': typeof AppCasosIdEditarRoute
   '/clientes/$id/editar': typeof AppClientesIdEditarRoute
@@ -379,6 +386,7 @@ export interface FileRoutesByTo {
   '/financeiro': typeof AppFinanceiroIndexRoute
   '/hoje': typeof AppHojeIndexRoute
   '/prazos': typeof AppPrazosIndexRoute
+  '/primeiros-passos': typeof AppPrimeirosPassosIndexRoute
   '/publicacoes': typeof AppPublicacoesIndexRoute
   '/casos/$id/editar': typeof AppCasosIdEditarRoute
   '/clientes/$id/editar': typeof AppClientesIdEditarRoute
@@ -429,6 +437,7 @@ export interface FileRoutesById {
   '/_app/financeiro/': typeof AppFinanceiroIndexRoute
   '/_app/hoje/': typeof AppHojeIndexRoute
   '/_app/prazos/': typeof AppPrazosIndexRoute
+  '/_app/primeiros-passos/': typeof AppPrimeirosPassosIndexRoute
   '/_app/publicacoes/': typeof AppPublicacoesIndexRoute
   '/_app/casos/$id/editar': typeof AppCasosIdEditarRoute
   '/_app/clientes/$id/editar': typeof AppClientesIdEditarRoute
@@ -478,6 +487,7 @@ export interface FileRouteTypes {
     | '/financeiro/'
     | '/hoje/'
     | '/prazos/'
+    | '/primeiros-passos/'
     | '/publicacoes/'
     | '/casos/$id/editar'
     | '/clientes/$id/editar'
@@ -523,6 +533,7 @@ export interface FileRouteTypes {
     | '/financeiro'
     | '/hoje'
     | '/prazos'
+    | '/primeiros-passos'
     | '/publicacoes'
     | '/casos/$id/editar'
     | '/clientes/$id/editar'
@@ -572,6 +583,7 @@ export interface FileRouteTypes {
     | '/_app/financeiro/'
     | '/_app/hoje/'
     | '/_app/prazos/'
+    | '/_app/primeiros-passos/'
     | '/_app/publicacoes/'
     | '/_app/casos/$id/editar'
     | '/_app/clientes/$id/editar'
@@ -831,6 +843,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPrazosTarefasRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/primeiros-passos/': {
+      id: '/_app/primeiros-passos/'
+      path: '/primeiros-passos'
+      fullPath: '/primeiros-passos/'
+      preLoaderRoute: typeof AppPrimeirosPassosIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/publicacoes/': {
       id: '/_app/publicacoes/'
       path: '/publicacoes'
@@ -1011,6 +1030,7 @@ interface AppRouteRouteChildren {
   AppDocumentosIndexRoute: typeof AppDocumentosIndexRoute
   AppHojeIndexRoute: typeof AppHojeIndexRoute
   AppPrazosIndexRoute: typeof AppPrazosIndexRoute
+  AppPrimeirosPassosIndexRoute: typeof AppPrimeirosPassosIndexRoute
   AppPublicacoesIndexRoute: typeof AppPublicacoesIndexRoute
   AppCasosIdEditarRoute: typeof AppCasosIdEditarRoute
   AppClientesIdEditarRoute: typeof AppClientesIdEditarRoute
@@ -1039,6 +1059,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppDocumentosIndexRoute: AppDocumentosIndexRoute,
   AppHojeIndexRoute: AppHojeIndexRoute,
   AppPrazosIndexRoute: AppPrazosIndexRoute,
+  AppPrimeirosPassosIndexRoute: AppPrimeirosPassosIndexRoute,
   AppPublicacoesIndexRoute: AppPublicacoesIndexRoute,
   AppCasosIdEditarRoute: AppCasosIdEditarRoute,
   AppClientesIdEditarRoute: AppClientesIdEditarRoute,

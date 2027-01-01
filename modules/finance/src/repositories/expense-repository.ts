@@ -53,6 +53,7 @@ export class ExpenseRepository {
 	/** Inclui as canceladas. */
 	async list(
 		filter: ExpenseFilter,
+		visibility: CaseVisibility,
 		page: { page: number; pageSize: number },
 	): Promise<{ rows: ExpenseRecord[]; total: number }> {
 		const where = and(
@@ -63,6 +64,7 @@ export class ExpenseRepository {
 			filter.reimbursable === undefined
 				? undefined
 				: eq(expenses.reimbursable, filter.reimbursable),
+			visibleCase(expenses.caseId, visibility),
 		);
 		const [counted] = await this.#tx
 			.select({ total: count() })

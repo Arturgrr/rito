@@ -1,6 +1,7 @@
 import { notFound, type RequestContext } from "@rito/module-kit";
 import type { ExpenseRecord } from "../../repositories/expense-repository.ts";
 import { withNames } from "../client-and-case.ts";
+import { textFor } from "../finance-access.ts";
 import type { FinanceUseCaseDeps } from "../finance-deps.ts";
 
 export async function toExpenseViews(
@@ -10,7 +11,7 @@ export async function toExpenseViews(
 ) {
 	return (await withNames(deps, ctx, rows)).map((row) => ({
 		id: row.id,
-		description: row.description,
+		description: textFor(ctx, row.description),
 		amountCents: row.amountCents,
 		spentOn: row.spentOn,
 		clientId: row.clientId,

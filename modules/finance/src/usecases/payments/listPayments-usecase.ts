@@ -1,10 +1,14 @@
-import { assertNotAgent, type RequestContext } from "@rito/module-kit";
+import type { RequestContext } from "@rito/module-kit";
 import {
 	type PaymentFilter,
 	PaymentRepository,
 } from "../../repositories/payment-repository.ts";
 import { withNames } from "../client-and-case.ts";
-import { assertFinanceAccess } from "../finance-access.ts";
+import {
+	assertFinanceAccess,
+	caseVisibilityFor,
+	textFor,
+} from "../finance-access.ts";
 import type { FinanceUseCaseDeps } from "../finance-deps.ts";
 import { describeInstallment } from "../installments/installment-views.ts";
 import { toPaymentView } from "./payment-views.ts";
@@ -20,11 +24,11 @@ export class ListPaymentsUseCase {
 		ctx: RequestContext,
 		input: PaymentFilter & { page: number; pageSize: number },
 	) {
-		assertNotAgent(ctx, "payment.list");
 		assertFinanceAccess(ctx);
 		const { page, pageSize, ...filter } = input;
+		const visibility = await caseVisibilityFor(this.#deps, ctx);
 		const { rows, total } = await this.#deps.db.run(ctx, ({ tx }) =>
-			new PaymentRepository(tx).list(filter, { page, pageSize }),
+			new PaymentRepository(tx).list(filter, visibility, { page, pageSize }),
 		);
 		const items = await withNames(
 			this.#deps,
@@ -35,7 +39,10 @@ export class ListPaymentsUseCase {
 				agreementId: installment.agreementId,
 				clientId: agreement.clientId,
 				caseId: agreement.caseId,
-				description: describeInstallment({ installment, agreement }),
+				description: textFor(
+					ctx,
+					describeInstallment({ installment, agreement }),
+				),
 			})),
 		);
 		return { items, total, page, pageSize };

@@ -1,8 +1,9 @@
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
+import { getIP } from "@better-auth/core/utils/ip";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
-import { betterAuth } from "better-auth";
+import { type BetterAuthOptions, betterAuth } from "better-auth";
 import {
 	APIError,
 	createAuthMiddleware,
@@ -23,6 +24,12 @@ export interface AuthOptions {
 	database: NodePgDatabase;
 	/** Tabelas do schema `identity`. */
 	schema: Record<string, unknown>;
+	/** Limite de senhas erradas por endereço de internet. */
+	passwordLimit: {
+		/** Conta a tentativa. `false`: endereço bloqueado. */
+		allow(address: string): Promise<boolean>;
+		clear(address: string): Promise<void>;
+	};
 	sendPasswordReset(input: {
 		email: string;
 		name: string;
@@ -52,6 +59,24 @@ const NEEDS_VERIFIED_SESSION = new Set([
 	"/oauth2/consent",
 	"/oauth2/continue",
 ]);
+
+/** Rotas que conferem uma senha. Todas contam, senão uma serviria para adivinhar a senha da outra. */
+const CHECKS_PASSWORD = new Set([
+	"/sign-in/email",
+	"/change-password",
+	"/two-factor/enable",
+	"/two-factor/generate-backup-codes",
+]);
+
+/** O servidor já trocou o cabeçalho pelo IP conferido. Rede IPv6 inteira conta como um endereço só. */
+function addressOf(ctx: {
+	headers?: Headers | undefined;
+	context: { options: BetterAuthOptions };
+}): string {
+	return (
+		(ctx.headers && getIP(ctx.headers, ctx.context.options)) ?? "desconhecido"
+	);
+}
 
 export function mcpResource(publicUrl: string): string {
 	return `${publicUrl}/mcp`;
@@ -115,6 +140,16 @@ export function createAuth(options: AuthOptions) {
 		},
 		hooks: {
 			before: createAuthMiddleware(async (ctx) => {
+				if (CHECKS_PASSWORD.has(ctx.path)) {
+					const allowed = await options.passwordLimit.allow(addressOf(ctx));
+					if (!allowed) {
+						throw new APIError("TOO_MANY_REQUESTS", {
+							code: "TOO_MANY_WRONG_PASSWORDS",
+							message:
+								"Muitas senhas erradas. Espere 15 minutos e tente de novo.",
+						});
+					}
+				}
 				if (!NEEDS_VERIFIED_SESSION.has(ctx.path)) return;
 				const found = await getSessionFromCtx(ctx);
 				if (!found) return;
@@ -133,7 +168,12 @@ export function createAuth(options: AuthOptions) {
 				}
 			}),
 			after: createAuthMiddleware(async (ctx) => {
-				if (ctx.context.returned instanceof APIError) return;
+				const { returned } = ctx.context;
+				if (returned instanceof APIError) return;
+				// Só senha certa zera a conta. Pedido malfeito também conta, ou serviria para recomeçar.
+				if (CHECKS_PASSWORD.has(ctx.path)) {
+					await options.passwordLimit.clear(addressOf(ctx));
+				}
 				const current: Record<string, unknown> | undefined =
 					ctx.context.session?.session;
 				const created = ctx.context.newSession;
@@ -169,7 +209,9 @@ export function createAuth(options: AuthOptions) {
 			window: 60,
 			max: 100,
 			customRules: {
-				"/sign-in/email": { window: 60, max: 5 },
+				// Quem barra senha errada é `passwordLimit`; aqui é só contra enxurrada.
+				"/sign-in/email": { window: 60, max: 20 },
+				"/change-password": { window: 60, max: 20 },
 				"/two-factor/*": { window: 60, max: 5 },
 				"/request-password-reset": { window: 300, max: 3 },
 			},
@@ -180,7 +222,10 @@ export function createAuth(options: AuthOptions) {
 			database: { generateId: "uuid" },
 		},
 		plugins: [
-			twoFactor({ issuer: "Rito" }),
+			twoFactor({
+				issuer: "Rito",
+				accountLockout: { maxFailedAttempts: 5, durationSeconds: 15 * 60 },
+			}),
 			organization({ allowUserToCreateOrganization: false }),
 			jwt({ disableSettingJwtHeader: true }),
 			mcp({

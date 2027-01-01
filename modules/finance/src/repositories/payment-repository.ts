@@ -73,6 +73,7 @@ export class PaymentRepository {
 	/** Inclui os estornados. */
 	async list(
 		filter: PaymentFilter,
+		visibility: CaseVisibility,
 		page: { page: number; pageSize: number },
 	): Promise<{
 		rows: (InstallmentWithAgreement & { payment: PaymentRecord })[];
@@ -82,6 +83,7 @@ export class PaymentRepository {
 			filter.from ? gte(payments.receivedOn, filter.from) : undefined,
 			filter.to ? lte(payments.receivedOn, filter.to) : undefined,
 			filter.clientId ? eq(agreements.clientId, filter.clientId) : undefined,
+			visibleCase(agreements.caseId, visibility),
 		);
 		const [counted] = await this.#tx
 			.select({ total: count() })

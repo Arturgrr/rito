@@ -120,16 +120,16 @@ test("agente e rotina automática não escrevem nada no financeiro", async () =>
 	for (const read of [
 		office.useCases.extendMonthlyAgreements.execute(agent),
 		office.useCases.getFeeAgreement.execute(agent, id),
-		office.useCases.listFeeAgreements.execute(agent, page),
 		office.useCases.listInstallments.execute(agent, page),
-		office.useCases.listPayments.execute(agent, page),
-		office.useCases.listExpenses.execute(agent, page),
 	]) {
 		await expect(read).rejects.toMatchObject({ code: "human_required" });
 	}
 	expect(office.agentTools.map(({ name, effect }) => [name, effect])).toEqual([
 		["get_finance_summary", "read"],
 		["list_receivables", "read"],
+		["list_payments", "read"],
+		["list_expenses", "read"],
+		["list_fee_agreements", "read"],
 	]);
 });
 

@@ -15,6 +15,7 @@ Na dúvida entre conveniência e segurança do prazo, vence o prazo.
 | `packages/contracts`                              | Interfaces, DTOs e eventos entre módulos. A única coisa que um módulo sabe do outro |
 | `packages/module-kit`                             | Contexto, erros, eventos, rotas, disjuntor, datas civis, ajuda de teste             |
 | `packages/db`                                     | Transação por escritório (RLS), caixa de saída, migração, banco de teste            |
+| `deploy`                                          | `docker-compose.prod.yml`, o que o Coolify sobe a cada push na `main`               |
 | `packages/{auth,env,mailer,ui,api-client,config}` | Better Auth, `.env` com Zod, Resend, shadcn, cliente gerado, tsconfig               |
 
 ## Regras dos módulos

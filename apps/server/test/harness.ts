@@ -15,6 +15,7 @@ export const PASSWORD = "uma senha bem comprida";
 /** Servidor inteiro sobre um banco descartável. */
 export async function startServer(
 	extra: (input: { jobs: JobRuntime }) => MountedModule[] = () => [],
+	{ setupToken }: { setupToken?: string } = {},
 ) {
 	const database = await createTestDatabase(moduleMigrations());
 	const env = loadEnv({
@@ -22,7 +23,7 @@ export async function startServer(
 		PUBLIC_URL,
 		DATABASE_URL: database.appUrl,
 		BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-test",
-		SETUP_TOKEN,
+		SETUP_TOKEN: setupToken,
 	});
 	const logger = pino({ level: "silent" });
 	const jobs = new JobRuntime({
@@ -105,7 +106,6 @@ export class Browser {
 export async function setupOwner(app: FastifyInstance) {
 	const browser = new Browser(app);
 	await browser.request("POST", "/api/v1/identity/setup", {
-		setupToken: SETUP_TOKEN,
 		officeName: "Advocacia Teste",
 		name: "Maria Teste",
 		email: "maria@example.com",

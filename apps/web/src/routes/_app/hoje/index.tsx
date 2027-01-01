@@ -34,6 +34,7 @@ import {
 	REFRESH_MS,
 	tasksQuery,
 } from "../prazos/-queries.ts";
+import { GuideCard } from "../primeiros-passos/-components/guide-card.tsx";
 import { HandleOlder } from "../publicacoes/-components/handle-older.tsx";
 import { NoticeRow } from "../publicacoes/-components/notice-row.tsx";
 import { SyncStatus } from "../publicacoes/-components/sync-status.tsx";
@@ -183,6 +184,7 @@ function Today() {
 						)
 					}
 				</Block>
+				<GuideCard />
 			</div>
 		</div>
 	);

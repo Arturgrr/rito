@@ -17,7 +17,7 @@ import { createPublicApi, createUseCases } from "./usecases/index.ts";
 
 export const identityEnv = z.object({
 	BETTER_AUTH_SECRET: z.string().min(32, "use pelo menos 32 caracteres"),
-	/** Necessário só para a configuração inicial. */
+	/** Se preenchido, o primeiro cadastro também pede este código. Sem ele, quem chegar primeiro cria a conta. */
 	SETUP_TOKEN: z.string().min(16).optional(),
 });
 
@@ -29,6 +29,7 @@ export const identityDatabase: ModuleDatabase = {
 		"account",
 		"verification",
 		"two_factor",
+		"password_attempts",
 		"organization",
 		"member",
 		"invitation",
@@ -79,6 +80,12 @@ export function createIdentity(input: {
 			useCases.access.revokeAccess.execute(userId, { sessions }),
 		onAgentConsented: ({ userId }) =>
 			useCases.access.dropStaleAgentTokens.execute(userId),
+		passwordLimit: {
+			allow: (address) =>
+				useCases.access.limitPasswordAttempts.execute(address),
+			clear: (address) =>
+				useCases.access.clearPasswordAttempts.execute(address),
+		},
 		sendPasswordReset: ({ email, name, url }) =>
 			input.mailer.send({
 				to: email,

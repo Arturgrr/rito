@@ -4,6 +4,7 @@ import { and, count, desc, eq, sql } from "drizzle-orm";
 import { agreements, installments } from "../database/schema/index.ts";
 import { sumCents } from "../database/sum-cents.ts";
 import { balance, isOpen, isOverdue } from "./installment-repository.ts";
+import { type CaseVisibility, visibleCase } from "./linked-case-repository.ts";
 
 export { feeKinds } from "../database/schema/index.ts";
 
@@ -45,6 +46,7 @@ export class AgreementRepository {
 	async list(
 		filter: AgreementFilter,
 		today: CivilDate,
+		visibility: CaseVisibility,
 		page: { page: number; pageSize: number },
 	): Promise<{
 		rows: ({ agreement: AgreementRecord } & AgreementTotals)[];
@@ -54,6 +56,7 @@ export class AgreementRepository {
 			filter.clientId ? eq(agreements.clientId, filter.clientId) : undefined,
 			filter.caseId ? eq(agreements.caseId, filter.caseId) : undefined,
 			filter.status ? eq(agreements.status, filter.status) : undefined,
+			visibleCase(agreements.caseId, visibility),
 		);
 		const [counted] = await this.#tx
 			.select({ total: count() })
