@@ -1,0 +1,1951 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "baa15037-ce6c-4a40-8034-fa22390e5fcb",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_schema",
+      "statementTarget": [
+        "schema",
+        "documents"
+      ],
+      "writes": [
+        "s|sch|documents",
+        "n|sch|documents",
+        "e|sch|documents"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "documents",
+        "document_approvals"
+      ],
+      "writes": [
+        "s|tbl|documents.document_approvals",
+        "n|tbl|documents.document_approvals",
+        "e|tbl|documents.document_approvals",
+        "n|rel|documents.document_approvals",
+        "n|type|documents.document_approvals",
+        "n|rel|documents.document_approvals_pkey",
+        "n|rel|documents.document_approvals_document_id_uq"
+      ],
+      "reads": [
+        "n|sch|documents"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "documents",
+        "document_filings"
+      ],
+      "writes": [
+        "s|tbl|documents.document_filings",
+        "n|tbl|documents.document_filings",
+        "e|tbl|documents.document_filings",
+        "n|rel|documents.document_filings",
+        "n|type|documents.document_filings",
+        "n|rel|documents.document_filings_pkey",
+        "n|rel|documents.document_filings_document_uq"
+      ],
+      "reads": [
+        "n|sch|documents"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "documents",
+        "document_versions"
+      ],
+      "writes": [
+        "s|tbl|documents.document_versions",
+        "n|tbl|documents.document_versions",
+        "e|tbl|documents.document_versions",
+        "n|rel|documents.document_versions",
+        "n|type|documents.document_versions",
+        "n|rel|documents.document_versions_pkey",
+        "n|rel|documents.document_versions_number_uq",
+        "n|rel|documents.document_versions_document_id_uq"
+      ],
+      "reads": [
+        "n|sch|documents"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "documents",
+        "documents"
+      ],
+      "writes": [
+        "s|tbl|documents.documents",
+        "n|tbl|documents.documents",
+        "e|tbl|documents.documents",
+        "n|rel|documents.documents",
+        "n|type|documents.documents",
+        "n|rel|documents.documents_pkey",
+        "n|rel|documents.documents_tenant_id_uq"
+      ],
+      "reads": [
+        "n|sch|documents"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "documents",
+        "files"
+      ],
+      "writes": [
+        "s|tbl|documents.files",
+        "n|tbl|documents.files",
+        "e|tbl|documents.files",
+        "n|rel|documents.files",
+        "n|type|documents.files",
+        "n|rel|documents.files_pkey",
+        "n|rel|documents.files_tenant_storage_key_uq"
+      ],
+      "reads": [
+        "n|sch|documents"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "documents",
+        "inbox"
+      ],
+      "writes": [
+        "s|tbl|documents.inbox",
+        "n|tbl|documents.inbox",
+        "e|tbl|documents.inbox",
+        "n|rel|documents.inbox",
+        "n|type|documents.inbox",
+        "n|rel|documents.inbox_pkey"
+      ],
+      "reads": [
+        "n|sch|documents"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "documents",
+        "outbox"
+      ],
+      "writes": [
+        "s|tbl|documents.outbox",
+        "n|tbl|documents.outbox",
+        "e|tbl|documents.outbox",
+        "n|rel|documents.outbox",
+        "n|type|documents.outbox",
+        "n|rel|documents.outbox_pkey"
+      ],
+      "reads": [
+        "n|sch|documents"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "documents",
+        "templates"
+      ],
+      "writes": [
+        "s|tbl|documents.templates",
+        "n|tbl|documents.templates",
+        "e|tbl|documents.templates",
+        "n|rel|documents.templates",
+        "n|type|documents.templates",
+        "n|rel|documents.templates_pkey"
+      ],
+      "reads": [
+        "n|sch|documents"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "documents",
+        "document_approvals",
+        "document_approvals_active_uq"
+      ],
+      "writes": [
+        "s|idx|documents.document_approvals_active_uq",
+        "n|idx|documents.document_approvals_active_uq",
+        "e|idx|documents.document_approvals_active_uq",
+        "n|rel|documents.document_approvals_active_uq"
+      ],
+      "reads": [
+        "n|tbl|documents.document_approvals",
+        "n|sch|documents",
+        "n|col|documents.document_approvals.tenant_id",
+        "n|col|documents.document_approvals.document_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "documents",
+        "documents",
+        "documents_case_idx"
+      ],
+      "writes": [
+        "s|idx|documents.documents_case_idx",
+        "n|idx|documents.documents_case_idx",
+        "e|idx|documents.documents_case_idx",
+        "n|rel|documents.documents_case_idx"
+      ],
+      "reads": [
+        "n|tbl|documents.documents",
+        "n|sch|documents",
+        "n|col|documents.documents.tenant_id",
+        "n|col|documents.documents.case_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "documents",
+        "documents",
+        "documents_client_idx"
+      ],
+      "writes": [
+        "s|idx|documents.documents_client_idx",
+        "n|idx|documents.documents_client_idx",
+        "e|idx|documents.documents_client_idx",
+        "n|rel|documents.documents_client_idx"
+      ],
+      "reads": [
+        "n|tbl|documents.documents",
+        "n|sch|documents",
+        "n|col|documents.documents.tenant_id",
+        "n|col|documents.documents.client_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "documents",
+        "files",
+        "files_case_idx"
+      ],
+      "writes": [
+        "s|idx|documents.files_case_idx",
+        "n|idx|documents.files_case_idx",
+        "e|idx|documents.files_case_idx",
+        "n|rel|documents.files_case_idx"
+      ],
+      "reads": [
+        "n|tbl|documents.files",
+        "n|sch|documents",
+        "n|col|documents.files.tenant_id",
+        "n|col|documents.files.case_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "documents",
+        "files",
+        "files_client_idx"
+      ],
+      "writes": [
+        "s|idx|documents.files_client_idx",
+        "n|idx|documents.files_client_idx",
+        "e|idx|documents.files_client_idx",
+        "n|rel|documents.files_client_idx"
+      ],
+      "reads": [
+        "n|tbl|documents.files",
+        "n|sch|documents",
+        "n|col|documents.files.tenant_id",
+        "n|col|documents.files.client_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "documents",
+        "outbox",
+        "outbox_pending_idx"
+      ],
+      "writes": [
+        "s|idx|documents.outbox_pending_idx",
+        "n|idx|documents.outbox_pending_idx",
+        "e|idx|documents.outbox_pending_idx",
+        "n|rel|documents.outbox_pending_idx"
+      ],
+      "reads": [
+        "n|tbl|documents.outbox",
+        "n|sch|documents",
+        "n|col|documents.outbox.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "documents",
+        "templates",
+        "templates_tenant_name_uq"
+      ],
+      "writes": [
+        "s|idx|documents.templates_tenant_name_uq",
+        "n|idx|documents.templates_tenant_name_uq",
+        "e|idx|documents.templates_tenant_name_uq",
+        "n|rel|documents.templates_tenant_name_uq"
+      ],
+      "reads": [
+        "n|tbl|documents.templates",
+        "n|sch|documents",
+        "n|col|documents.templates.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "documents",
+        "document_approvals"
+      ],
+      "writes": [
+        "s|fk|documents.document_approvals.document_approvals_version_fk",
+        "n|fk|documents.document_approvals.document_approvals_version_fk",
+        "e|fk|documents.document_approvals.document_approvals_version_fk",
+        "n|con|documents.document_approvals.document_approvals_version_fk"
+      ],
+      "reads": [
+        "n|tbl|documents.document_approvals",
+        "n|sch|documents",
+        "n|tbl|documents.document_versions",
+        "n|sch|documents",
+        "n|col|documents.document_approvals.tenant_id",
+        "n|col|documents.document_approvals.document_id",
+        "n|col|documents.document_approvals.version_id",
+        "n|col|documents.document_versions.tenant_id",
+        "n|col|documents.document_versions.document_id",
+        "n|col|documents.document_versions.id",
+        "e|uniqueness|documents.document_versions.document_id.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "documents",
+        "document_filings"
+      ],
+      "writes": [
+        "s|fk|documents.document_filings.document_filings_approval_fk",
+        "n|fk|documents.document_filings.document_filings_approval_fk",
+        "e|fk|documents.document_filings.document_filings_approval_fk",
+        "n|con|documents.document_filings.document_filings_approval_fk"
+      ],
+      "reads": [
+        "n|tbl|documents.document_filings",
+        "n|sch|documents",
+        "n|tbl|documents.document_approvals",
+        "n|sch|documents",
+        "n|col|documents.document_filings.tenant_id",
+        "n|col|documents.document_filings.document_id",
+        "n|col|documents.document_filings.approval_id",
+        "n|col|documents.document_approvals.tenant_id",
+        "n|col|documents.document_approvals.document_id",
+        "n|col|documents.document_approvals.id",
+        "e|uniqueness|documents.document_approvals.document_id.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "documents",
+        "document_versions"
+      ],
+      "writes": [
+        "s|fk|documents.document_versions.document_versions_document_fk",
+        "n|fk|documents.document_versions.document_versions_document_fk",
+        "e|fk|documents.document_versions.document_versions_document_fk",
+        "n|con|documents.document_versions.document_versions_document_fk"
+      ],
+      "reads": [
+        "n|tbl|documents.document_versions",
+        "n|sch|documents",
+        "n|tbl|documents.documents",
+        "n|sch|documents",
+        "n|col|documents.document_versions.tenant_id",
+        "n|col|documents.document_versions.document_id",
+        "n|col|documents.documents.tenant_id",
+        "n|col|documents.documents.id",
+        "e|uniqueness|documents.documents.id.tenant_id"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "name": "documents",
+      "entityType": "schemas"
+    },
+    {
+      "schema": "documents",
+      "name": "document_approvals",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "documents",
+      "name": "document_filings",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "documents",
+      "name": "document_versions",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "documents",
+      "name": "documents",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "documents",
+      "name": "files",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "documents",
+      "name": "inbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "documents",
+      "name": "outbox",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "documents",
+      "name": "templates",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "document_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "version_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "field_values",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "approved_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "revoked_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "revoked_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "document_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "approval_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "filed_on",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "protocol_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "recorded_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "document_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "number",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "content",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "hidden",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "note",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "author_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "author_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "agent_client_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "agent_title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "client_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "proceeding_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "oab_registration_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "template_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "created_by_kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "created_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "revision",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "1",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "deleted_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "case_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "client_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "media_type",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "size_bytes",
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "sha256",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "storage_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "uploaded_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "stored_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "deleted_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "deleted_by_user_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "purged_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "inbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "inbox",
+      "name": "event_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "inbox",
+      "name": "handler",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "inbox",
+      "name": "processed_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "outbox",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "outbox",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "outbox",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "outbox",
+      "name": "payload",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "outbox",
+      "name": "actor",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "outbox",
+      "name": "occurred_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "outbox",
+      "name": "dispatched_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "uuidv7()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "tenant_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "content",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "revision",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "1",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "archived_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "document_approvals_active_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "document_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "\"revoked_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "documents_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "documents_client_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "client_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "files_case_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "case_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "files_client_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "client_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "documents",
+      "table": "outbox",
+      "name": "outbox_pending_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"dispatched_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "templates_tenant_name_uq",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "tenant_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "lower(\"name\")",
+          "isExpression": true,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "\"archived_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "document_approvals_version_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "document_id",
+        "version_id"
+      ],
+      "schemaTo": "documents",
+      "tableTo": "document_versions",
+      "columnsTo": [
+        "tenant_id",
+        "document_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "document_filings_approval_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "document_id",
+        "approval_id"
+      ],
+      "schemaTo": "documents",
+      "tableTo": "document_approvals",
+      "columnsTo": [
+        "tenant_id",
+        "document_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "document_versions_document_fk",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "document_id"
+      ],
+      "schemaTo": "documents",
+      "tableTo": "documents",
+      "columnsTo": [
+        "tenant_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "documents",
+      "table": "inbox",
+      "name": "inbox_pkey",
+      "columns": [
+        "event_id",
+        "handler"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "document_approvals_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "document_filings_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "document_versions_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "documents_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "files_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "documents",
+      "table": "outbox",
+      "name": "outbox_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "documents",
+      "table": "templates",
+      "name": "templates_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "documents",
+      "table": "document_approvals",
+      "name": "document_approvals_document_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "document_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "documents",
+      "table": "document_filings",
+      "name": "document_filings_document_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "document_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "document_versions_number_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "document_id",
+        "number"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "document_versions_document_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "document_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "documents",
+      "table": "documents",
+      "name": "documents_tenant_id_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "files_tenant_storage_key_uq",
+      "nameExplicit": true,
+      "columns": [
+        "tenant_id",
+        "storage_key"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "documents",
+      "table": "document_versions",
+      "name": "document_versions_number_ck",
+      "value": "\"number\" > 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "documents",
+      "table": "files",
+      "name": "files_link_ck",
+      "value": "\"case_id\" is not null or \"client_id\" is not null",
+      "entityType": "checks"
+    }
+  ]
+}

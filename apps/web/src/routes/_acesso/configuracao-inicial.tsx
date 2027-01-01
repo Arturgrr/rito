@@ -1,0 +1,141 @@
+import { Notice } from "@rito/ui/components/notice";
+import { toast } from "@rito/ui/components/toast";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { z } from "zod";
+import { revalidateLogic, useAppForm } from "@/components/form.tsx";
+import { api, errorMessage, unwrap } from "@/lib/api.ts";
+import { authCall, authClient } from "@/lib/auth.ts";
+import { newPassword } from "@/lib/credentials.ts";
+import { AccessHeader } from "./-components/access-header.tsx";
+
+export const Route = createFileRoute("/_acesso/configuracao-inicial")({
+	head: () => ({ meta: [{ title: "Configuração inicial · Rito" }] }),
+	async beforeLoad() {
+		const { needed } = await unwrap(api.GET("/identity/setup"));
+		if (!needed) throw redirect({ to: "/entrar" });
+	},
+	component: Setup,
+});
+
+const schema = z
+	.object({
+		setupToken: z.string().trim().min(1, "Digite o código de instalação."),
+		officeName: z.string().trim().min(2, "Digite o nome do escritório."),
+		name: z.string().trim().min(2, "Digite seu nome."),
+		email: z.email("Digite um e-mail completo."),
+		password: newPassword,
+		confirmation: z.string(),
+	})
+	.refine((value) => value.password === value.confirmation, {
+		path: ["confirmation"],
+		message: "As duas senhas estão diferentes.",
+	});
+
+function Setup() {
+	const navigate = useNavigate();
+	const queryClient = useQueryClient();
+	const setup = useMutation({
+		meta: { inlineError: true },
+		async mutationFn({
+			confirmation: _confirmation,
+			...body
+		}: z.output<typeof schema>) {
+			await unwrap(api.POST("/identity/setup", { body }));
+			return body;
+		},
+		async onSuccess({ email, password }) {
+			queryClient.clear();
+			// A conta já existe. Se o login automático falhar, é só entrar pela tela normal.
+			const signedIn = await authCall(
+				authClient.signIn.email({ email, password }),
+			).then(
+				() => true,
+				() => false,
+			);
+			if (signedIn) {
+				await navigate({ to: "/verificacao-em-duas-etapas", replace: true });
+			} else {
+				toast.success("Escritório criado. Agora entre com sua senha.");
+				await navigate({ to: "/entrar", replace: true });
+			}
+		},
+	});
+	const form = useAppForm({
+		defaultValues: {
+			setupToken: "",
+			officeName: "",
+			name: "",
+			email: "",
+			password: "",
+			confirmation: "",
+		},
+		validationLogic: revalidateLogic(),
+		validators: { onDynamic: schema },
+		onSubmit: ({ value }) => setup.mutateAsync(schema.parse(value)),
+	});
+
+	return (
+		<>
+			<AccessHeader title="Configurar o Rito">
+				Esta tela aparece uma vez só. Ela cria o escritório e a sua conta.
+			</AccessHeader>
+			<form.AppForm>
+				<form.Form>
+					{setup.isError && (
+						<Notice tone="danger">{errorMessage(setup.error)}</Notice>
+					)}
+					<form.AppField name="setupToken">
+						{(field) => (
+							<field.PasswordField
+								label="Código de instalação"
+								hint="Quem instalou o Rito tem este código."
+								autoComplete="off"
+							/>
+						)}
+					</form.AppField>
+					<form.AppField name="officeName">
+						{(field) => (
+							<field.TextField
+								label="Nome do escritório"
+								autoComplete="organization"
+							/>
+						)}
+					</form.AppField>
+					<form.AppField name="name">
+						{(field) => (
+							<field.TextField label="Seu nome" autoComplete="name" />
+						)}
+					</form.AppField>
+					<form.AppField name="email">
+						{(field) => (
+							<field.TextField
+								label="Seu e-mail"
+								type="email"
+								autoComplete="username"
+							/>
+						)}
+					</form.AppField>
+					<form.AppField name="password">
+						{(field) => (
+							<field.PasswordField
+								label="Crie uma senha"
+								hint="Pelo menos 12 caracteres. Uma frase curta funciona bem."
+								autoComplete="new-password"
+							/>
+						)}
+					</form.AppField>
+					<form.AppField name="confirmation">
+						{(field) => (
+							<field.PasswordField
+								label="Repita a senha"
+								autoComplete="new-password"
+							/>
+						)}
+					</form.AppField>
+					<form.SubmitButton>Criar o escritório</form.SubmitButton>
+				</form.Form>
+			</form.AppForm>
+		</>
+	);
+}

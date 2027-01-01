@@ -1,303 +1,107 @@
-# Instalar o Rito no escritório
+# Instalar o Rito
 
-Este guia põe o Rito no ar num servidor seu, com endereço próprio e HTTPS, para a equipe usar de qualquer lugar.
-Para só testar no computador, siga o "Rodar no seu computador" do [README](README.md): é mais rápido.
+Este guia usa o [Coolify](https://coolify.io). Em outro servidor com Docker, o `compose.yaml` é o mesmo.
 
-Leva uns 30 minutos para quem já mexeu num servidor Linux. Os exemplos usam Ubuntu 24.04 e o endereço
-`painel.seuescritorio.com.br`: troque pelo seu.
+São dois recursos: um **PostgreSQL** (com backup próprio) e o **Rito** (tela, servidor e migração).
+Separe cerca de 1,5 GB de memória para rodar e mais uns 2 GB livres enquanto as imagens são construídas.
 
-## O que você precisa
+## 1. Domínio
 
-- **Um servidor Linux** (VPS de qualquer provedor, ou o computador do escritório com a [Opção B](#opção-b-no-computador-do-escritório-com-cloudflare-tunnel)). Sem IA local, 2 GB de memória bastam. Com a IA rodando no próprio
-  servidor (Ollama), comece com 8 GB.
-- **Um domínio** com um endereço apontando para o IP do servidor (registro `A` de `painel.seuescritorio.com.br`).
-- **Node.js 24+** e **PostgreSQL 15+**. O banco pode ser no próprio servidor ou gerenciado (Supabase, Neon, RDS).
+Crie um registro `A`, por exemplo `rito.seudominio.com.br`, apontando para o servidor.
+Se a Cloudflare ficar na frente com proxy ligado, faça os dois ajustes, senão todos os acessos parecem vir do mesmo lugar e
+um ataque de senha pode bloquear o seu login:
 
-## 1. Prepare o servidor
+- preencha `TRUSTED_PROXIES` com as [redes dela](https://www.cloudflare.com/ips/);
+- em **Server → Proxy**, acrescente ao Traefik
+  `--entrypoints.https.forwardedHeaders.trustedIPs=` com as mesmas redes, separadas por vírgula.
 
-```sh
-# Node.js 24
-curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
-sudo apt install -y nodejs git postgresql caddy
+## 2. Banco de dados
 
-# usuário só para o Rito
-sudo useradd --system --create-home --home-dir /opt/rito --shell /usr/sbin/nologin rito
-```
+1. No projeto do Coolify: **New Resource → PostgreSQL 18**. Nome do banco: `rito`.
+2. Não ligue a opção de porta pública.
+3. Inicie e copie a **URL interna**. Ela é a `DATABASE_OWNER_URL`.
+4. Em **Backups**, agende um backup diário para um S3 **fora deste servidor**.
 
-## 2. Crie o banco
+## 3. Rito
 
-O Rito separa os escritórios no próprio banco (Row Level Security). Para isso a aplicação usa um papel sem privilégios,
-o `rito_app`, que o usuário dono do banco assume a cada conexão:
+1. **New Resource → Git Repository**, escolha o repositório e o build pack **Docker Compose** (`/compose.yaml`).
+2. Ligue **Connect To Predefined Network**, para o Rito enxergar o banco.
+3. No serviço `web`, coloque o domínio com a porta: `https://rito.seudominio.com.br:3001`. A porta só diz ao Coolify
+   para onde mandar; o endereço no navegador continua sem ela. **Não dê domínio ao `rito-server`.**
+4. Preencha as variáveis abaixo e faça o deploy.
 
-```sh
-sudo -u postgres psql <<'SQL'
-CREATE USER rito WITH PASSWORD 'troque-por-uma-senha-forte' BYPASSRLS;
-CREATE DATABASE rito OWNER rito;
-CREATE ROLE rito_app NOLOGIN;
-GRANT rito_app TO rito;
-SQL
-```
+| Variável                                                 | O que é                                                                                                    | Obrigatória  |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------ |
+| `PUBLIC_URL`                                             | `https://rito.seudominio.com.br`                                                                           | sim          |
+| `DATABASE_OWNER_URL`                                     | URL interna do banco. Só a migração usa                                                                    | sim          |
+| `DATABASE_URL`                                           | A mesma URL com usuário `rito_app` e uma senha nova (`openssl rand -hex 24`). A migração cria esse usuário | sim          |
+| `BETTER_AUTH_SECRET`                                     | `openssl rand -hex 32`. Guarde: se mudar, todos entram e cadastram o 2FA de novo                           | sim          |
+| `SETUP_TOKEN`                                            | `openssl rand -hex 16`. Código do primeiro acesso                                                          | só no começo |
+| `DATAJUD_API_KEY`                                        | Chave pública do DataJud, na [página do CNJ](https://datajud-wiki.cnj.jus.br/api-publica/acesso)           | recomendada  |
+| `RESEND_API_KEY`, `MAIL_FROM`                            | Conta no [Resend](https://resend.com) com o domínio verificado                                             | recomendada  |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Aviso no celular. Gere com `npx web-push generate-vapid-keys`; o último é `mailto:seu-email`               | não          |
+| `DOCUMENTS_S3_*`                                         | Guarda os anexos em S3. Sem isso, ficam no volume `documents`                                              | não          |
+| `TRUSTED_PROXIES`                                        | Redes da Cloudflare separadas por vírgula, se ela estiver na frente                                        | não          |
 
-As tabelas e as permissões do `rito_app` são criadas sozinhas quando a API sobe. O `BYPASSRLS` do `rito` serve só
-para essas migrações: no dia a dia a API troca para o `rito_app`, que não tem esse poder. Sem ele, a API recusa as
-migrações e não sobe.
+O DJEN não precisa de chave, mas só responde a endereços do Brasil: o servidor precisa estar aqui.
 
-> **Banco gerenciado (Supabase, Neon…)?** Rode só as duas últimas linhas no editor SQL do provedor, trocando `rito` pelo
-> usuário da conexão, e use o endereço de conexão que ele fornece.
+## 4. Primeiro acesso
 
-## 3. Baixe o Rito e configure a API
+1. Abra o endereço, informe o código do `SETUP_TOKEN` e crie a conta da responsável pelo escritório.
+2. Ative a verificação em duas etapas e **guarde os códigos de reserva** fora do computador.
+3. Apague o `SETUP_TOKEN` no Coolify e faça o deploy de novo.
+4. Em **Configurações → OABs**, cadastre a OAB. Sem ela, nada é monitorado.
+5. Compare as publicações encontradas com as do [site do DJEN](https://comunica.pje.jus.br).
 
-```sh
-sudo -u rito git clone https://github.com/matheusmongarde/rito.git /opt/rito/app
-cd /opt/rito/app/api
-sudo -u rito npm ci
-sudo -u rito cp .env.example .env
-sudo -u rito chmod 600 .env     # o .env guarda a senha do banco e as chaves: só o usuário rito lê
-sudo -u rito nano .env
-```
+Antes de usar, a advogada precisa ler [docs/PRAZOS.md](./docs/PRAZOS.md) e confirmar as regras de contagem.
 
-No `.env`, preencha pelo menos:
+**Mantenha o controle de prazos atual em paralelo por pelo menos um mês** e compare os dois todo dia.
 
-```ini
-DATABASE_URL=postgres://rito:troque-por-uma-senha-forte@127.0.0.1:5432/rito
-DB_PAPEL=rito_app
-HOST=127.0.0.1
-PORT=3000
-COOKIE_SECURE=1
-TRUST_PROXY=1
-# endereço do painel com https: o webhook da Meta e o Rito Coletor usam esse endereço
-RITO_URL_PUBLICA=https://painel.seuescritorio.com.br
-# chaves geradas com: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-RITO_CHAVE_SEGREDOS=
-RITO_CHAVE_BACKUP=
-# chave pública do DataJud: https://datajud-wiki.cnj.jus.br/api-publica/acesso
-DATAJUD_API_KEY=
-```
+## 5. Conectar o ChatGPT
 
-Guarde o `RITO_CHAVE_BACKUP` também **fora do servidor** (num cofre de senhas): sem ele ninguém abre os backups.
-As outras opções (WhatsApp, IA, monitoramento) estão explicadas no próprio `.env.example`.
+No ChatGPT, crie um conector (em alguns planos é preciso ligar o modo de desenvolvedor) com o endereço
+`https://rito.seudominio.com.br/mcp` e autenticação OAuth. Ele abre o Rito para a pessoa entrar e autorizar.
+A mesma URL serve para outros agentes compatíveis com MCP. Para desligar: **Configurações → Agentes conectados**.
 
-## 4. Gere o painel
+O que o agente lê vai para a empresa que o fornece. Casos marcados como sigilosos ficam fora até alguém liberar.
+
+## Backup
+
+Há duas coisas para guardar: o **banco** e os **anexos** (o volume `documents`, ou o bucket S3).
+O backup do volume não é feito pelo backup do banco; se usar volume, inclua-o no backup do servidor.
+Guarde também uma cópia das variáveis, principalmente `BETTER_AUTH_SECRET`.
+
+Backup só conta depois de restaurado uma vez. Para testar, num banco vazio e separado:
 
 ```sh
-cd /opt/rito/app/painel
-sudo -u rito npm ci
-sudo -u rito npm run build      # gera painel/dist
+createdb rito_teste
+# Os papéis rito_* são do servidor PostgreSQL, não do banco. Num servidor novo, rode antes o serviço `migrate`
+# apontando para outro banco vazio: ele cria os papéis.
+pg_restore --exit-on-error --no-owner -d rito_teste backup.dmp
 ```
 
-## 5. Deixe a API sempre ligada
-
-Crie `/etc/systemd/system/rito.service`:
-
-```ini
-[Unit]
-Description=Rito API
-After=network.target postgresql.service
-
-[Service]
-User=rito
-WorkingDirectory=/opt/rito/app/api
-ExecStart=/usr/bin/node --env-file-if-exists=.env server.js
-Restart=always
-RestartSec=5
-Environment=NODE_ENV=production
-UMask=0077
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now rito
-journalctl -u rito -f           # deve mostrar as migrações e a API ouvindo na porta 3000
-```
-
-## 6. Ponha no ar com HTTPS
-
-O Caddy serve o painel, manda `/api` para a API e tira o certificado HTTPS sozinho. Troque o `/etc/caddy/Caddyfile` por:
-
-```caddy
-painel.seuescritorio.com.br {
-	encode zstd gzip
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		X-Frame-Options "DENY"
-		Referrer-Policy "no-referrer"
-		-Server
-	}
-
-	handle /api/* {
-		reverse_proxy 127.0.0.1:3000
-	}
-
-	handle_path /landing/* {
-		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-Du+OJKJSbdUgz5nrHeWWINvez6XKDDU/tyj/5c2uvwo='; style-src 'self'; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-			X-Content-Type-Options "nosniff"
-		}
-		root * /opt/rito/app/landing
-		file_server
-	}
-
-	handle {
-		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-			X-Content-Type-Options "nosniff"
-		}
-		root * /opt/rito/app/painel/dist
-		try_files {path} /index.html
-		file_server
-	}
-}
-```
-
-```sh
-sudo systemctl reload caddy
-```
-
-#### Com o proxy do Cloudflare (nuvem laranja) na frente da VPS
-
-Sem este ajuste, o Rito enxerga o IP do Cloudflare no lugar do IP de quem acessa: todo mundo vira "um IP só" e
-qualquer pessoa trava o login do escritório inteiro com umas 30 tentativas erradas. Testado: acontece, e o ajuste
-resolve.
-
-1. No começo do `/etc/caddy/Caddyfile`, antes de `painel.seuescritorio.com.br {`, ponha os endereços do Cloudflare
-   (lista oficial em [cloudflare.com/ips](https://www.cloudflare.com/ips/)):
-
-```caddy
-{
-	servers {
-		trusted_proxies static \
-			173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 \
-			108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 \
-			162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 \
-			2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
-	}
-}
-```
-
-2. No `/opt/rito/app/api/.env`, troque `TRUST_PROXY=1` por `TRUST_PROXY=2` (o Cloudflare e o Caddy ficam na frente
-   da API).
-3. Recarregue: `sudo systemctl reload caddy && sudo systemctl restart rito`.
-4. No firewall da VPS, deixe a porta 443 aberta **só para esses mesmos endereços**. Senão, quem descobrir o IP da VPS
-   entra direto e pula o Cloudflare.
-
-### Opção B: no computador do escritório, com Cloudflare Tunnel
-
-Sem VPS e sem abrir porta no roteador: o Cloudflare dá o endereço com HTTPS e leva os acessos até o computador do
-escritório. Siga os passos 1 a 5 normalmente (num computador com Linux) e troque o passo 6 por este.
-
-Precisa de:
-
-- **Conta grátis no Cloudflare** com o seu domínio nele.
-- **PostgreSQL de verdade** (passo 2). O `npm run banco-local` é só para teste.
-- **Computador sempre ligado.** Desligado, ficam fora do ar o painel, o site do escritório e o WhatsApp. Para 24 horas
-  sem depender do computador, use a VPS (passo 6 acima).
-
-1. No Caddy, o painel fica só no próprio computador, sem HTTPS (o HTTPS é do Cloudflare). Troque o
-   `/etc/caddy/Caddyfile` por:
-
-```caddy
-{
-	servers {
-		trusted_proxies static 127.0.0.1/32 ::1/128
-	}
-}
-
-http://:8080 {
-	bind 127.0.0.1
-	encode zstd gzip
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		X-Frame-Options "DENY"
-		Referrer-Policy "no-referrer"
-		-Server
-	}
-
-	handle /api/* {
-		reverse_proxy 127.0.0.1:3000
-	}
-
-	handle_path /landing/* {
-		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-Du+OJKJSbdUgz5nrHeWWINvez6XKDDU/tyj/5c2uvwo='; style-src 'self'; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-			X-Content-Type-Options "nosniff"
-		}
-		root * /opt/rito/app/landing
-		file_server
-	}
-
-	handle {
-		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-			X-Content-Type-Options "nosniff"
-		}
-		root * /opt/rito/app/painel/dist
-		try_files {path} /index.html
-		file_server
-	}
-}
-```
-
-```sh
-sudo systemctl reload caddy
-```
-
-2. No `/opt/rito/app/api/.env`, troque `TRUST_PROXY=1` por `TRUST_PROXY=2` (o Cloudflare e o Caddy ficam na frente
-   da API) e reinicie: `sudo systemctl restart rito`.
-
-3. Instale o `cloudflared`:
-
-```sh
-curl -L -o cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
-sudo dpkg -i cloudflared.deb
-```
-
-4. No painel do Cloudflare, abra **Zero Trust › Networks › Tunnels › Create a tunnel**, escolha **Cloudflared** e dê
-   um nome (ex.: `rito`). A tela mostra um comando com o token. Rode no computador:
-
-```sh
-sudo cloudflared service install SEU_TOKEN
-```
-
-5. Ainda no tunnel, cadastre o endereço público: `painel.seuescritorio.com.br`, tipo **HTTP**, URL `localhost:8080`.
-
-Pronto: `https://painel.seuescritorio.com.br` abre o painel. O `cloudflared` sobe sozinho junto com o computador.
-
-## 7. Crie o escritório
-
-Abra `https://painel.seuescritorio.com.br`. Na primeira vez, o painel mostra o passo a passo para criar o escritório e a
-sua conta de responsável. Depois disso o cadastro se fecha sozinho; você cadastra a equipe em **Escritório › Equipe**.
-
-## Depois de instalar
-
-- **WhatsApp:** o padrão é o simulador (nada sai do servidor). Para atender de verdade, veja as opções em
-  `WHATSAPP_PROVEDOR` no `.env.example`. O assistente de atendimento vem desligado: ligue no botão **Ligar assistente**,
-  na tela do WhatsApp.
-- **IA (opcional):** cada escritório escolhe em **Configurações › WhatsApp › IA**: Ollama no próprio servidor, Claude,
-  ChatGPT, Gemini ou nenhuma. Sem IA, o Rito funciona com textos-modelo.
-- **Site do escritório:** edite em **Configurações › Site**. Para publicar no domínio principal, veja o
-  [`landing/README.md`](landing/README.md).
-- **Backup:** `npm run backup` (na pasta `api`) gera um arquivo `.ritobkp` cifrado com o banco e os documentos.
-  Agende todo dia e copie o arquivo para fora do servidor. Detalhes e restauração no [`api/README.md`](api/README.md#backup-e-restauração).
+Depois confira se a contagem de `docket.deadlines` e `docket.notices` bate com a do banco original.
 
 ## Atualizar
 
+Faça um backup, depois o deploy. O serviço `migrate` atualiza o banco antes de o servidor novo subir; se ele falhar,
+o servidor não sobe e o motivo fica no log.
+
+## Perdeu a senha ou o celular
+
+Com e-mail configurado, "Esqueci a senha" resolve a senha. Sem o celular, use um código de reserva. Se não tiver nenhum
+dos dois, abra o terminal do `rito-server` no Coolify:
+
 ```sh
-cd /opt/rito/app
-sudo -u rito git pull
-cd api && sudo -u rito npm ci
-cd ../painel && sudo -u rito npm ci && sudo -u rito npm run build
-sudo systemctl restart rito     # as migrações novas rodam ao subir
+node dist/recover-access.mjs email@exemplo.com
 ```
 
-Faça um backup antes de cada atualização.
+O comando mostra uma senha provisória, tira o 2FA e desliga sessões e agentes. A conta só volta a abrir os dados
+depois de ativar o 2FA de novo.
 
-## Deu problema?
+## Problemas comuns
 
-- **A API não sobe e fala em "passa por cima da RLS":** falta `DB_PAPEL=rito_app` no `.env` ou o `GRANT rito_app TO rito`.
-- **Entra e cai fora logo em seguida:** sem HTTPS, o `COOKIE_SECURE=1` impede o login. Confira se o Caddy tirou o
-  certificado (`journalctl -u caddy`).
-- **Outros erros:** veja o fim do [`painel/README.md`](painel/README.md) ou abra uma issue com o trecho do
-  `journalctl -u rito` (sem senhas nem dados de clientes).
+- **`migrate` falhou:** confira `DATABASE_OWNER_URL` e se a rede predefinida está ligada.
+- **"Variáveis de ambiente inválidas":** o log diz o nome e o motivo de cada uma.
+- **Tela abre, mas nada carrega:** o `PUBLIC_URL` precisa ser igual ao endereço do navegador.
+- **"Falha na consulta" por muito tempo:** pode ser o próprio tribunal. Enquanto isso, confira pelo site dele.

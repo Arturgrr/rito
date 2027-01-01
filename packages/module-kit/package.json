@@ -1,0 +1,25 @@
+{
+	"name": "@rito/module-kit",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./testing": "./src/testing.ts"
+	},
+	"scripts": {
+		"check-types": "tsc --noEmit",
+		"test": "vitest run --passWithNoTests"
+	},
+	"dependencies": {
+		"fastify": "catalog:",
+		"fastify-type-provider-zod": "catalog:",
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"@rito/config": "workspace:*",
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

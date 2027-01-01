@@ -1,0 +1,19 @@
+# Banco local de desenvolvimento e testes. Produção usa compose.yaml.
+name: rito-dev
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: rito_owner
+      POSTGRES_PASSWORD: dev-only
+      POSTGRES_DB: rito
+    command: ["postgres", "-c", "max_connections=300", "-c", "fsync=off"]
+    ports: ["127.0.0.1:5439:5432"]
+    volumes: ["rito-dev-pg:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rito_owner -d rito"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  rito-dev-pg:

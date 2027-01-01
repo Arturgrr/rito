@@ -1,0 +1,63 @@
+# Produção. O PostgreSQL fica fora daqui, para ter backup próprio (no Coolify, um recurso "PostgreSQL").
+# Só o `web` recebe domínio; a API e o MCP passam por ele. Veja INSTALAR.md.
+name: rito
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  migrate:
+    <<: *hardening
+    build: { context: ., target: server }
+    command: ["node", "dist/migrate.mjs"]
+    restart: "no"
+    healthcheck: { disable: true }
+    environment:
+      DATABASE_OWNER_URL: ${DATABASE_OWNER_URL:?dono do banco, só para a migração}
+      DATABASE_URL: ${DATABASE_URL:?mesmo banco, usuário rito_app}
+
+  # Nome próprio: na rede do Coolify, outro projeto também pode ter um serviço "server".
+  rito-server:
+    <<: *hardening
+    build: { context: ., target: server }
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?endereço público, com https}
+      DATABASE_URL: ${DATABASE_URL:?}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?pelo menos 32 caracteres}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      DATAJUD_API_KEY: ${DATAJUD_API_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      DOCUMENTS_S3_ENDPOINT: ${DOCUMENTS_S3_ENDPOINT:-}
+      DOCUMENTS_S3_REGION: ${DOCUMENTS_S3_REGION:-}
+      DOCUMENTS_S3_BUCKET: ${DOCUMENTS_S3_BUCKET:-}
+      DOCUMENTS_S3_ACCESS_KEY_ID: ${DOCUMENTS_S3_ACCESS_KEY_ID:-}
+      DOCUMENTS_S3_SECRET_ACCESS_KEY: ${DOCUMENTS_S3_SECRET_ACCESS_KEY:-}
+      # Usada só quando não há S3.
+      DOCUMENTS_STORAGE_DIR: /data
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes: ["documents:/data"]
+
+  web:
+    <<: *hardening
+    build: { context: ., target: web }
+    restart: unless-stopped
+    depends_on:
+      rito-server: { condition: service_healthy }
+    environment:
+      API_INTERNAL_URL: http://rito-server:3000
+    expose: ["3001"]
+
+volumes:
+  documents:
