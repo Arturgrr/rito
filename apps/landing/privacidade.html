@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de Privacidade · {{name}}</title>
+<meta name="description" content="Política de privacidade e tratamento de dados pessoais conforme a LGPD.">
+<meta name="theme-color" content="#efebe5">
+<link rel="icon" href="./src/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+
+<nav class="nav scrolled" aria-label="Navegação">
+  <a class="nav-brand" href="index.html">{{name}}</a>
+  <div class="nav-links">
+    <a href="index.html#areas">Áreas</a>
+    <a href="index.html#quem">Sobre</a>
+    <a href="index.html#contato">Contato</a>
+  </div>
+  <a class="button" href="index.html">Voltar ao site</a>
+</nav>
+
+<main class="privacy">
+  <div class="privacy-body container">
+    <p class="eyebrow">LGPD · Lei 13.709/2018</p>
+    <h1 class="title">Política de<br><em>privacidade</em></h1>
+    <p class="privacy-intro">
+      Este aviso explica, em linguagem simples, o que acontece com os seus dados pessoais quando você usa este site e
+      fala com o escritório, e como exercer os direitos da Lei Geral de Proteção de Dados (LGPD).
+    </p>
+
+    <article class="privacy-block">
+      <h2>1. Quem controla seus dados</h2>
+      <p>
+        O controlador dos dados que você envia ao escritório é <strong>{{name}}</strong>
+        ({{oab}}), localizado em
+        {{address}},
+        {{city}}.
+        Para dúvidas ou solicitações sobre privacidade, fale pelo e-mail
+        <a href="mailto:{{email}}">{{email}}</a>.
+      </p>
+    </article>
+
+    <article class="privacy-block">
+      <h2>2. Quais dados recebemos</h2>
+      <p>
+        <strong>Este site não guarda o que você escreve no formulário.</strong> Ao enviar, o seu WhatsApp abre com a mensagem
+        pronta, e é você quem decide mandá-la. A partir daí, o escritório recebe o que você enviar, como
+        <strong>nome</strong>, <strong>telefone</strong> e o <strong>resumo do assunto</strong>, e o WhatsApp trata esses dados
+        conforme a política dele. O mesmo vale para contato por telefone ou e-mail. Não pedimos CPF nem documentos
+        neste primeiro contato.
+      </p>
+      <p>
+        Como em qualquer site, o servidor pode registrar dados técnicos de acesso, como endereço IP, data e hora, usados só
+        para segurança e funcionamento.
+      </p>
+    </article>
+
+    <article class="privacy-block">
+      <h2>3. Para que usamos esses dados</h2>
+      <p>
+        Seus dados são usados exclusivamente para responder à sua mensagem, organizar o primeiro atendimento solicitado
+        e, caso você decida contratar o escritório, iniciar o relacionamento profissional sob sigilo advocatício.
+        Não vendemos nem compartilhamos seus dados para fins de publicidade.
+      </p>
+    </article>
+
+    <article class="privacy-block">
+      <h2>4. Por quanto tempo guardamos</h2>
+      <p>
+        Contatos que não evoluem para atendimento podem ser excluídos a qualquer momento mediante pedido. Quando há
+        contratação ou dever legal/regulatório de guarda de registros (incluindo obrigações profissionais da OAB),
+        os dados necessários permanecem armazenados pelo prazo legal aplicável, podendo o restante ser anonimizado.
+      </p>
+    </article>
+
+    <article class="privacy-block">
+      <h2>5. Seus direitos</h2>
+      <p>
+        Você pode solicitar confirmação de tratamento, acesso, correção, portabilidade ou exclusão dos seus dados
+        pessoais enviando mensagem para
+        <a href="mailto:{{email}}">{{email}}</a>.
+      </p>
+    </article>
+
+    <article class="privacy-block">
+      <h2>6. Cookies e rastreamento</h2>
+      <!-- ✏️ ADAPTE: se colocar alguma ferramenta de medição no site, conte aqui. -->
+      <p>
+        Esta página <strong>não usa cookies de rastreamento, pixels de anúncio nem ferramentas de medição de
+        terceiros</strong>.
+      </p>
+    </article>
+
+    <p class="privacy-back">
+      <a class="button" href="index.html#contato">Voltar para o contato</a>
+    </p>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <p class="footer-name">{{name}}</p>
+    <div class="footer-row">
+      <p class="footer-note">
+        {{oab}} · Conteúdo informativo, conforme o Provimento 205/2021 do Conselho Federal da OAB.<br>
+        Modelo do <a href="https://github.com/Arturgrr/rito" target="_blank" rel="noopener">Rito</a>
+      </p>
+      <nav class="footer-links" aria-label="Rodapé">
+        <a href="index.html">Início</a>
+        <a href="index.html#contato">Contato</a>
+      </nav>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="./src/page.ts"></script>
+</body>
+</html>

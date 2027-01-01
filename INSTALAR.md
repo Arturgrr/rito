@@ -65,6 +65,16 @@ A mesma URL serve para outros agentes compatíveis com MCP. Para desligar: **Con
 
 O que o agente lê vai para a empresa que o fornece. Casos marcados como sigilosos ficam fora até alguém liberar.
 
+## 6. Site do escritório (opcional)
+
+É um recurso separado: não tem acesso ao banco nem ao Rito, e pode sair do ar sem afetar nada.
+
+1. **New Resource → Git Repository**, o mesmo repositório, build pack **Dockerfile** (`/Dockerfile`) e
+   **Docker Build Stage Target** `landing`.
+2. Porta `3002` e o domínio do site, por exemplo `https://seudominio.com.br`.
+3. Cadastre as variáveis `OFFICE_*` como **Build Variable**: elas entram na página durante o build. A lista e o que
+   revisar antes de publicar estão em [apps/landing/README.md](./apps/landing/README.md).
+
 ## Backup
 
 Há duas coisas para guardar: o **banco** e os **anexos** (o volume `documents`, ou o bucket S3).
