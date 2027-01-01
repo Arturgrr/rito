@@ -44,7 +44,7 @@ erradas de um estranho bloqueiam também o seu login:
 | `SETUP_TOKEN`                                            | Código pedido no primeiro cadastro. Sem ele, quem abrir o endereço primeiro cria a conta                   | não         |
 | `DATAJUD_API_KEY`                                        | Chave pública do DataJud, na [página do CNJ](https://datajud-wiki.cnj.jus.br/api-publica/acesso)           | recomendada |
 | `RESEND_API_KEY`, `MAIL_FROM`                            | Conta no [Resend](https://resend.com) com o domínio verificado                                             | recomendada |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Aviso no celular. Gere com `npx web-push generate-vapid-keys`; o último é `mailto:seu-email`               | não         |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Aviso no celular. Gere com `npx web-push generate-vapid-keys`; o último é o endereço do Rito               | não         |
 | `DOCUMENTS_S3_*`                                         | Guarda os anexos em S3. Sem isso, ficam no volume `documents`                                              | não         |
 | `TRUSTED_PROXIES`                                        | Redes da Cloudflare separadas por vírgula, se ela estiver na frente                                        | não         |
 
