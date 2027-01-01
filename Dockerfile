@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-# Uma imagem por aplicativo: `--target server` (API, filas, MCP e migração) e `--target web` (tela).
+# Uma imagem por aplicativo: `--target server` (API, filas, MCP e migração) `--target web` (tela)
+# e `--target landing` (site do escritório, opcional).
 
 FROM node:26-slim AS base
 RUN npm install --global pnpm@10.33.2
@@ -23,6 +24,21 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 
 FROM dependencies AS web-build
 RUN pnpm --filter web build
+
+# Os dados do escritório entram na página aqui, no build. Nenhum é segredo: todos aparecem no site.
+FROM dependencies AS landing-build
+ARG OFFICE_NAME OFFICE_LAWYER OFFICE_OAB OFFICE_CITY OFFICE_ADDRESS OFFICE_HOURS OFFICE_SINCE \
+	OFFICE_SERVICE OFFICE_EDUCATION OFFICE_SPECIALTY OFFICE_EMAIL OFFICE_PHONE OFFICE_WHATSAPP
+RUN pnpm --filter landing build
+
+FROM caddy:2-alpine AS landing
+COPY apps/landing/Caddyfile /etc/caddy/Caddyfile
+COPY --from=landing-build /repo/apps/landing/dist /srv
+USER 1000
+ENV XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp
+EXPOSE 3002
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=4 \
+	CMD ["wget", "-q", "--spider", "http://127.0.0.1:3002/"]
 
 FROM node:26-slim AS runtime
 ENV NODE_ENV=production

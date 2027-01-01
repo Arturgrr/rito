@@ -90,6 +90,30 @@ importers:
         specifier: 'catalog:'
         version: 6.0.3
 
+  apps/landing:
+    devDependencies:
+      '@rito/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@rito/env':
+        specifier: workspace:*
+        version: link:../../packages/env
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite:
+        specifier: ^8.4.6
+        version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+
   apps/server:
     dependencies:
       '@better-auth/mcp':

@@ -37,7 +37,7 @@ module.exports = {
 			name: "web-so-usa-a-api",
 			comment: "A tela não toca em banco, módulo nem regra de servidor.",
 			severity: "error",
-			from: { path: "^apps/web/" },
+			from: { path: "^apps/(web|landing)/" },
 			to: {
 				path: "^(modules|apps/server|packages/(db|auth|contracts|module-kit|mailer))/",
 			},

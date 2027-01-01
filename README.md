@@ -18,6 +18,8 @@ DJEN, andamentos do DataJud, prazos, agenda, documentos, financeiro e avisos. O 
 - **Agenda, documentos e financeiro:** compromissos, minutas com versões e aprovação, anexos, honorários e despesas.
 - **Avisos:** na tela, no celular e por e-mail, com um resumo do dia.
 
+- **Site do escritório (opcional):** uma página pública pronta para adaptar, em [apps/landing](./apps/landing/README.md).
+
 ## O que o agente de IA nunca faz
 
 Ele lê e acrescenta rascunho, nota ou proposta. Não confirma nem cumpre prazo, não dá ciência, não protocola, não mexe

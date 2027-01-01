@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ✏️ ADAPTE: os textos e as áreas abaixo. O que está entre chaves duplas vem das variáveis OFFICE_* (veja o README). -->
+<title>{{name}} · Advocacia em {{city}}</title>
+<meta name="description" content="Advocacia em {{city}}: família, trabalho, contratos e consumidor, com atendimento presencial e online.">
+<meta name="theme-color" content="#efebe5">
+<link rel="icon" href="./src/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="./src/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./src/photos/hero.webp" as="image" media="(min-width: 761px)">
+<link rel="preload" href="./src/photos/hero-mobile.webp" as="image" media="(max-width: 760px)">
+<link rel="stylesheet" href="./src/style.css">
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body>
+
+<!-- ═══════════════ NAVEGAÇÃO ═══════════════ -->
+<nav class="nav" aria-label="Seções">
+  <!-- ✏️ ADAPTE: nome do escritório -->
+  <a class="nav-brand" href="#topo">{{name}}</a>
+  <div class="nav-links">
+    <a href="#areas">Áreas</a>
+    <a href="#quem">Sobre</a>
+    <a href="#como">Como funciona</a>
+    <a href="#duvidas">Dúvidas</a>
+  </div>
+  <a class="button" href="#contato">Fale conosco</a>
+</nav>
+
+<!-- ═══════════════ 1. TOPO ═══════════════
+     Fica parado enquanto a página sobe por cima dele.
+     ✏️ ADAPTE: a foto de fundo (src/photos/hero.webp no computador, hero-mobile.webp no celular).
+     Deixe os objetos da foto do lado direito: o texto fica à esquerda. -->
+<header class="hero" id="topo">
+  <picture class="hero-photo">
+    <source media="(max-width: 760px)" srcset="./src/photos/hero-mobile.webp">
+    <img src="./src/photos/hero.webp" alt="" width="2400" height="1340" fetchpriority="high" decoding="async">
+  </picture>
+  <div class="hero-content">
+    <!-- ✏️ ADAPTE: cidade e áreas, título e frase -->
+    <p class="eyebrow">Advocacia · {{city}}</p>
+    <h1 class="hero-title">Advocacia<br>feita com<br><em>clareza</em></h1>
+    <p class="hero-lead">Família, trabalho, contratos e consumidor. Cada caso explicado sem rodeio, do primeiro contato à decisão.</p>
+    <div class="hero-buttons">
+      <a class="button button-large" href="#contato">Marcar uma conversa</a>
+      <a class="arrow-link" href="#areas">Ver as áreas <span aria-hidden="true">↓</span></a>
+    </div>
+  </div>
+  <!-- ✏️ ADAPTE: três fatos curtos (sem porcentagem de vitória nem preço: regra da OAB) -->
+  <ul class="hero-facts" aria-label="Sobre o escritório">
+    <li><b>Registro</b>{{oab}}</li>
+    <li><b>Desde</b>{{since}}</li>
+    <li><b>Atende</b>{{service}}</li>
+  </ul>
+</header>
+
+<main class="sheet">
+
+<!-- ═══════════════ 2. ÁREAS ═══════════════ -->
+<section class="areas" id="areas" aria-labelledby="areas-titulo">
+  <div class="container">
+    <div class="heading">
+      <div>
+        <p class="eyebrow reveal">(01) Áreas de atuação</p>
+        <h2 id="areas-titulo" class="title reveal">Onde o escritório<br>pode te ajudar</h2>
+      </div>
+      <p class="heading-text reveal">Cada área tem prazos, documentos e caminhos próprios. Aqui está o que o escritório faz em cada uma, sem juridiquês.</p>
+    </div>
+
+    <!-- ✏️ ADAPTE: suas áreas. Cada <article> é um cartão: troque número, nome, texto e os assuntos (<li>). -->
+    <div class="bento">
+      <article class="card card-dark large reveal">
+        <img class="card-photo" src="./src/photos/scales.webp" alt="" width="900" height="900" loading="lazy" decoding="async">
+        <div class="card-body">
+          <span class="card-number">01</span>
+          <h3>Família</h3>
+          <p>Conversa franca e cuidado com o que é delicado. Acordos sempre que possível, e o processo quando ele for necessário.</p>
+          <ul class="tags"><li>Divórcio</li><li>Guarda</li><li>Pensão</li><li>Inventário</li></ul>
+        </div>
+      </article>
+      <article class="card reveal">
+        <div class="card-body">
+          <span class="card-number">02</span>
+          <h3>Trabalhista</h3>
+          <p>Orientação para empregados e empresas: rescisão, horas extras, acordos e defesa.</p>
+          <ul class="tags"><li>Rescisão</li><li>Horas extras</li><li>Acordos</li></ul>
+        </div>
+      </article>
+      <article class="card card-cover reveal">
+        <img class="card-photo" src="./src/photos/gavel.webp" alt="" width="900" height="655" loading="lazy" decoding="async">
+        <div class="card-body">
+          <span class="card-number">03</span>
+          <h3>Contratos</h3>
+          <p>Elaboração e revisão, para assinar sabendo o que cada cláusula quer dizer.</p>
+        </div>
+      </article>
+      <article class="card wide reveal">
+        <div class="card-body">
+          <span class="card-number">04</span>
+          <h3>Consumidor</h3>
+          <p>Problemas com compras, serviços, bancos e planos de saúde. Primeiro a reclamação certa no lugar certo; a ação, se precisar.</p>
+          <ul class="tags"><li>Bancos</li><li>Planos de saúde</li><li>Compras</li><li>Serviços</li></ul>
+        </div>
+        <img class="card-photo" src="./src/photos/justice.webp" alt="" width="900" height="1035" loading="lazy" decoding="async">
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- Faixa de palavras que corre com o scroll. ✏️ ADAPTE: as palavras -->
+<div class="marquee" aria-hidden="true">
+  <p>Família <i>✦</i> Trabalhista <i>✦</i> Contratos <i>✦</i> Consumidor <i>✦</i> Família <i>✦</i> Trabalhista <i>✦</i> Contratos <i>✦</i> Consumidor <i>✦</i> Família <i>✦</i> Trabalhista <i>✦</i> Contratos <i>✦</i> Consumidor <i>✦</i></p>
+</div>
+
+<!-- ═══════════════ 3. QUEM CUIDA DO SEU CASO ═══════════════ -->
+<section class="about" id="quem" aria-labelledby="quem-titulo">
+  <div class="about-grid container">
+    <div class="about-photos reveal">
+      <!-- ✏️ ADAPTE: sua foto (retrato vertical, ~1000×1250) e o alt -->
+      <img class="about-portrait" src="./src/photos/portrait.webp" alt="Retrato de quem cuida do caso" width="900" height="1125" loading="lazy" decoding="async">
+      <img class="about-detail" src="./src/photos/justice.webp" alt="" width="900" height="1035" loading="lazy" decoding="async" data-parallax="-70">
+      <span class="about-seal" data-parallax="40" data-turn="30" aria-hidden="true">
+        <svg aria-hidden="true" viewBox="0 0 100 100"><defs><path id="seal" d="M50,50 m-37,0 a37,37 0 1,1 74,0 a37,37 0 1,1 -74,0"/></defs><text><textPath href="#seal">desde {{since}} · {{city}} ·</textPath></text></svg>
+        <b>⚖</b>
+      </span>
+    </div>
+    <div class="about-text">
+      <p class="eyebrow reveal">(02) Quem cuida do seu caso</p>
+      <h2 id="quem-titulo" class="title reveal">Uma pessoa, do<br>início ao fim</h2>
+      <!-- ✏️ ADAPTE: sua apresentação. Fale de formação e de como trabalha; não prometa resultado (regra da OAB). -->
+      <p class="reveal">Quem atende o primeiro contato é quem acompanha o processo. Você sabe com quem falar e recebe retorno sobre cada andamento.</p>
+      <blockquote class="quote reveal">
+        <p>“Antes de falar em processo, eu preciso entender a sua história.”</p>
+        <!-- ✏️ ADAPTE: seu nome e OAB -->
+        <footer>{{lawyer}} <span>· {{oab}}</span></footer>
+      </blockquote>
+      <!-- ✏️ ADAPTE: formação, especialização e forma de atendimento -->
+      <dl class="facts reveal">
+        <div><dt>Formação</dt><dd>{{education}}</dd></div>
+        <div><dt>Especialização</dt><dd>{{specialty}}</dd></div>
+        <div><dt>Atendimento</dt><dd>Presencial e por vídeo</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 4. COMO FUNCIONA ═══════════════
+     Faixa escura: ao rolar a página, os cartões andam para o lado. No celular viram uma lista.
+     ✏️ ADAPTE: os 3 passos (título, texto, itens e foto de cada cartão). -->
+<section class="stage" id="como" aria-labelledby="como-titulo">
+  <div class="stage-sticky">
+    <div class="stage-track">
+      <div class="stage-intro">
+        <p class="eyebrow">(03) Como funciona</p>
+        <h2 id="como-titulo" class="title">Como o<br>atendimento<br><em>acontece</em></h2>
+        <p>Três passos, do primeiro contato à orientação por escrito.</p>
+        <span class="stage-hint" aria-hidden="true">Role para ver <i>→</i></span>
+      </div>
+      <article class="step">
+        <div class="step-photo"><img src="./src/photos/colonnade.webp" alt="" width="1800" height="1200" loading="lazy" decoding="async"></div>
+        <div class="step-text">
+          <span class="step-number">01</span>
+          <h3>Conversa</h3>
+          <p>Você conta o que aconteceu, por mensagem, telefone ou numa reunião. Os documentos são lidos com calma.</p>
+          <ul><li>Sem formulário longo</li><li>Presencial ou por vídeo</li><li>Sigilo desde o primeiro contato</li></ul>
+        </div>
+      </article>
+      <article class="step">
+        <div class="step-photo"><img src="./src/photos/scales.webp" alt="" width="900" height="900" loading="lazy" decoding="async"></div>
+        <div class="step-text">
+          <span class="step-number">02</span>
+          <h3>Análise</h3>
+          <p>Cada caminho possível é pesado: o que a lei diz, os prazos, os custos e os riscos de cada um.</p>
+          <ul><li>Prazos verificados</li><li>Caminhos comparados</li><li>Riscos ditos com franqueza</li></ul>
+        </div>
+      </article>
+      <article class="step">
+        <div class="step-photo"><img src="./src/photos/gavel.webp" alt="" width="900" height="655" loading="lazy" decoding="async"></div>
+        <div class="step-text">
+          <span class="step-number">03</span>
+          <h3>Orientação</h3>
+          <p>Você recebe a orientação por escrito, em linguagem simples, e decide o próximo passo sabendo o que esperar.</p>
+          <ul><li>Tudo por escrito</li><li>Linguagem simples</li><li>Você decide o próximo passo</li></ul>
+        </div>
+      </article>
+    </div>
+    <div class="stage-progress" aria-hidden="true"><i></i></div>
+  </div>
+</section>
+
+<!-- ═══════════════ 5. DÚVIDAS ═══════════════ -->
+<section class="faq" id="duvidas" aria-labelledby="duvidas-titulo">
+  <div class="faq-grid container">
+    <aside class="faq-aside">
+      <p class="eyebrow reveal">(04) Dúvidas</p>
+      <h2 id="duvidas-titulo" class="title reveal">Antes da<br>primeira conversa</h2>
+      <div class="help reveal">
+        <img src="./src/photos/statue.webp" alt="" width="1100" height="1210" loading="lazy" decoding="async">
+        <p><b>Não achou a sua?</b>Mande a pergunta pelo WhatsApp. A resposta vem de quem vai cuidar do caso.</p>
+        <a class="button button-light" href="{{whatsappUrl}}?text=Ol%C3%A1%2C%20tenho%20uma%20d%C3%BAvida." target="_blank" rel="noopener">Perguntar no WhatsApp</a>
+      </div>
+    </aside>
+    <!-- ✏️ ADAPTE: perguntas e respostas. Copie um <details> inteiro para criar mais uma. -->
+    <div class="faq-list">
+      <details class="reveal" open><summary><span>01</span>Como falo com o escritório?</summary><p>Pelo WhatsApp, por telefone ou por e-mail: conte brevemente a situação. O formulário abaixo já abre o WhatsApp com a mensagem escrita.</p></details>
+      <details class="reveal"><summary><span>02</span>Preciso levar algum documento?</summary><p>Leve o que tiver sobre o caso: contratos, mensagens, comprovantes, decisões. Se faltar algo, você recebe a lista do que buscar.</p></details>
+      <details class="reveal"><summary><span>03</span>Onde fica o escritório?</summary><p>{{address}}, {{city}}. <a href="{{mapUrl}}" target="_blank" rel="noopener">Ver no mapa</a></p></details>
+      <details class="reveal"><summary><span>04</span>Qual é o horário de atendimento?</summary><p>{{hours}}, com horário marcado.</p></details>
+      <details class="reveal"><summary><span>05</span>Há atendimento online?</summary><p>Sim. A conversa pode ser por videochamada, e os documentos chegam por mensagem ou e-mail.</p></details>
+      <details class="reveal"><summary><span>06</span>Como sei em que pé está o meu caso?</summary><p>A cada andamento importante você recebe um aviso, com o que aconteceu e o que vem depois, em linguagem simples.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 6. CONTATO ═══════════════ -->
+<section class="contact" id="contato" aria-labelledby="contato-titulo">
+  <div class="container">
+    <div class="contact-panel">
+      <img class="contact-statue" src="./src/photos/statue.webp" alt="" width="1100" height="1210" loading="lazy" decoding="async" data-parallax="-80">
+      <div class="contact-grid">
+        <div class="contact-text">
+          <p class="eyebrow">(05) Contato</p>
+          <h2 id="contato-titulo" class="contact-title">Vamos conversar<br>sobre o <em>seu caso</em></h2>
+          <p class="contact-lead">Conte brevemente o que aconteceu. Você recebe retorno em até um dia útil.</p>
+          <div class="contact-buttons">
+            <a class="button button-copper button-large" href="{{whatsappUrl}}?text=Ol%C3%A1%2C%20vi%20seu%20site%20e%20gostaria%20de%20conversar." target="_blank" rel="noopener">Falar no WhatsApp</a>
+            <a class="button button-outline button-large" href="mailto:{{email}}">Mandar e-mail</a>
+          </div>
+          <!-- ✏️ ADAPTE: endereço, horário e telefone -->
+          <dl class="contact-details">
+            <div><dt>Endereço</dt><dd>{{address}}<br>{{city}}</dd></div>
+            <div><dt>Horário</dt><dd>{{hours}}</dd></div>
+            <div><dt>Telefone</dt><dd><a href="{{phoneUrl}}">{{phone}}</a><br><a href="mailto:{{email}}">{{email}}</a></dd></div>
+          </dl>
+        </div>
+
+        <!-- Abre o WhatsApp com a mensagem pronta; o site não recebe nem guarda nada. Sem JavaScript, vai só o texto. -->
+        <form class="contact-form" id="contact-form" action="{{whatsappUrl}}" method="get" target="_blank" rel="noopener">
+          <h3>Escrever mensagem</h3>
+          <p class="contact-form-note">Não informe CPF nem dados sigilosos aqui. Basta o essencial para o primeiro retorno.</p>
+
+          <div class="field">
+            <label for="contact-name">Nome</label>
+            <input id="contact-name" type="text" required maxlength="120" autocomplete="name" placeholder="Seu nome">
+          </div>
+
+          <div class="field">
+            <label for="contact-area">Área de interesse (opcional)</label>
+            <!-- ✏️ ADAPTE: as mesmas áreas dos cartões -->
+            <select id="contact-area">
+              <option value="">Selecione</option>
+              <option>Família</option>
+              <option>Trabalhista</option>
+              <option>Contratos</option>
+              <option>Consumidor</option>
+              <option>Outro assunto</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="contact-message">Mensagem</label>
+            <textarea id="contact-message" name="text" rows="4" required maxlength="1000" placeholder="Conte brevemente a situação e o melhor horário para retorno."></textarea>
+          </div>
+
+          <button class="button button-copper button-large" type="submit">Continuar no WhatsApp</button>
+          <p class="contact-form-note">Você confere o texto e envia por lá. Este site não guarda o que foi escrito: veja a <a href="privacidade.html">Política de Privacidade</a>.</p>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <!-- ✏️ ADAPTE: nome e OAB -->
+    <p class="footer-name">{{name}}</p>
+    <div class="footer-row">
+      <p class="footer-note">{{oab}} · Conteúdo informativo, conforme o Provimento 205/2021 do Conselho Federal da OAB.<br>Modelo do <a href="https://github.com/Arturgrr/rito" target="_blank" rel="noopener">Rito</a></p>
+      <nav class="footer-links" aria-label="Rodapé"><a href="#areas">Áreas</a><a href="#quem">Sobre</a><a href="#como">Como funciona</a><a href="#duvidas">Dúvidas</a><a href="privacidade.html">Privacidade</a><a href="#topo">Topo ↑</a></nav>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="./src/page.ts"></script>
+</body>
+</html>

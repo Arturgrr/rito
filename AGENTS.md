@@ -10,6 +10,7 @@ Na dúvida entre conveniência e segurança do prazo, vence o prazo.
 | ------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `apps/server`                                     | Fastify, OpenAPI/Scalar, MCP, filas. Monta os módulos em `src/modules.ts`           |
 | `apps/web`                                        | TanStack Start. Só fala com a API, por `@rito/api-client`                           |
+| `apps/landing`                                    | Site público do escritório, estático e opcional. Não fala com a API nem guarda dado |
 | `modules/*`                                       | Backend. Um módulo por assunto, um schema do PostgreSQL por módulo                  |
 | `packages/contracts`                              | Interfaces, DTOs e eventos entre módulos. A única coisa que um módulo sabe do outro |
 | `packages/module-kit`                             | Contexto, erros, eventos, rotas, disjuntor, datas civis, ajuda de teste             |

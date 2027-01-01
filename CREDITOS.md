@@ -14,6 +14,17 @@ O Rito nasceu de um desafio lançado no X, e o projeto foi construído com essas
 - [@luizhfr9](https://x.com/luizhfr9)
 - [@alcymarjunior](https://x.com/alcymarjunior)
 
+## Fotos e fontes do site (`apps/landing`)
+
+| O quê                                                                                                            | De onde                                                                                                            | Licença                                                      |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| `hero.webp`, `hero-mobile.webp`, `scales.webp`, `gavel.webp`, `justice.webp`, `statue.webp`                      | Imagem gerada por IA (Google Gemini) para o Rito                                                                   | uso livre no projeto                                         |
+| `portrait.webp`                                                                                                  | [Pexels 8112126](https://www.pexels.com/photo/a-man-in-black-suit-writing-on-white-paper-8112126/), Pavel Danilyuk | [Licença Pexels](https://www.pexels.com/license/)            |
+| `colonnade.webp`                                                                                                 | [Pexels 21263262](https://www.pexels.com/photo/black-and-white-photo-of-a-colonnade-21263262/)                     | [Licença Pexels](https://www.pexels.com/license/)            |
+| [Instrument Serif](https://github.com/Instrument/instrument-serif), [Inter Tight](https://github.com/rsms/inter) | arquivos em `src/fonts`                                                                                            | SIL Open Font License 1.1 (`apps/landing/src/fonts/OFL.txt`) |
+
+Trocou uma foto? Anote aqui de onde ela veio.
+
 ## Projetos e APIs
 
 Tudo que o Rito incorpora de outros projetos e APIs. Adicione uma linha ao plugar algo novo.

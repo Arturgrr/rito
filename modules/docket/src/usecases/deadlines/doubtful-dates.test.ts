@@ -1,6 +1,6 @@
 import { addDays, today } from "@rito/module-kit";
 import { asAgent } from "@rito/module-kit/testing";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
 	api,
 	calculation,
@@ -16,6 +16,9 @@ import {
 } from "../../testing/deadlines.ts";
 
 setupDeadlines();
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("a data mais cedo enquanto há dúvida", () => {
 	/** Publicação de `days` dias atrás, para o painel, que usa a data de hoje. */
@@ -134,6 +137,8 @@ describe("a data mais cedo enquanto há dúvida", () => {
 	});
 
 	test("painel: a proposta aparece pela data mais cedo e a publicação para ler fica à parte", async () => {
+		// Uma quarta-feira longe de feriado e recesso: fim de semana e dia fechado mudam o que já venceu.
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-08-18T15:00Z") });
 		const old = (await recent("Vista às partes.", 40)).first;
 		const fresh = (await recent("Vista às partes.", 20)).first;
 		expect(old).toMatchObject({ basis: "provisional", needsReading: true });
@@ -144,7 +149,7 @@ describe("a data mais cedo enquanto há dúvida", () => {
 			dueOn: addDays(today(), -3),
 		});
 		// Vence daqui a dias em dias úteis, mas pode vencer já em dias corridos.
-		const doubtful = (await recent("Prazo de 15 dias.", 16)).first;
+		const doubtful = (await recent("Prazo de 15 dias.", 12)).first;
 		expect(doubtful.earliestOn < doubtful.dueOn).toBe(true);
 
 		const seen = await board();
